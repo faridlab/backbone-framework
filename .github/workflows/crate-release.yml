@@ -16,6 +16,10 @@ name: Crate release
 # after the publish succeeded, so a tag always names a published release. Releasing is
 # therefore: bump `version`, merge. The token is the repository secret
 # CARGO_REGISTRY_TOKEN and is used by the publish step alone.
+#
+# Before the publish, scripts/module-deps.py (read from this repository at
+# `framework_ref`) refuses a dependency on another backbone module that
+# scripts/module-deps.allow does not list.
 
 on:
   workflow_call:
@@ -26,6 +30,11 @@ on:
           Raised deliberately, never "latest", so a plugin release cannot fail every module.
         type: string
         default: "0.41.0"
+      framework_ref:
+        description: >
+          Ref of faridlab/backbone-framework whose scripts/ this run's gates are read from.
+        type: string
+        default: main
     secrets:
       CARGO_REGISTRY_TOKEN:
         required: false
@@ -120,10 +129,7 @@ jobs:
       - name: Library tests
         run: cargo test --lib $LOCKED
 
-      # The rule ratchet: a module's unenforced rules, register warnings, undeclared state-machine
-      # owners and untested rule ids may only go down from its committed
-      # schema/rules.baseline.yaml, so a release cannot publish with a rule that lands unenforced.
-      - name: Rule ratchet
+      - name: Fetch metaphor-schema
         if: hashFiles('schema/**') != ''
         env:
           PLUGIN_VERSION: ${{ inputs.schema_plugin_version }}
@@ -131,7 +137,31 @@ jobs:
           set -euo pipefail
           curl -sSfL "https://github.com/faridlab/metaphor-plugin-schema/releases/download/v${PLUGIN_VERSION}/metaphor-schema-x86_64-unknown-linux-gnu.tar.gz" \
             | tar -xz -C "$RUNNER_TEMP"
-          "$RUNNER_TEMP/metaphor-schema" schema rules . --check-baseline
+          echo "METAPHOR_SCHEMA_BIN=$RUNNER_TEMP/metaphor-schema" >> "$GITHUB_ENV"
+
+      # The rule ratchet: a module's unenforced rules, register warnings, undeclared state-machine
+      # owners and untested rule ids may only go down from its committed
+      # schema/rules.baseline.yaml, so a release cannot publish with a rule that lands unenforced.
+      - name: Rule ratchet
+        if: hashFiles('schema/**') != ''
+        run: '"$METAPHOR_SCHEMA_BIN" schema rules . --check-baseline'
+
+      # Kept outside the working tree: the publish refuses a tree the run changed.
+      - name: Fetch the module dependency allowlist
+        env:
+          REF: ${{ inputs.framework_ref }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/gate"
+          for f in module-deps.py module-deps.allow; do
+            curl -sSfL -o "$RUNNER_TEMP/gate/$f" \
+              "https://raw.githubusercontent.com/faridlab/backbone-framework/${REF}/scripts/$f"
+          done
+
+      # Modules stay independent bounded contexts: a dependency on another backbone module
+      # must be a reviewed line in the framework's scripts/module-deps.allow.
+      - name: Module dependency allowlist
+        run: python3 "$RUNNER_TEMP/gate/module-deps.py" --allow "$RUNNER_TEMP/gate/module-deps.allow" .
 
       - name: Audit the package contents
         run: |

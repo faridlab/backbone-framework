@@ -27,6 +27,11 @@ jobs:
       - name: Check the release version
         run: scripts/check-release-version.sh
 
+      # Modules may depend on any framework crate; the allowlist's framework set has to
+      # name exactly this workspace's members, or a new crate would read as a module.
+      - name: Module dependency allowlist names every framework crate
+        run: python3 scripts/module-deps.py --framework Cargo.toml
+
   package:
     name: Every crate packages and dry-run publishes
     runs-on: ubuntu-latest

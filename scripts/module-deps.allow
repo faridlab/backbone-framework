@@ -1,0 +1,101 @@
+# Backbone module dependency allowlist, read by scripts/module-deps.py.
+#
+# `framework <crate>`: a crate of this workspace; any module may depend on it. Kept equal
+# to the workspace members by `scripts/module-deps.py --framework Cargo.toml`.
+#
+# `edge <from> <to> <kind>`: a reviewed dependency of one module (package name) on another;
+# kind is normal, dev or build. A module gaining an edge not listed here fails its crate
+# release gate. Add a line only after deciding the two bounded contexts may couple that way;
+# remove a line when the dependency goes. Dev edges are integration-test fixtures (a module
+# composing its neighbours to prove a seam) and do not reach consumers.
+
+framework backbone-auth
+framework backbone-authorization
+framework backbone-cache
+framework backbone-core
+framework backbone-email
+framework backbone-gl-posting
+framework backbone-graphql
+framework backbone-health
+framework backbone-jobs
+framework backbone-maintenance
+framework backbone-messaging
+framework backbone-observability
+framework backbone-orm
+framework backbone-outbox
+framework backbone-queue
+framework backbone-rate-limit
+framework backbone-search
+framework backbone-storage
+framework backbone-tenant
+framework backbone-testing
+
+edge backbone-announcements backbone-communication dev
+edge backbone-app backbone-accounting normal
+edge backbone-app backbone-asset normal
+edge backbone-app backbone-bucket normal
+edge backbone-asset backbone-accounting dev
+edge backbone-banking backbone-accounting dev
+edge backbone-banking backbone-payment dev
+edge backbone-billing backbone-accounting dev
+edge backbone-billing backbone-buying dev
+edge backbone-billing backbone-tax normal
+edge backbone-billing-tax backbone-billing normal
+edge backbone-billing-tax backbone-tax normal
+edge backbone-blog backbone-auditlog normal
+edge backbone-blog backbone-website normal
+edge backbone-bulkops backbone-lead dev
+edge backbone-buying backbone-accounting dev
+edge backbone-buying backbone-inventory dev
+edge backbone-cmms backbone-accounting dev
+edge backbone-communication backbone-support dev
+edge backbone-corporate backbone-accounting dev
+edge backbone-corpus backbone-support dev
+edge backbone-digest backbone-mail normal
+edge backbone-edi backbone-selling dev
+edge backbone-equity backbone-accounting dev
+edge backbone-events backbone-auditlog normal
+edge backbone-events backbone-mail normal
+edge backbone-integrations backbone-payment dev
+edge backbone-inventory backbone-accounting dev
+edge backbone-l10n backbone-accounting normal
+edge backbone-lifecycle backbone-employee dev
+edge backbone-lifecycle backbone-payroll dev
+edge backbone-lifecycle backbone-timeoff dev
+edge backbone-livechat backbone-auditlog normal
+edge backbone-mailing backbone-mail normal
+edge backbone-manufacturing backbone-accounting dev
+edge backbone-notification backbone-communication dev
+edge backbone-notification backbone-mail normal
+edge backbone-payment backbone-accounting dev
+edge backbone-payment backbone-billing dev
+edge backbone-payment-gateway backbone-payment dev
+edge backbone-payroll backbone-accounting dev
+edge backbone-payroll backbone-attendance dev
+edge backbone-payroll backbone-calendar dev
+edge backbone-payroll backbone-employee dev
+edge backbone-payroll backbone-timeoff dev
+edge backbone-portal backbone-auditlog normal
+edge backbone-portal backbone-sapiens normal
+edge backbone-pos backbone-accounting dev
+edge backbone-pos backbone-billing dev
+edge backbone-pos backbone-inventory dev
+edge backbone-pos backbone-payment dev
+edge backbone-project backbone-billing dev
+edge backbone-promo backbone-pos dev
+edge backbone-promo backbone-selling dev
+edge backbone-quality backbone-inventory dev
+edge backbone-recruitment backbone-employee dev
+edge backbone-selling backbone-accounting dev
+edge backbone-selling backbone-billing dev
+edge backbone-selling backbone-inventory dev
+edge backbone-selling backbone-project dev
+edge backbone-storefront backbone-auditlog normal
+edge backbone-storefront backbone-payment-gateway normal
+edge backbone-storefront backbone-portal normal
+edge backbone-storefront backbone-selling normal
+edge backbone-storefront backbone-website normal
+edge backbone-subscription backbone-billing dev
+edge backbone-support backbone-project dev
+edge backbone-website backbone-auditlog normal
+edge backbone-website backbone-portal normal
