@@ -313,19 +313,41 @@ where
     // same (with a database per tenant, the ambient connection may be another tenant's entirely).
     // A call carrying audit attribution always takes the slow path — its variables are not part of
     // the scope comparison, so matching scopes say nothing about matching attribution.
-    if audit.is_none()
-        && crate::company_scope::current_request_conn()
-            .is_some_and(|conn| ORG_SCOPE_CONN.try_with(|own| Arc::ptr_eq(own, &conn)).unwrap_or(false))
-        && ORG_SCOPE.try_with(|ambient| **ambient == scope).unwrap_or(false)
-        && ORG_SCOPE_POOL
-            .try_with(|ambient| std::sync::Arc::ptr_eq(ambient, &pool.connect_options()))
-            .unwrap_or(false)
-    {
+    if audit.is_none() && ambient_org_scope_is(pool, &scope) {
         // The ambient scope owns the connection and will reset it; this call adds nothing to undo.
         return Ok(f.await);
     }
 
     Box::pin(open_org_request_scope(pool, scope, audit, f)).await
+}
+
+/// Whether the org scope already in force on this task is exactly `scope`, on `pool`, and still
+/// owns the current request connection: the three conditions under which a second entry may join
+/// the ambient scope instead of opening its own.
+///
+/// The connection check matters because a nested scope of another kind (the legacy company
+/// scope) can make a different connection the current request connection, one that carries none
+/// of the org variables. The pool check matters because, with a database per tenant, a matching
+/// scope on another pool is another tenant's connection entirely.
+pub(crate) fn ambient_org_scope_is(pool: &PgPool, scope: &OrgScope) -> bool {
+    crate::company_scope::current_request_conn().is_some_and(|conn| {
+        ORG_SCOPE_CONN
+            .try_with(|own| Arc::ptr_eq(own, &conn))
+            .unwrap_or(false)
+    }) && ORG_SCOPE
+        .try_with(|ambient| **ambient == *scope)
+        .unwrap_or(false)
+        && ORG_SCOPE_POOL
+            .try_with(|ambient| std::sync::Arc::ptr_eq(ambient, &pool.connect_options()))
+            .unwrap_or(false)
+}
+
+/// Whether the ambient org scope, if any, was opened on a pool other than `pool`. `false` when
+/// no org scope is bound: a legacy company scope records no pool, so there is nothing to compare.
+pub(crate) fn ambient_org_scope_on_other_pool(pool: &PgPool) -> bool {
+    ORG_SCOPE_POOL
+        .try_with(|ambient| !std::sync::Arc::ptr_eq(ambient, &pool.connect_options()))
+        .unwrap_or(false)
 }
 
 /// The slow path: acquire a request-dedicated connection, bind the fence (and audit) variables on
@@ -337,6 +359,23 @@ async fn open_org_request_scope<F, R>(
     f: F,
 ) -> Result<R, sqlx::Error>
 where
+    F: Future<Output = R>,
+{
+    open_org_request_scope_with(pool, scope, audit, |_| f).await
+}
+
+/// [`open_org_request_scope`] for a body that needs the request connection itself: `make`
+/// receives the connection the scope bound and builds the future to run inside the scope. This
+/// is how the typed entry point of [`crate::scoped_conn`] hands its body a handle on exactly the
+/// connection that carries the fence, without looking it up again.
+pub(crate) async fn open_org_request_scope_with<M, F, R>(
+    pool: &PgPool,
+    scope: OrgScope,
+    audit: Option<&RequestAuditContext>,
+    make: M,
+) -> Result<R, sqlx::Error>
+where
+    M: FnOnce(Arc<Mutex<sqlx::pool::PoolConnection<sqlx::Postgres>>>) -> F,
     F: Future<Output = R>,
 {
     let conn = pool.acquire().await?;
@@ -390,7 +429,8 @@ where
             pool_identity,
             ORG_SCOPE_CONN.scope(holder.clone(), ORG_SCOPE.scope(scope_arc.clone(), async {
                 crate::company_scope::with_company_scope_internal(scope_arc.legacy_company_id, async {
-                    let inner = crate::company_scope::with_request_conn_internal(holder.clone(), f);
+                    let inner =
+                        crate::company_scope::with_request_conn_internal(holder.clone(), make(holder.clone()));
                     match audit_owned {
                         Some(audit) => {
                             crate::audit_context::with_request_audit(audit, inner).await
