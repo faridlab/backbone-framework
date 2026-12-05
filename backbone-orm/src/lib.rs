@@ -15,6 +15,7 @@ pub mod secret_registry;
 pub mod field_permission_registry;
 pub mod company_scope;
 pub mod org_scope;
+pub mod scoped_conn;
 pub mod audit_context;
 pub mod write_tx;
 pub mod generic_repository;
@@ -50,6 +51,9 @@ pub use write_tx::{
 pub use org_scope::{
     current_org_scope, resolve_org_scope, with_org_request_scope, with_org_request_scope_and_audit,
     OrgScope, OrgScopeError,
+};
+pub use scoped_conn::{
+    enter_org_scope, enter_org_scope_and_audit, join_scope, ScopeError, ScopedConn, ScopedPool,
 };
 pub use audit_context::{RequestAuditContext, AUDIT_CONTEXT_VARS};
 pub use generic_repository::{
