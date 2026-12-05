@@ -16,6 +16,8 @@ back to the `## [Unreleased]` section.
 
 ## [Unreleased]
 
+## [3.20.0] - 2026-12-05
+
 ### Added
 
 - **`backbone-testing`**, a test harness for modules. A test needs only `DATABASE_URL`: the harness
