@@ -16,6 +16,16 @@ back to the `## [Unreleased]` section.
 
 ## [Unreleased]
 
+### Added
+
+- **Typed request-scope handles** in `backbone-orm` (`scoped_conn`), additive: the existing scope
+  helpers are unchanged. `ScopedPool` replaces `PgPool` in a module service and has no path to the
+  bare pool except the explicit `unfenced_pool()`; `ScopedConn` is the scope's own connection, minted
+  only by the scope entry points and lent to the body, so it cannot be forged, cloned or moved into a
+  spawned task. `enter_org_scope` joins an identical ambient scope and refuses a different one with
+  `ScopeError::NestedScope` instead of nesting; a tenant's pool refuses another tenant's scope
+  (`OtherDatabase`). The rules are pinned by `compile_fail` doctests and live tests.
+
 ## [3.20.0] - 2026-12-05
 
 ### Added
