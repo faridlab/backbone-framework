@@ -1,0 +1,29 @@
+[package]
+name = "backbone-testing"
+version = "3.19.0"
+edition = "2021"
+description = "Test harness for Backbone modules: an isolated Postgres database per test, cloned from a template built once from the module's migrations."
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/faridlab/backbone-framework"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio-rustls", "postgres"] }
+tokio = { version = "1.0", features = ["rt", "rt-multi-thread", "sync", "time"] }
+thiserror = "1.0"
+# Stable fingerprint of the migration files, so a template is reused only while they are unchanged.
+# Already in every module's build through sqlx's `migrate` feature, so it adds no compile time.
+sha2 = "0.10"
+uuid = { version = "1.0", optional = true }
+# Only for `in_company_scope`, which binds the same ambient org scope a composing service binds per request.
+backbone-orm = { path = "../backbone-orm", version = "3.19.0", optional = true }
+
+[features]
+default = ["org-scope"]
+# The scope helper. Off for a crate that never reads through an ambient org scope.
+org-scope = ["dep:backbone-orm", "dep:uuid"]
+
+[dev-dependencies]
+tokio = { version = "1.0", features = ["macros", "rt-multi-thread"] }

@@ -20,6 +20,7 @@ members = [
     "backbone-search",
     "backbone-storage",
     "backbone-tenant",
+    "backbone-testing",
 ]
 
 # Each member crate keeps its own dependency declarations. There is intentionally
