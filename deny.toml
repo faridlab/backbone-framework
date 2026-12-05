@@ -29,3 +29,12 @@ allow = [
     "MPL-2.0",
 ]
 confidence-threshold = 0.9
+
+# One crate under a license the allow list does not name. ar_archive_writer is a build-time
+# dependency (pulled in by psm, the stack-growth crate) licensed Apache-2.0 WITH LLVM-exception.
+# The LLVM exception only removes Apache-2.0's attribution duty for compiled output, so it is no
+# stricter than Apache-2.0, which is allowed. Kept to this one crate so any other crate under the
+# exception still needs its own decision.
+[[licenses.exceptions]]
+crate = "ar_archive_writer"
+allow = ["Apache-2.0 WITH LLVM-exception"]

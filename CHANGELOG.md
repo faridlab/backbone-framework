@@ -16,6 +16,17 @@ back to the `## [Unreleased]` section.
 
 ## [Unreleased]
 
+## [3.20.0] - 2026-12-05
+
+### Added
+
+- **`backbone-testing`**, a test harness for modules. A test needs only `DATABASE_URL`: the harness
+  builds a template database once from the module's migrations (sibling modules' migrations listed
+  first), reused across runs while the files are unchanged, and gives every test its own clone of it.
+  Tests are isolated, run in parallel and pass the same way on rerun, with no hand-prepared database.
+  Also: `TestDatabase::begin` for a transaction rolled back on drop, and `in_company_scope` to run test
+  code inside the single-company org scope a composing service binds per request.
+
 ## [3.19.0] - 2026-10-20
 
 ### Added
