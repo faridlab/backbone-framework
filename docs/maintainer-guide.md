@@ -107,25 +107,13 @@ To cut a release:
 1. Run `scripts/set-release-version.sh <version>`.
 2. Move the `## [Unreleased]` notes into a `## [x.y.z]` section in
    [`CHANGELOG.md`](../CHANGELOG.md) (Keep-a-Changelog format).
-3. Build and test the whole workspace clean, and run
-   `scripts/check-release-version.sh v<version>` — it fails when the field was
-   not bumped to the version you are about to tag.
-4. Push the release commit to `main`, then push a `v<version>` git tag on that
-   commit. The release workflow (`.github/workflows/release.yml`) **refuses to
-   publish** a tag whose version does not match the `Cargo.toml` field or whose
-   commit is not on `main`, then builds/tests and publishes a GitHub Release
-   using the matching CHANGELOG section as the body.
-5. Once that release run passes, publish the crates to crates.io:
-   `cargo publish --workspace`. Cargo publishes the members in dependency
-   order. A published version is permanent (it can be yanked, never replaced),
-   so never publish a version whose release run failed.
-
-A refused tag still exists on the remote and still resolves as a git
-dependency, so a refusal is not the end of it: the tag carries no GitHub Release
-and never ran the workspace tests. Only pin tags that have a GitHub Release.
-The test workflow runs the no-argument form of the check on every push to
-`main` and every pull request, so a field left behind the latest tag shows up
-before the next tag is cut.
+3. Merge the release commit to `main`, then run `scripts/release-framework.sh`
+   from a clean `main` that equals `origin/main` (`--dry-run` first). It checks
+   the version, builds and tests the whole workspace against Postgres, publishes
+   the crates not yet on crates.io in dependency order, pushes the `v<version>`
+   tag and creates the GitHub Release from the CHANGELOG section. A published
+   version is permanent (it can be yanked, never replaced), so the tag is pushed
+   only after the publish succeeded. See the README's "Releasing locally".
 
 ## What will break things
 

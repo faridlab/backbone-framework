@@ -76,11 +76,35 @@ Semver applies to the workspace as a whole:
 - **Minor** (`v2.0.0` → `v2.1.0`) — additive; safe to adopt.
 - **Major** (`v2.0.0` → `v3.0.0`) — breaking changes somewhere in the workspace; consumers must opt in.
 
-Releases are cut by pushing a `v<version>` tag. The release workflow
-(`.github/workflows/release.yml`) verifies the tag matches the workspace
-version, builds and tests the whole workspace, and publishes a GitHub Release
-with notes from `CHANGELOG.md`. The crates are published to crates.io only
-after that run passes.
+Releases are cut locally; see [Releasing locally](#releasing-locally).
+
+### Releasing locally
+
+GitHub Actions is off for these repositories, so nothing publishes on merge. A release
+runs on a maintainer's machine, from a clean checkout of `main` that equals
+`origin/main`, with the crates.io token `cargo login` stored. Each script runs the gate
+the retired workflows ran, then publishes only a version crates.io does not have yet,
+and only then pushes the `v<version>` tag. `--dry-run` runs the whole gate and stops
+before the publish.
+
+```bash
+# A module (any crate repository that called crate-release.yml): bump `version`, merge, then
+scripts/release-crate.sh ../backbone-tax --dry-run
+scripts/release-crate.sh ../backbone-tax
+
+# This workspace: scripts/set-release-version.sh <version>, update CHANGELOG.md, merge, then
+scripts/release-framework.sh --dry-run
+scripts/release-framework.sh
+```
+
+`release-crate.sh` runs build, library tests, the schema rule ratchet (metaphor-schema
+pinned, `SCHEMA_PLUGIN_VERSION`), `scripts/module-deps.py`, the package audit,
+`scripts/rust-gate.py` (ratchet with a committed `.github/rust-gate.baseline`, report
+otherwise) and `cargo publish --dry-run`. `release-framework.sh` runs
+`scripts/check-release-version.sh`, the license check and the whole workspace's build
+and tests against a throwaway Postgres container (or your `DATABASE_URL`), publishes the
+missing crates in dependency order, tags, and creates the GitHub Release. The comments
+at the top of each script list every step.
 
 ## License
 
