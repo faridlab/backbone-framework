@@ -16,6 +16,19 @@ back to the `## [Unreleased]` section.
 
 ## [Unreleased]
 
+## [3.20.1] - 2026-12-06
+
+### Fixed
+
+- **`backbone-email`: a send to an SMTP server that is down is now an `Err`.** `SmtpEmailService::send`
+  used to return `Ok` with a report whose status was `Failed` when the server refused the connection or
+  the message, so a caller that only checked `Ok` versus `Err` (for example `.send(m).await.map(|_| ())`)
+  took the failure for a delivered mail. It now returns `Err(EmailError::SmtpSend)` unless the server
+  accepted the message; the failure is still recorded in the delivery status and the stats, and
+  `send_template` still returns one report per recipient. A caller that matched on `Ok(report)` with
+  `report.status == Failed` must match the `Err` instead. The connection pool was not at fault: lettre
+  already drops a dead pooled connection before reuse.
+
 ### Added
 
 - **Typed request-scope handles** in `backbone-orm` (`scoped_conn`), additive: the existing scope
