@@ -16,6 +16,8 @@ back to the `## [Unreleased]` section.
 
 ## [Unreleased]
 
+## [3.20.1] - 2026-12-06
+
 ### Fixed
 
 - **`backbone-email`: a send to an SMTP server that is down is now an `Err`.** `SmtpEmailService::send`
