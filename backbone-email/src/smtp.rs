@@ -422,9 +422,12 @@ impl SmtpEmailService {
     }
 }
 
-#[async_trait]
-impl EmailService for SmtpEmailService {
-    async fn send(&self, message: EmailMessage) -> EmailResult<EmailDeliveryReport> {
+impl SmtpEmailService {
+    /// Hand one message to the SMTP server and describe what happened. A refused or unreachable
+    /// server is not an `Err` here: it is a report with status `Failed`, so a caller sending to
+    /// many recipients keeps one report per recipient. `EmailService::send` turns that report
+    /// into an error for the single-message caller.
+    async fn deliver(&self, message: EmailMessage) -> EmailResult<EmailDeliveryReport> {
         // Validate message
         message.validate()
             .map_err(EmailError::Other)?;
@@ -494,6 +497,24 @@ impl EmailService for SmtpEmailService {
 
         Ok(report)
     }
+}
+
+#[async_trait]
+impl EmailService for SmtpEmailService {
+    /// Send one message. Returns `Ok` only when the server accepted it; a server that is down,
+    /// refuses the connection or rejects the message is an `Err`, never a report that reads as
+    /// sent. A caller that ignores the report's status therefore cannot mistake a failure for
+    /// success.
+    async fn send(&self, message: EmailMessage) -> EmailResult<EmailDeliveryReport> {
+        let report = self.deliver(message).await?;
+        if report.status == EmailStatus::Sent {
+            Ok(report)
+        } else {
+            Err(EmailError::SmtpSend(report.error.unwrap_or_else(|| {
+                "the SMTP server did not accept the message".to_string()
+            })))
+        }
+    }
 
     async fn send_template(
         &self,
@@ -537,7 +558,7 @@ impl EmailService for SmtpEmailService {
                 .build();
 
             // Send the rendered email
-            let report = self.send(email_message).await?;
+            let report = self.deliver(email_message).await?;
             reports.push(report);
         }
 
