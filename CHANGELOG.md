@@ -16,6 +16,20 @@ back to the `## [Unreleased]` section.
 
 ## [Unreleased]
 
+### Changed
+
+- **`backbone-core` / `backbone-orm`: a database that cannot answer is a 503, not a 500.** A new
+  `RepositoryError::Unavailable` variant (a breaking change for a `match` on `RepositoryError` with no
+  wildcard arm) carries the failures where a retry may succeed: a lost or refused connection, a TLS
+  failure, a pool that timed out or closed, a crashed driver worker, SQLSTATE class `08` and `57P01`,
+  `57P02`, `57P03`, `53300`. `RepositoryError::from_source` finds them through any `anyhow` context
+  (and in `OrgScopeError::Database`) by the driver's error type, never by the message. The generic
+  HTTP layer and `service_error_response` answer it 503 with `UNAVAILABLE_MESSAGE`; any other server
+  fault stays a 500 with `INTERNAL_ERROR_MESSAGE`, and neither body carries the cause, which is
+  logged. The classifier is public as `backbone_orm::db_fault` (`is_unavailable`,
+  `is_unavailable_cause`, `is_unavailable_state`) for handlers that answer a database failure
+  themselves.
+
 ## [3.20.1] - 2026-12-06
 
 ### Fixed
