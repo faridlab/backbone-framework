@@ -16,6 +16,8 @@ back to the `## [Unreleased]` section.
 
 ## [Unreleased]
 
+## [3.21.0] - 2026-12-08
+
 ### Changed
 
 - **`backbone-core` / `backbone-orm`: a database that cannot answer is a 503, not a 500.** A new
