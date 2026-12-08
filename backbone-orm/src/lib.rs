@@ -15,6 +15,7 @@ pub mod secret_registry;
 pub mod field_permission_registry;
 pub mod company_scope;
 pub mod org_scope;
+pub mod db_fault;
 pub mod scoped_conn;
 pub mod audit_context;
 pub mod write_tx;
