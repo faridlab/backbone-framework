@@ -70,7 +70,7 @@ mod tests {
     impl std::error::Error for Refusal {}
 
     impl sqlx::error::DatabaseError for Refusal {
-        fn message(&self) -> &str {
+        fn message(&self) -> &'static str {
             "refusal"
         }
         fn code(&self) -> Option<Cow<'_, str>> {
