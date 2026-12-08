@@ -124,6 +124,10 @@ fn status_code_violation(status: axum::http::StatusCode, message: &str) -> Optio
 /// table names and driver text a client has no use for and an attacker does.
 pub const INTERNAL_ERROR_MESSAGE: &str = "An internal error occurred. It has been logged.";
 
+/// The sentence a 503 answers with: the database could not answer, a retry may succeed. Like
+/// [`INTERNAL_ERROR_MESSAGE`] it names nothing of the cause, which goes to the log.
+pub const UNAVAILABLE_MESSAGE: &str = "The service is temporarily unavailable. Please try again in a moment.";
+
 /// The response to a failed call at `status`: 422 listing the broken rules when there are
 /// any, the error's sentence for any other client fault, and a generic sentence for a server
 /// fault, whose detail goes to the log instead.
@@ -132,6 +136,10 @@ fn error_at<T>(
     violations: Option<Vec<crate::violation::Violation>>,
     err: &impl std::fmt::Display,
 ) -> (axum::http::StatusCode, axum::Json<ApiResponse<T>>) {
+    if status == axum::http::StatusCode::SERVICE_UNAVAILABLE {
+        tracing::error!(target: "backbone::http", status = status.as_u16(), error = %err, "database unavailable");
+        return (status, axum::Json(ApiResponse::error(UNAVAILABLE_MESSAGE)));
+    }
     if status.is_server_error() {
         tracing::error!(target: "backbone::http", status = status.as_u16(), error = %err, "request failed");
         return (status, axum::Json(ApiResponse::error(INTERNAL_ERROR_MESSAGE)));
@@ -188,7 +196,8 @@ pub async fn correlation_middleware(
 /// A refusal for named reasons — a protected field, a broken rule, a constraint the database
 /// refused — is the caller's to fix: 422, except a refused query parameter (`invalid_query`),
 /// which is 400 like any malformed request. A plain validation error is 400, a missing record
-/// 404, a duplicate or conflict 409, and only what is left is a 500.
+/// 404, a duplicate or conflict 409, a database that could not answer 503 (the client may
+/// retry), and only what is left is a 500.
 pub fn service_error_status(err: &crate::service::ServiceError) -> axum::http::StatusCode {
     use crate::persistence::traits::RepositoryError;
     use crate::service::ServiceError;
@@ -211,6 +220,7 @@ pub fn service_error_status(err: &crate::service::ServiceError) -> axum::http::S
         ServiceError::AlreadyExists(_)
         | ServiceError::Repository(RepositoryError::AlreadyExists(_))
         | ServiceError::Repository(RepositoryError::Conflict(_)) => StatusCode::CONFLICT,
+        ServiceError::Repository(RepositoryError::Unavailable(_)) => StatusCode::SERVICE_UNAVAILABLE,
         _ => StatusCode::INTERNAL_SERVER_ERROR,
     }
 }
@@ -218,7 +228,8 @@ pub fn service_error_status(err: &crate::service::ServiceError) -> axum::http::S
 /// The response for a failed [`ServiceError`](crate::service::ServiceError), for handlers outside
 /// the generic CRUD handler (a generated state-machine transition, a custom route) that call the
 /// service directly — the same answer the generic handler gives (see [`service_error_status`]).
-/// A 500 carries [`INTERNAL_ERROR_MESSAGE`]; the error itself is logged.
+/// A 500 carries [`INTERNAL_ERROR_MESSAGE`] and a 503 [`UNAVAILABLE_MESSAGE`]; the error itself is
+/// logged.
 pub fn service_error_response<T>(
     err: &crate::service::ServiceError,
 ) -> (axum::http::StatusCode, axum::Json<ApiResponse<T>>) {
@@ -4109,5 +4120,37 @@ mod service_error_response_tests {
             status(ServiceError::Internal("boom".into())),
             StatusCode::INTERNAL_SERVER_ERROR
         );
+    }
+
+    /// The text of a failing query: it must never reach a client body.
+    const SECRET: &str = "error returned from database: relation \"hidden_ledger\" does not exist";
+
+    #[test]
+    fn a_database_that_cannot_answer_is_503_without_its_cause() {
+        use crate::persistence::traits::RepositoryError;
+        let err = ServiceError::Repository(RepositoryError::Unavailable(format!("pool timed out: {SECRET}")));
+        assert_eq!(service_error_status(&err), axum::http::StatusCode::SERVICE_UNAVAILABLE);
+        let (status, body) = service_error_response::<()>(&err);
+        assert_eq!(status, axum::http::StatusCode::SERVICE_UNAVAILABLE);
+        let json = serde_json::to_string(&body.0).unwrap();
+        assert!(json.contains(UNAVAILABLE_MESSAGE), "{json}");
+        assert!(!json.contains("hidden_ledger"), "{json}");
+        assert!(!json.contains("pool timed out"), "{json}");
+    }
+
+    #[test]
+    fn any_other_database_fault_is_500_without_its_cause() {
+        use crate::persistence::traits::RepositoryError;
+        for err in [
+            ServiceError::Repository(RepositoryError::DatabaseError(SECRET.into())),
+            ServiceError::Repository(RepositoryError::InternalError(SECRET.into())),
+            ServiceError::Internal(SECRET.into()),
+        ] {
+            let (status, body) = service_error_response::<()>(&err);
+            assert_eq!(status, axum::http::StatusCode::INTERNAL_SERVER_ERROR);
+            let json = serde_json::to_string(&body.0).unwrap();
+            assert!(json.contains(INTERNAL_ERROR_MESSAGE), "{json}");
+            assert!(!json.contains("hidden_ledger"), "{json}");
+        }
     }
 }

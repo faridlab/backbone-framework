@@ -28,6 +28,13 @@ pub enum RepositoryError {
     #[error("Database error: {0}")]
     DatabaseError(String),
 
+    /// The database could not be reached or could not take the request now
+    /// (connection lost or refused, pool exhausted or closed, server shutting
+    /// down, too many connections). A retry may succeed, so an HTTP layer answers
+    /// it 503 instead of 500. The sentence is for the log, never for a client.
+    #[error("Database unavailable: {0}")]
+    Unavailable(String),
+
     #[error("Serialization error: {0}")]
     SerializationError(String),
 
@@ -45,6 +52,13 @@ pub enum RepositoryError {
 }
 
 impl RepositoryError {
+    /// True when the database could not answer (see [`RepositoryError::Unavailable`]), so the
+    /// caller may retry.
+    #[must_use]
+    pub fn is_unavailable(&self) -> bool {
+        matches!(self, RepositoryError::Unavailable(_))
+    }
+
     /// The repository error for a failure an inner layer reported as any error type.
     /// A [`backbone_orm::QueryParamError`] inside it (a list parameter the request got wrong)
     /// becomes one `invalid_query` violation on that parameter. A database error inside it
@@ -63,6 +77,11 @@ impl RepositoryError {
             }
             Err(e) => e,
         };
+        // A database that cannot answer is the service being unavailable, found by the
+        // driver's error type and SQLSTATE through any context, never by the sentence.
+        if backbone_orm::db_fault::is_unavailable_cause(&e) {
+            return RepositoryError::Unavailable(format!("{e:#}"));
+        }
         #[cfg(feature = "postgres")]
         let e = match e.downcast::<sqlx::Error>() {
             Ok(db) => return RepositoryError::from(db),
@@ -103,6 +122,7 @@ impl RepositoryError {
             RepositoryError::AlreadyExists(m) => RepositoryError::AlreadyExists(item(m)),
             RepositoryError::ValidationError(m) => RepositoryError::ValidationError(item(m)),
             RepositoryError::DatabaseError(m) => RepositoryError::DatabaseError(item(m)),
+            RepositoryError::Unavailable(m) => RepositoryError::Unavailable(item(m)),
             RepositoryError::SerializationError(m) => RepositoryError::SerializationError(item(m)),
             RepositoryError::Conflict(m) => RepositoryError::Conflict(item(m)),
             RepositoryError::InternalError(m) => RepositoryError::InternalError(item(m)),
@@ -119,6 +139,9 @@ impl From<serde_json::Error> for RepositoryError {
 #[cfg(feature = "postgres")]
 impl From<sqlx::Error> for RepositoryError {
     fn from(e: sqlx::Error) -> Self {
+        if backbone_orm::db_fault::is_unavailable(&e) {
+            return RepositoryError::Unavailable(e.to_string());
+        }
         match e {
             sqlx::Error::RowNotFound => RepositoryError::NotFound,
             sqlx::Error::Database(db_err) => {
@@ -1291,5 +1314,48 @@ mod postgres_traits {
                 Self::table_name()
             )
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(feature = "postgres")]
+    #[test]
+    fn a_failure_to_reach_the_database_is_unavailable() {
+        let refused = std::io::Error::from(std::io::ErrorKind::ConnectionRefused);
+        for e in [sqlx::Error::Io(refused), sqlx::Error::PoolTimedOut, sqlx::Error::PoolClosed, sqlx::Error::WorkerCrashed] {
+            assert!(RepositoryError::from(e).is_unavailable());
+        }
+    }
+
+    #[cfg(feature = "postgres")]
+    #[test]
+    fn a_refusal_from_a_live_database_is_not_unavailable() {
+        assert!(matches!(RepositoryError::from(sqlx::Error::RowNotFound), RepositoryError::NotFound));
+        assert!(matches!(
+            RepositoryError::from(sqlx::Error::ColumnNotFound("x".into())),
+            RepositoryError::DatabaseError(_)
+        ));
+    }
+
+    #[test]
+    fn the_cause_is_found_through_context_and_org_scope() {
+        let outage = anyhow::Error::from(sqlx::Error::PoolTimedOut).context("loading the order");
+        assert!(RepositoryError::from_source(outage).is_unavailable());
+        let scope = anyhow::Error::new(backbone_orm::org_scope::OrgScopeError::Database(sqlx::Error::PoolClosed));
+        assert!(RepositoryError::from_source(scope).is_unavailable());
+        // Only the driver's type counts, never a sentence that says "pool timed out".
+        assert!(!RepositoryError::from_source(anyhow::anyhow!("pool timed out")).is_unavailable());
+        let refusal = anyhow::Error::from(sqlx::Error::RowNotFound).context("loading the order");
+        assert!(!RepositoryError::from_source(refusal).is_unavailable());
+    }
+
+    #[test]
+    fn a_batch_item_outage_stays_unavailable() {
+        let e = RepositoryError::Unavailable("pool timed out".into()).at_batch_index(2);
+        assert!(e.is_unavailable());
+        assert!(e.to_string().contains("item 2"));
     }
 }
