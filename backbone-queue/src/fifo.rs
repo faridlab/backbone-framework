@@ -278,14 +278,13 @@ impl FifoQueueServiceWrapper {
             ));
         }
 
-        if message.message_deduplication_id.is_none() {
+        let Some(dedup_id) = message.message_deduplication_id.as_ref() else {
             return Err(QueueError::ConfigError(
                 "FIFO messages must have message_deduplication_id".to_string()
             ));
-        }
+        };
 
         // Validate message deduplication ID format
-        let dedup_id = message.message_deduplication_id.as_ref().unwrap();
         if dedup_id.is_empty() {
             return Err(QueueError::ConfigError(
                 "message_deduplication_id cannot be empty".to_string()
@@ -350,8 +349,18 @@ impl FifoQueueService for FifoQueueServiceWrapper {
         }
 
         // Extract values we need before moving message
-        let group_id = message.message_group_id.as_ref().unwrap().clone();
-        let deduplication_id = message.message_deduplication_id.clone();
+        // Both are present: `validate_fifo_message` refused the message otherwise.
+        let missing = |field: &str| {
+            QueueError::ConfigError(format!("FIFO messages must have {field}"))
+        };
+        let group_id = message
+            .message_group_id
+            .clone()
+            .ok_or_else(|| missing("message_group_id"))?;
+        let deduplication_id = message
+            .message_deduplication_id
+            .clone()
+            .ok_or_else(|| missing("message_deduplication_id"))?;
 
         // Generate sequence number for ordering
         let sequence_number = self.generate_sequence_number(&group_id).await?;
@@ -369,7 +378,7 @@ impl FifoQueueService for FifoQueueServiceWrapper {
         );
         message.attributes.insert(
             "fifo_deduplication_id".to_string(),
-            deduplication_id.as_ref().unwrap().clone()
+            deduplication_id.clone()
         );
 
         // Enqueue message
@@ -381,12 +390,7 @@ impl FifoQueueService for FifoQueueServiceWrapper {
             stats.total_groups += 1;
 
             // Add to deduplication cache
-            if let Some(dedup_id) = deduplication_id {
-                stats.deduplication_cache.insert(
-                    dedup_id.clone(),
-                    Utc::now()
-                );
-            }
+            stats.deduplication_cache.insert(deduplication_id, Utc::now());
 
             // Update group stats
             stats.update_group(&group_id, true, 0); // Processing time measured on dequeue
@@ -405,11 +409,9 @@ impl FifoQueueService for FifoQueueServiceWrapper {
 
         // Sort messages by group to maintain FIFO order within groups
         let mut sorted_messages = messages;
-        sorted_messages.sort_by(|a, b| {
-            let group_a = a.message_group_id.as_ref().unwrap();
-            let group_b = b.message_group_id.as_ref().unwrap();
-            group_a.cmp(group_b)
-        });
+        // Every message has a group id here (validated above), so comparing the options orders
+        // by the ids themselves.
+        sorted_messages.sort_by(|a, b| a.message_group_id.cmp(&b.message_group_id));
 
         // Process messages maintaining FIFO order
         for message in sorted_messages {

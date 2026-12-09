@@ -494,12 +494,13 @@ impl<T: for<'a> FromRow<'a, PgRow> + Send + Unpin> PostgresRepository<T> {
             boundary_casts = self.sort_column_casts(&sorts).await?;
         }
 
-        if cursor_walk {
-            let opaque = if backwards {
-                query_filter.cursor_before.clone().unwrap()
-            } else {
-                query_filter.cursor_after.clone().unwrap()
-            };
+        // The cursor to walk from: `after` when given, else `before` (see `backwards`).
+        let cursor = query_filter
+            .cursor_after
+            .as_ref()
+            .or(query_filter.cursor_before.as_ref())
+            .cloned();
+        if let Some(opaque) = cursor {
             let payload = crate::filter::cursor::decode_cursor(&opaque, &sorts).map_err(|e| {
                 // The parameter it arrived in is `before` only when `after` was absent (see
                 // `backwards`).

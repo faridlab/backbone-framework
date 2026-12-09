@@ -206,13 +206,12 @@ impl MessageCompressor {
             return Ok(());
         }
 
-        let original_size = serde_json::to_vec(&message.payload).unwrap().len();
-
         // Convert payload to bytes
         let payload_bytes = match serde_json::to_vec(&message.payload) {
             Ok(bytes) => bytes,
             Err(e) => return Err(QueueError::Serialization(e.to_string())),
         };
+        let original_size = payload_bytes.len();
 
         // Perform compression
         let compressed_data = self.compress_data(&payload_bytes).await?;
@@ -257,12 +256,9 @@ impl MessageCompressor {
         let start_time = std::time::Instant::now();
 
         // Check if message is compressed
-        let compression_info = self.get_compression_info(message)?;
-        if compression_info.is_none() {
+        let Some((algorithm, original_size)) = self.get_compression_info(message)? else {
             return Ok(()); // Not compressed
-        }
-
-        let (algorithm, original_size) = compression_info.unwrap();
+        };
 
         // Extract compressed data
         let compressed_data = match &message.payload {
@@ -531,7 +527,7 @@ pub mod utils {
             }
         }
 
-        results.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
+        results.sort_by(|a, b| a.1.total_cmp(&b.1));
         results
     }
 

@@ -971,6 +971,10 @@ impl SecurityEngine {
     }
 
     /// Load default suspicious patterns
+    #[allow(
+        clippy::unwrap_used,
+        reason = "constant regex patterns, compiled by every scanner the security tests build"
+    )]
     fn load_default_suspicious_patterns() -> Vec<SuspiciousPattern> {
         vec![
             SuspiciousPattern {

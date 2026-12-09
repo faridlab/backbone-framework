@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::SystemTime;
 use thiserror::Error;
 
@@ -118,9 +118,12 @@ impl LogBuffer {
         }
     }
 
-    /// Push a log entry to the buffer
+    /// Push a log entry to the buffer.
+    ///
+    /// A panic while the buffer lock was held leaves a valid queue (every change is one push,
+    /// pop or drain), so the buffer recovers the lock instead of panicking on every later log.
     pub fn push(&self, entry: LogEntry) {
-        let mut buffer = self.buffer.lock().unwrap();
+        let mut buffer = self.buffer.lock().unwrap_or_else(PoisonError::into_inner);
         // Drop oldest if buffer is full
         if buffer.len() >= self.config.buffer_size {
             buffer.pop_front();
@@ -130,14 +133,14 @@ impl LogBuffer {
 
     /// Get all buffered log entries
     pub fn drain(&self) -> Vec<LogEntry> {
-        let mut buffer = self.buffer.lock().unwrap();
+        let mut buffer = self.buffer.lock().unwrap_or_else(PoisonError::into_inner);
         let entries: Vec<LogEntry> = buffer.drain(..).collect();
         entries
     }
 
     /// Get current buffer length
     pub fn len(&self) -> usize {
-        let buffer = self.buffer.lock().unwrap();
+        let buffer = self.buffer.lock().unwrap_or_else(PoisonError::into_inner);
         buffer.len()
     }
 }
@@ -328,6 +331,10 @@ macro_rules! request_span {
         )
     };
 }
+
+#[cfg(test)]
+#[path = "logging_tests.rs"]
+mod poison_tests;
 
 #[cfg(test)]
 mod tests {

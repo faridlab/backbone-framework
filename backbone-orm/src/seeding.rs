@@ -350,13 +350,12 @@ impl SeedManager {
                 let entry = entry?;
                 let path = entry.path();
 
-                if path.extension().and_then(|s| s.to_str()) == Some("sql") &&
-                   !path.file_name().unwrap().to_string_lossy().contains("_revert") {
+                // A directory entry always has a file name; skip one that somehow does not.
+                let Some(stem) = path.file_stem() else { continue };
+                let name = stem.to_string_lossy().to_string();
 
-                    let name = path.file_stem()
-                        .unwrap()
-                        .to_string_lossy()
-                        .to_string();
+                if path.extension().and_then(|s| s.to_str()) == Some("sql") &&
+                   !name.contains("_revert") {
 
                     let content = fs::read_to_string(&path)?;
 
@@ -449,10 +448,8 @@ impl SeedManager {
                 let path = entry.path();
 
                 if path.extension().and_then(|s| s.to_str()) == Some("sql") {
-                    let file_stem = path.file_stem()
-                        .unwrap()
-                        .to_string_lossy()
-                        .to_string();
+                    let Some(stem) = path.file_stem() else { continue };
+                    let file_stem = stem.to_string_lossy().to_string();
 
                     if file_stem == revert_name {
                         let content = fs::read_to_string(&path)?;

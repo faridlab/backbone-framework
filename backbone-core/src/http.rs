@@ -3136,11 +3136,8 @@ where
                         Some(k) => serde_json::Value::String(k.clone()),
                         None => serde_json::Value::Null,
                     });
-                    if g.label.is_some() {
-                        out.insert(
-                            "label".into(),
-                            serde_json::Value::String(g.label.clone().unwrap()),
-                        );
+                    if let Some(label) = &g.label {
+                        out.insert("label".into(), serde_json::Value::String(label.clone()));
                     }
                     out.insert("count".into(), serde_json::json!(g.count));
                     for (compound, value) in &g.values {

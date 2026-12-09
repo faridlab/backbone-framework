@@ -320,35 +320,41 @@ impl SmtpEmailService {
         message = apply_custom_headers(message, &email_message.headers);
 
         // Build message content
-        let message = if email_message.html.is_some() && email_message.text.is_some() {
+        // lettre refuses to build a message that lacks a sender or a recipient.
+        let built = |e: lettre::error::Error| {
+            EmailError::InvalidEmail(format!("Could not build the message: {e}"))
+        };
+        let message = if let (Some(html_content), Some(text_content)) =
+            (&email_message.html, &email_message.text)
+        {
             // Multipart message with both HTML and text
             let text_part = SinglePart::builder()
                 .header(ContentType::TEXT_PLAIN)
-                .body(email_message.text.as_ref().unwrap().clone());
+                .body(text_content.clone());
 
             let html_part = SinglePart::builder()
                 .header(ContentType::TEXT_HTML)
-                .body(email_message.html.as_ref().unwrap().clone());
+                .body(html_content.clone());
 
             let multipart = MultiPart::alternative()
                 .singlepart(text_part)
                 .singlepart(html_part);
 
-            message.multipart(multipart).unwrap()
+            message.multipart(multipart).map_err(built)?
         } else if let Some(html_content) = &email_message.html {
             // HTML only
             message.singlepart(
                 SinglePart::builder()
                     .header(ContentType::TEXT_HTML)
                     .body(html_content.clone())
-            ).unwrap()
+            ).map_err(built)?
         } else if let Some(text_content) = &email_message.text {
             // Text only
             message.singlepart(
                 SinglePart::builder()
                     .header(ContentType::TEXT_PLAIN)
                     .body(text_content.clone())
-            ).unwrap()
+            ).map_err(built)?
         } else {
             return Err(EmailError::ConfigError("Email must have either text or HTML content".to_string()));
         };

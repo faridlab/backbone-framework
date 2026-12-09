@@ -104,7 +104,7 @@ pub fn init_metrics(config: &MetricsConfig) -> Result<MetricsHandle, MetricsErro
             tracing::info!("Metrics exporter: stdout (logging via tracing)");
             Ok(MetricsHandle {
                 shutdown_tx: None,
-                metrics_addr: "0.0.0.0:0".parse().unwrap(),
+                metrics_addr: SocketAddr::from(([0, 0, 0, 0], 0)),
             })
         }
     }
@@ -254,11 +254,11 @@ async fn metrics_handler(
         .encode(&metrics_families, &mut buffer)
         .map_err(|e| format!("Failed to encode metrics: {}", e))?;
 
-    Ok(axum::response::Response::builder()
-        .status(axum::http::StatusCode::OK)
-        .header(header::CONTENT_TYPE, encoder.format_type())
-        .body(axum::body::Body::from(buffer))
-        .unwrap())
+    let content_type = header::HeaderValue::from_str(encoder.format_type())
+        .map_err(|e| format!("Invalid metrics content type: {}", e))?;
+    let mut response = axum::response::Response::new(axum::body::Body::from(buffer));
+    response.headers_mut().insert(header::CONTENT_TYPE, content_type);
+    Ok(response)
 }
 
 /// Health check endpoint for metrics server
@@ -274,7 +274,7 @@ fn init_prometheus(_config: &MetricsConfig) -> Result<MetricsHandle, MetricsErro
     tracing::warn!("Enable with: cargo build --features prometheus-metrics");
     Ok(MetricsHandle {
         shutdown_tx: None,
-        metrics_addr: "0.0.0.0:0".parse().unwrap(),
+        metrics_addr: SocketAddr::from(([0, 0, 0, 0], 0)),
     })
 }
 
@@ -326,6 +326,7 @@ pub fn record_pool_metrics_named(pool_name: &str, stats: &PoolStats) {
     use prometheus::{IntGaugeVec, Opts};
 
     let total = DB_POOL_TOTAL.get_or_init(|| {
+        #[allow(clippy::expect_used, reason = "a constant metric name, help text and label set; prometheus refuses only invalid names")]
         let metric = IntGaugeVec::new(
             Opts::new(common::DB_POOL_CONNECTIONS_TOTAL, "Total connections in database pool"),
             &[common::LABEL_POOL],
@@ -335,6 +336,7 @@ pub fn record_pool_metrics_named(pool_name: &str, stats: &PoolStats) {
     });
 
     let active = DB_POOL_ACTIVE.get_or_init(|| {
+        #[allow(clippy::expect_used, reason = "a constant metric name, help text and label set; prometheus refuses only invalid names")]
         let metric = IntGaugeVec::new(
             Opts::new(common::DB_POOL_CONNECTIONS_ACTIVE, "Active connections in database pool"),
             &[common::LABEL_POOL],
@@ -344,6 +346,7 @@ pub fn record_pool_metrics_named(pool_name: &str, stats: &PoolStats) {
     });
 
     let idle = DB_POOL_IDLE.get_or_init(|| {
+        #[allow(clippy::expect_used, reason = "a constant metric name, help text and label set; prometheus refuses only invalid names")]
         let metric = IntGaugeVec::new(
             Opts::new(common::DB_POOL_CONNECTIONS_IDLE, "Idle connections in database pool"),
             &[common::LABEL_POOL],
@@ -353,6 +356,7 @@ pub fn record_pool_metrics_named(pool_name: &str, stats: &PoolStats) {
     });
 
     let max = DB_POOL_MAX.get_or_init(|| {
+        #[allow(clippy::expect_used, reason = "a constant metric name, help text and label set; prometheus refuses only invalid names")]
         let metric = IntGaugeVec::new(
             Opts::new(common::DB_POOL_MAX_CONNECTIONS, "Max configured connections for database pool"),
             &[common::LABEL_POOL],

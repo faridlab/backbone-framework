@@ -150,15 +150,16 @@ impl ModuleRegistry {
     /// An error if there are circular dependencies or unknown dependencies
     pub fn modules_ordered(&mut self) -> ModuleRegistryResult<Vec<Arc<dyn BackboneModule>>> {
         // Compute order if not cached
-        if self.order.is_none() {
-            self.order = Some(self.topological_sort()?);
-        }
-
-        let order = self.order.as_ref().unwrap();
-        Ok(order
+        let order = match self.order.take() {
+            Some(order) => order,
+            None => self.topological_sort()?,
+        };
+        let modules = order
             .iter()
             .filter_map(|name| self.modules.get(name).cloned())
-            .collect())
+            .collect();
+        self.order = Some(order);
+        Ok(modules)
     }
 
     /// Returns all migration paths in dependency order

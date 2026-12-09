@@ -113,9 +113,10 @@ impl CronExpression {
     pub fn next_after(&self, after: DateTime<Utc>, timezone: &chrono_tz::Tz) -> JobResult<DateTime<Utc>> {
         // Cron has minute resolution: always advance to the start of the next
         // minute so we never return the same minute we were called with.
-        let mut current = (after + Duration::seconds(60 - after.second() as i64))
-            .with_nanosecond(0)
-            .unwrap();
+        let mut current = after
+            .checked_add_signed(Duration::seconds(60 - i64::from(after.second())))
+            .and_then(|next_minute| next_minute.with_nanosecond(0))
+            .ok_or_else(|| JobError::cron_parsing("The next minute is past the latest representable time"))?;
         let mut attempts = 0;
         const MAX_ATTEMPTS: u32 = 100_000; // covers up to ~2 months at minute resolution
 

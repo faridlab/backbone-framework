@@ -318,9 +318,10 @@ impl<'a, E> Change<'a, E> {
     pub fn subject(&self) -> &E {
         match self {
             Change::Deleted { before, .. } => before,
-            other => other
-                .after()
-                .expect("every change but a delete stores a row"),
+            Change::Created { after }
+            | Change::Updated { after, .. }
+            | Change::Transitioned { after, .. } => after,
+            Change::Restored { entity } => entity,
         }
     }
 }

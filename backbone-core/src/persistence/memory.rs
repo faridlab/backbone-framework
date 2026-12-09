@@ -9,7 +9,7 @@
 use async_trait::async_trait;
 use chrono::Utc;
 use std::collections::HashMap;
-use std::sync::RwLock;
+use std::sync::{PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use super::traits::{CrudRepository, PersistentEntity, RepositoryError, SearchableRepository};
 
@@ -44,6 +44,21 @@ where
     store: RwLock<HashMap<String, E>>,
     /// Soft-deleted entities (trash)
     trash: RwLock<HashMap<String, E>>,
+}
+
+/// Read guard on one of the repository's maps, recovering it when a panic poisoned the lock.
+///
+/// Every write to these maps is a single insert, remove or clear, so a panic while the lock was
+/// held leaves each map a valid map; at worst the one entity being moved between the store and
+/// the trash is lost. Panicking on every later call would turn that one failure into many.
+fn read<T>(lock: &RwLock<T>) -> RwLockReadGuard<'_, T> {
+    lock.read().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Write guard on one of the repository's maps, recovering it when a panic poisoned the lock
+/// (see [`read`] for why the data is still consistent).
+fn write<T>(lock: &RwLock<T>) -> RwLockWriteGuard<'_, T> {
+    lock.write().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// The stored entities in key order — the same total order the database-backed repositories
@@ -82,23 +97,23 @@ where
 
     /// Get the number of active entities
     pub fn len(&self) -> usize {
-        self.store.read().unwrap().len()
+        read(&self.store).len()
     }
 
     /// Check if store is empty
     pub fn is_empty(&self) -> bool {
-        self.store.read().unwrap().is_empty()
+        read(&self.store).is_empty()
     }
 
     /// Get the number of items in trash
     pub fn trash_len(&self) -> usize {
-        self.trash.read().unwrap().len()
+        read(&self.trash).len()
     }
 
     /// Clear all data (both active and trash)
     pub fn clear(&self) {
-        self.store.write().unwrap().clear();
-        self.trash.write().unwrap().clear();
+        write(&self.store).clear();
+        write(&self.trash).clear();
     }
 }
 
@@ -117,7 +132,7 @@ where
     E: PersistentEntity,
 {
     async fn create(&self, mut entity: E) -> Result<E, RepositoryError> {
-        let mut store = self.store.write().unwrap();
+        let mut store = write(&self.store);
 
         // Generate ID if empty
         if entity.entity_id().is_empty() {
@@ -145,26 +160,26 @@ where
     }
 
     async fn find_by_id(&self, id: &str) -> Result<Option<E>, RepositoryError> {
-        let store = self.store.read().unwrap();
+        let store = read(&self.store);
         Ok(store.get(id).cloned())
     }
 
     async fn find_by_id_including_deleted(&self, id: &str) -> Result<Option<E>, RepositoryError> {
         // Check active store first
         {
-            let store = self.store.read().unwrap();
+            let store = read(&self.store);
             if let Some(entity) = store.get(id) {
                 return Ok(Some(entity.clone()));
             }
         }
 
         // Check trash
-        let trash = self.trash.read().unwrap();
+        let trash = read(&self.trash);
         Ok(trash.get(id).cloned())
     }
 
     async fn update(&self, mut entity: E) -> Result<E, RepositoryError> {
-        let mut store = self.store.write().unwrap();
+        let mut store = write(&self.store);
 
         if !store.contains_key(&entity.entity_id()) {
             return Err(RepositoryError::NotFound);
@@ -177,8 +192,8 @@ where
     }
 
     async fn soft_delete(&self, id: &str) -> Result<bool, RepositoryError> {
-        let mut store = self.store.write().unwrap();
-        let mut trash = self.trash.write().unwrap();
+        let mut store = write(&self.store);
+        let mut trash = write(&self.trash);
 
         if let Some(mut entity) = store.remove(id) {
             entity.mark_deleted();
@@ -190,8 +205,8 @@ where
     }
 
     async fn restore(&self, id: &str) -> Result<Option<E>, RepositoryError> {
-        let mut store = self.store.write().unwrap();
-        let mut trash = self.trash.write().unwrap();
+        let mut store = write(&self.store);
+        let mut trash = write(&self.trash);
 
         if let Some(mut entity) = trash.remove(id) {
             entity.restore();
@@ -203,8 +218,8 @@ where
     }
 
     async fn hard_delete(&self, id: &str) -> Result<bool, RepositoryError> {
-        let mut store = self.store.write().unwrap();
-        let mut trash = self.trash.write().unwrap();
+        let mut store = write(&self.store);
+        let mut trash = write(&self.trash);
 
         // Try to remove from both stores
         let removed_active = store.remove(id).is_some();
@@ -214,7 +229,7 @@ where
     }
 
     async fn list(&self, page: u32, limit: u32) -> Result<(Vec<E>, u64), RepositoryError> {
-        let store = self.store.read().unwrap();
+        let store = read(&self.store);
         let total = store.len() as u64;
 
         let offset = ((page.saturating_sub(1)) * limit) as usize;
@@ -229,7 +244,7 @@ where
     }
 
     async fn list_deleted(&self, page: u32, limit: u32) -> Result<(Vec<E>, u64), RepositoryError> {
-        let trash = self.trash.read().unwrap();
+        let trash = read(&self.trash);
         let total = trash.len() as u64;
 
         let offset = ((page.saturating_sub(1)) * limit) as usize;
@@ -244,11 +259,11 @@ where
     }
 
     async fn count(&self) -> Result<u64, RepositoryError> {
-        Ok(self.store.read().unwrap().len() as u64)
+        Ok(read(&self.store).len() as u64)
     }
 
     async fn count_deleted(&self) -> Result<u64, RepositoryError> {
-        Ok(self.trash.read().unwrap().len() as u64)
+        Ok(read(&self.trash).len() as u64)
     }
 
     async fn bulk_create(&self, entities: Vec<E>) -> Result<Vec<E>, RepositoryError> {
@@ -260,7 +275,7 @@ where
     }
 
     async fn empty_trash(&self) -> Result<u64, RepositoryError> {
-        let mut trash = self.trash.write().unwrap();
+        let mut trash = write(&self.trash);
         let count = trash.len() as u64;
         trash.clear();
         Ok(count)
@@ -279,7 +294,7 @@ where
         limit: u32,
     ) -> Result<(Vec<E>, u64), RepositoryError> {
         // For in-memory, we do basic JSON field matching
-        let store = self.store.read().unwrap();
+        let store = read(&self.store);
 
         let filtered: Vec<E> = ordered_by_id(&store)
             .into_iter()
@@ -319,7 +334,7 @@ where
     }
 
     async fn find_by_field(&self, field: &str, value: &str) -> Result<Option<E>, RepositoryError> {
-        let store = self.store.read().unwrap();
+        let store = read(&self.store);
 
         for entity in store.values() {
             if let Ok(json) = serde_json::to_value(entity) {
@@ -356,6 +371,10 @@ where
 // ============================================================
 // Tests
 // ============================================================
+
+#[cfg(test)]
+#[path = "memory_tests.rs"]
+mod poison_tests;
 
 #[cfg(test)]
 mod tests {

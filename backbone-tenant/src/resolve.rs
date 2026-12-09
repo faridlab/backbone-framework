@@ -48,8 +48,7 @@ pub fn valid_slug(slug: &str) -> Result<(), ResolveError> {
     if !slug.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') {
         return Err(reject("only lowercase letters, digits and '-' are allowed"));
     }
-    let first = slug.chars().next().unwrap();
-    if !first.is_ascii_lowercase() {
+    if !slug.starts_with(|c: char| c.is_ascii_lowercase()) {
         return Err(reject("must start with a lowercase letter"));
     }
     if slug.len() > MAX_SLUG_LEN {

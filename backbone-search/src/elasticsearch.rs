@@ -384,8 +384,8 @@ impl ElasticsearchSearch {
             let document = self.convert_es_document_to_document(source, _id)?;
 
             let mut highlights = HashMap::new();
-            if let Some(highlight_fields) = hit.get("highlight") {
-                for (field, fragments) in highlight_fields.as_object().unwrap() {
+            if let Some(highlight_fields) = hit.get("highlight").and_then(|h| h.as_object()) {
+                for (field, fragments) in highlight_fields {
                     if let Some(frag_list) = fragments.as_array() {
                         let frag_strings: Vec<String> = frag_list.iter()
                             .filter_map(|f| f.as_str())
@@ -412,8 +412,8 @@ impl ElasticsearchSearch {
         let max_score = response["hits"]["max_score"].as_f64();
 
         let mut aggregations = HashMap::new();
-        if let Some(ags) = response.get("aggregations") {
-            for (name, agg) in ags.as_object().unwrap() {
+        if let Some(ags) = response.get("aggregations").and_then(|a| a.as_object()) {
+            for (name, agg) in ags {
                 aggregations.insert(name.clone(), agg.clone());
             }
         }
@@ -927,9 +927,10 @@ impl SearchService for ElasticsearchSearch {
         let errors = Vec::new();
 
         if let Some(items) = bulk_response.get("items").and_then(|v| v.as_array()) {
-            for (index, item) in items.iter().enumerate() {
+            // Elasticsearch answers one item per operation, in order; an item past the last
+            // operation has nothing to report against and is ignored.
+            for (index, (item, operation)) in items.iter().zip(operations.iter()).enumerate() {
                 let success = item.get("status").and_then(|s| s.as_u64()).unwrap_or(400) < 400;
-                let op_type = operations.get(index).map(|o| o.operation_type).unwrap();
 
                 if success {
                     successful += 1;
@@ -939,8 +940,8 @@ impl SearchService for ElasticsearchSearch {
 
                 let result = crate::traits::BulkOperationResult {
                     index: index as u64,
-                    operation_type: op_type,
-                    id: operations[index].id.clone(),
+                    operation_type: operation.operation_type,
+                    id: operation.id.clone(),
                     success,
                     error: None, // Would parse error details
                     version: None,

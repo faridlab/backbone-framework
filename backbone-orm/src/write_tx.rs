@@ -252,7 +252,14 @@ pub(crate) async fn begin_unit(pool: &PgPool) -> Result<TxUnit, sqlx::Error> {
     };
     match bound {
         Ok(()) => Ok(unit),
-        Err(e) => Err(unit.finish::<(), sqlx::Error>(Err(e)).await.unwrap_err()),
+        Err(e) => match unit.finish::<(), sqlx::Error>(Err(e)).await {
+            Err(e) => Err(e),
+            // `finish` rolls back and hands an error back unchanged; it never turns one into a
+            // success. Should it ever, the unit is already finished and cannot be returned.
+            Ok(()) => Err(sqlx::Error::Protocol(
+                "rolling back after a failed company binding reported success".to_string(),
+            )),
+        },
     }
 }
 

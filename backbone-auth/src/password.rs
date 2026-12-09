@@ -14,11 +14,12 @@ pub struct PasswordService {
 impl PasswordService {
     pub fn new() -> Self {
         // Use secure Argon2 parameters
-        let argon2 = Argon2::new(
-            argon2::Algorithm::Argon2id,
-            argon2::Version::V0x13,
-            argon2::Params::new(19456, 2, 1, Some(32)).unwrap(),
-        );
+        #[allow(
+            clippy::unwrap_used,
+            reason = "constant Argon2 parameters inside argon2's documented limits; every PasswordService test builds them"
+        )]
+        let params = argon2::Params::new(19456, 2, 1, Some(32)).unwrap();
+        let argon2 = Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, params);
 
         Self { argon2 }
     }

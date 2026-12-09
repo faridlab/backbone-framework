@@ -309,6 +309,7 @@ fn looks_like_id(s: &str) -> bool {
 fn record_http_metrics(method: &Method, path: &str, status: StatusCode, duration_secs: f64) {
     // Get or initialize metrics
     let counter = HTTP_REQUESTS_TOTAL.get_or_init(|| {
+        #[allow(clippy::expect_used, reason = "a constant metric name, help text and label set; prometheus refuses only invalid names")]
         let metric = IntCounterVec::new(
             Opts::new("http_requests_total", "Total number of HTTP requests"),
             &["method", "path", "status"]
@@ -318,6 +319,7 @@ fn record_http_metrics(method: &Method, path: &str, status: StatusCode, duration
     });
 
     let histogram = HTTP_REQUEST_DURATION_SECONDS.get_or_init(|| {
+        #[allow(clippy::expect_used, reason = "a constant metric name, help text and label set; prometheus refuses only invalid names")]
         let metric = HistogramVec::new(
             HistogramOpts::new("http_request_duration_seconds", "HTTP request latency in seconds")
                 .buckets(vec![0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0])

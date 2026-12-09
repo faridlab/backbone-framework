@@ -22,7 +22,7 @@
 use axum::{
     body::{to_bytes, Body},
     extract::{Request, State},
-    http::{header, Method, StatusCode},
+    http::{header, HeaderValue, Method, StatusCode},
     middleware::Next,
     response::Response,
 };
@@ -87,12 +87,12 @@ pub async fn idempotency_middleware(
 
     // Cache hit → replay.
     if let Some((code, body)) = lookup(&st.pool, company_id, &key).await {
-        return Response::builder()
-            .status(StatusCode::from_u16(code).unwrap_or(StatusCode::OK))
-            .header(header::CONTENT_TYPE, "application/json")
-            .header("idempotent-replay", "true")
-            .body(Body::from(body))
-            .unwrap();
+        let mut replay = Response::new(Body::from(body));
+        *replay.status_mut() = StatusCode::from_u16(code).unwrap_or(StatusCode::OK);
+        let headers = replay.headers_mut();
+        headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
+        headers.insert("idempotent-replay", HeaderValue::from_static("true"));
+        return replay;
     }
 
     // Cache miss → forward, capture 2xx, store.

@@ -12,6 +12,7 @@ use crate::traits::{UserRepository, SecurityService, SecurityFlags, RefreshToken
 fn email_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
+        #[allow(clippy::expect_used, reason = "a constant pattern, proven valid by the email tests")]
         Regex::new(r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$")
             .expect("email regex is a valid constant pattern")
     })

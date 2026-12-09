@@ -383,8 +383,7 @@ impl QueueService for RedisQueue {
 
     async fn delete(&self, message_id: &str) -> QueueResult<bool> {
         // Try to delete from all possible locations
-        let ack_result = self.ack(message_id).await;
-        if ack_result.is_ok() && ack_result.unwrap() {
+        if matches!(self.ack(message_id).await, Ok(true)) {
             return Ok(true);
         }
 

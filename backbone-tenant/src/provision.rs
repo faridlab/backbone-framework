@@ -85,8 +85,7 @@ impl TenantProvisioner {
         }
         // First char must be a letter or underscore — a database name cannot start with a digit or
         // dash without quoting gymnastics, and we want plain identifiers.
-        let first = id.chars().next().unwrap();
-        if !(first.is_ascii_lowercase() || first == '_') {
+        if !id.starts_with(|c: char| c.is_ascii_lowercase() || c == '_') {
             return reject("must start with a letter or underscore");
         }
         let name = format!("{}{}", self.prefix, id.replace('-', "_"));
