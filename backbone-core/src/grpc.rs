@@ -2,11 +2,11 @@
 
 use anyhow::Result;
 use async_trait::async_trait;
-use serde::{Serialize, Deserialize};
-use uuid::Uuid;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::marker::PhantomData;
 use std::sync::Arc;
+use uuid::Uuid;
 
 use crate::service::ServiceResult;
 
@@ -88,7 +88,10 @@ pub struct GrpcPartialUpdateRequest {
 /// Complete gRPC service trait for all 11 Backbone endpoints
 pub trait BackboneGrpcService<T> {
     /// 1. List (paginated, filtered, sorted)
-    fn list(&self, request: GrpcListRequest) -> Result<GrpcResponse<GrpcListResponse<T>>, anyhow::Error>;
+    fn list(
+        &self,
+        request: GrpcListRequest,
+    ) -> Result<GrpcResponse<GrpcListResponse<T>>, anyhow::Error>;
 
     /// 2. Create
     fn create(&self, request: T) -> Result<GrpcResponse<T>, anyhow::Error>;
@@ -100,19 +103,28 @@ pub trait BackboneGrpcService<T> {
     fn update(&self, request: T) -> Result<GrpcResponse<T>, anyhow::Error>;
 
     /// 5. Partial update
-    fn partial_update(&self, request: GrpcPartialUpdateRequest) -> Result<GrpcResponse<T>, anyhow::Error>;
+    fn partial_update(
+        &self,
+        request: GrpcPartialUpdateRequest,
+    ) -> Result<GrpcResponse<T>, anyhow::Error>;
 
     /// 6. Soft delete
     fn soft_delete(&self, request: Uuid) -> Result<GrpcResponse<()>, anyhow::Error>;
 
     /// 7. Bulk create
-    fn bulk_create(&self, request: GrpcBulkCreateRequest<T>) -> Result<GrpcResponse<GrpcBulkResponse<T>>, anyhow::Error>;
+    fn bulk_create(
+        &self,
+        request: GrpcBulkCreateRequest<T>,
+    ) -> Result<GrpcResponse<GrpcBulkResponse<T>>, anyhow::Error>;
 
     /// 8. Upsert
     fn upsert(&self, request: GrpcUpsertRequest<T>) -> Result<GrpcResponse<T>, anyhow::Error>;
 
     /// 9. List deleted
-    fn list_deleted(&self, request: GrpcListRequest) -> Result<GrpcResponse<GrpcListResponse<T>>, anyhow::Error>;
+    fn list_deleted(
+        &self,
+        request: GrpcListRequest,
+    ) -> Result<GrpcResponse<GrpcListResponse<T>>, anyhow::Error>;
 
     /// 10. Restore
     fn restore(&self, request: Uuid) -> Result<GrpcResponse<T>, anyhow::Error>;
@@ -143,7 +155,12 @@ where
     C: Send + Sync + 'static,
     U: Send + Sync + 'static,
 {
-    async fn list(&self, page: u32, limit: u32, filters: HashMap<String, String>) -> ServiceResult<(Vec<E>, u64)>;
+    async fn list(
+        &self,
+        page: u32,
+        limit: u32,
+        filters: HashMap<String, String>,
+    ) -> ServiceResult<(Vec<E>, u64)>;
     async fn create(&self, dto: C) -> ServiceResult<E>;
     async fn get_by_id(&self, id: &str) -> ServiceResult<Option<E>>;
     async fn update(&self, id: &str, dto: U) -> ServiceResult<Option<E>>;
@@ -207,7 +224,11 @@ where
     {
         match self.service.list(page, limit, filters).await {
             Ok((items, total)) => {
-                let total_pages = if limit == 0 { 0 } else { ((total as f64) / (limit as f64)).ceil() as u32 };
+                let total_pages = if limit == 0 {
+                    0
+                } else {
+                    ((total as f64) / (limit as f64)).ceil() as u32
+                };
                 GrpcResponse::success(GrpcListResponse {
                     items,
                     total,
@@ -267,17 +288,17 @@ where
         }
     }
 
-    pub async fn rpc_list_deleted(
-        &self,
-        page: u32,
-        limit: u32,
-    ) -> GrpcResponse<GrpcListResponse<E>>
+    pub async fn rpc_list_deleted(&self, page: u32, limit: u32) -> GrpcResponse<GrpcListResponse<E>>
     where
         E: Serialize + for<'de> serde::Deserialize<'de>,
     {
         match self.service.list_deleted(page, limit).await {
             Ok((items, total)) => {
-                let total_pages = if limit == 0 { 0 } else { ((total as f64) / (limit as f64)).ceil() as u32 };
+                let total_pages = if limit == 0 {
+                    0
+                } else {
+                    ((total as f64) / (limit as f64)).ceil() as u32
+                };
                 GrpcResponse::success(GrpcListResponse {
                     items,
                     total,

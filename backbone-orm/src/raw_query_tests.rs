@@ -3,8 +3,7 @@
 #[cfg(test)]
 mod tests {
     use super::super::raw_query::{
-        RawQueryBuilder, AdvancedQueryBuilder,
-        JoinType, CteClause, WindowFunction
+        AdvancedQueryBuilder, CteClause, JoinType, RawQueryBuilder, WindowFunction,
     };
     use crate::query_builder::QueryValue;
 
@@ -59,7 +58,7 @@ mod tests {
                 QueryValue::Text(name) => {
                     let expected = format!("user{}", i + 1);
                     assert_eq!(name, &expected);
-                },
+                }
                 _ => assert!(false),
             }
         }
@@ -126,7 +125,7 @@ mod tests {
             "FROM users",
             "WHERE age > $1",
             "ORDER BY name ASC",
-            "LIMIT 10"
+            "LIMIT 10",
         ];
 
         for part in expected_parts {
@@ -146,8 +145,12 @@ mod tests {
 
         assert!(query.0.contains("SELECT users.name, orders.total"));
         assert!(query.0.contains("FROM users"));
-        assert!(query.0.contains("INNER JOIN orders ON users.id = orders.user_id"));
-        assert!(query.0.contains("LEFT JOIN profiles AS p ON users.id = p.user_id"));
+        assert!(query
+            .0
+            .contains("INNER JOIN orders ON users.id = orders.user_id"));
+        assert!(query
+            .0
+            .contains("LEFT JOIN profiles AS p ON users.id = p.user_id"));
         assert!(query.0.contains("WHERE orders.status = $1"));
     }
 
@@ -171,14 +174,20 @@ mod tests {
     #[test]
     fn test_advanced_query_builder_group_by_having() {
         let query = AdvancedQueryBuilder::new("orders")
-            .select(&["user_id", "COUNT(*) as order_count", "SUM(total) as total_spent"])
+            .select(&[
+                "user_id",
+                "COUNT(*) as order_count",
+                "SUM(total) as total_spent",
+            ])
             .group_by(&["user_id"])
             .having("COUNT(*) > $1", QueryValue::integer(5))
             .having("SUM(total) > $2", QueryValue::float(1000.0))
             .order_by("total_spent", "DESC")
             .build_sql();
 
-        assert!(query.0.contains("SELECT user_id, COUNT(*) as order_count, SUM(total) as total_spent"));
+        assert!(query
+            .0
+            .contains("SELECT user_id, COUNT(*) as order_count, SUM(total) as total_spent"));
         assert!(query.0.contains("GROUP BY user_id"));
         assert!(query.0.contains("HAVING COUNT(*) > $1 AND SUM(total) > $2"));
         assert!(query.0.contains("ORDER BY total_spent DESC"));
@@ -188,17 +197,37 @@ mod tests {
     #[test]
     fn test_advanced_query_builder_cte() {
         let query = AdvancedQueryBuilder::new("users")
-            .with_cte("user_stats", "SELECT user_id, COUNT(*) as order_count FROM orders GROUP BY user_id")
-            .with_cte("active_users", "SELECT id FROM users WHERE last_login > NOW() - INTERVAL '30 days'")
+            .with_cte(
+                "user_stats",
+                "SELECT user_id, COUNT(*) as order_count FROM orders GROUP BY user_id",
+            )
+            .with_cte(
+                "active_users",
+                "SELECT id FROM users WHERE last_login > NOW() - INTERVAL '30 days'",
+            )
             .select(&["users.name", "user_stats.order_count"])
-            .join(JoinType::Inner, "user_stats", "users.id = user_stats.user_id")
-            .join(JoinType::Inner, "active_users", "users.id = active_users.id")
+            .join(
+                JoinType::Inner,
+                "user_stats",
+                "users.id = user_stats.user_id",
+            )
+            .join(
+                JoinType::Inner,
+                "active_users",
+                "users.id = active_users.id",
+            )
             .build_sql();
 
         assert!(query.0.starts_with("WITH"));
-        assert!(query.0.contains("user_stats AS (SELECT user_id, COUNT(*) as order_count FROM orders GROUP BY user_id)"));
-        assert!(query.0.contains("active_users AS (SELECT id FROM users WHERE last_login > NOW() - INTERVAL '30 days')"));
-        assert!(query.0.contains("SELECT users.name, user_stats.order_count"));
+        assert!(query.0.contains(
+            "user_stats AS (SELECT user_id, COUNT(*) as order_count FROM orders GROUP BY user_id)"
+        ));
+        assert!(query.0.contains(
+            "active_users AS (SELECT id FROM users WHERE last_login > NOW() - INTERVAL '30 days')"
+        ));
+        assert!(query
+            .0
+            .contains("SELECT users.name, user_stats.order_count"));
     }
 
     #[test]
@@ -216,8 +245,12 @@ mod tests {
             )
             .build_sql();
 
-        assert!(query.0.contains("ROW_NUMBER() OVER (PARTITION BY department ORDER BY salary DESC) AS row_num"));
-        assert!(query.0.contains("AVG(salary) OVER (PARTITION BY department) AS dept_avg"));
+        assert!(query.0.contains(
+            "ROW_NUMBER() OVER (PARTITION BY department ORDER BY salary DESC) AS row_num"
+        ));
+        assert!(query
+            .0
+            .contains("AVG(salary) OVER (PARTITION BY department) AS dept_avg"));
         assert!(query.0.contains("SUM(salary) OVER (PARTITION BY department ORDER BY hire_date ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS running_total"));
     }
 
@@ -248,17 +281,23 @@ mod tests {
         assert!(query.0.contains("ROW_NUMBER() OVER (PARTITION BY sales.region ORDER BY sales.amount DESC) as rank_in_region"));
 
         // Verify JOIN
-        assert!(query.0.contains("INNER JOIN regional_totals ON sales.region = regional_totals.region"));
+        assert!(query
+            .0
+            .contains("INNER JOIN regional_totals ON sales.region = regional_totals.region"));
 
         // Verify WHERE conditions
         assert!(query.0.contains("sales.date >= $1 AND sales.amount > $2"));
 
         // Verify GROUP BY and HAVING
-        assert!(query.0.contains("GROUP BY sales.product, sales.region, regional_totals.total"));
+        assert!(query
+            .0
+            .contains("GROUP BY sales.product, sales.region, regional_totals.total"));
         assert!(query.0.contains("HAVING COUNT(*) > $3"));
 
         // Verify ORDER BY, LIMIT, OFFSET
-        assert!(query.0.contains("ORDER BY rank_in_region ASC LIMIT 100 OFFSET 50"));
+        assert!(query
+            .0
+            .contains("ORDER BY rank_in_region ASC LIMIT 100 OFFSET 50"));
 
         // Verify parameter count
         assert_eq!(query.1.len(), 3);
@@ -288,7 +327,8 @@ mod tests {
     fn test_cte_clause_struct() {
         let cte = CteClause {
             name: "user_summary".to_string(),
-            query: "SELECT user_id, COUNT(*) as order_count FROM orders GROUP BY user_id".to_string(),
+            query: "SELECT user_id, COUNT(*) as order_count FROM orders GROUP BY user_id"
+                .to_string(),
         };
 
         assert_eq!(cte.name, "user_summary");
@@ -324,10 +364,15 @@ mod tests {
     #[test]
     fn test_advanced_query_builder_only_cte() {
         let query = AdvancedQueryBuilder::new("main")
-            .with_cte("temp_data", "SELECT * FROM source_table WHERE active = true")
+            .with_cte(
+                "temp_data",
+                "SELECT * FROM source_table WHERE active = true",
+            )
             .build_sql();
 
-        assert!(query.0.starts_with("WITH temp_data AS (SELECT * FROM source_table WHERE active = true)"));
+        assert!(query
+            .0
+            .starts_with("WITH temp_data AS (SELECT * FROM source_table WHERE active = true)"));
         assert!(query.0.contains("SELECT * FROM main"));
     }
 
@@ -338,7 +383,11 @@ mod tests {
             .window_fn("COUNT(*)", "count_over_time", &[], &["date"])
             .build_sql();
 
-        assert!(query.0.contains("SUM(amount) OVER (PARTITION BY region ORDER BY date) AS running_total"));
-        assert!(query.0.contains("COUNT(*) OVER (ORDER BY date) AS count_over_time"));
+        assert!(query
+            .0
+            .contains("SUM(amount) OVER (PARTITION BY region ORDER BY date) AS running_total"));
+        assert!(query
+            .0
+            .contains("COUNT(*) OVER (ORDER BY date) AS count_over_time"));
     }
 }

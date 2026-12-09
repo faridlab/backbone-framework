@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::RwLock;
 use uuid::Uuid;
 
-use crate::{QueueMessage, QueueResult, QueueError};
+use crate::{QueueError, QueueMessage, QueueResult};
 
 /// Message processing result
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -108,7 +108,7 @@ impl Default for RetryConfig {
             max_attempts: 3,
             initial_delay_ms: 1000, // 1 second
             backoff_multiplier: 2.0,
-            max_delay_ms: 60000, // 1 minute
+            max_delay_ms: 60000,    // 1 minute
             jitter_percentage: 0.1, // 10% jitter
             retry_policy: RetryPolicy::Exponential,
         }
@@ -235,10 +235,18 @@ impl BatchProcessingResult {
 #[async_trait::async_trait]
 pub trait MessageProcessor: Send + Sync {
     /// Process a single message
-    async fn process_message(&self, message: QueueMessage, context: ProcessingContext) -> ProcessedMessage;
+    async fn process_message(
+        &self,
+        message: QueueMessage,
+        context: ProcessingContext,
+    ) -> ProcessedMessage;
 
     /// Process a batch of messages
-    async fn process_batch(&self, messages: Vec<QueueMessage>, context: ProcessingContext) -> BatchProcessingResult {
+    async fn process_batch(
+        &self,
+        messages: Vec<QueueMessage>,
+        context: ProcessingContext,
+    ) -> BatchProcessingResult {
         // Default implementation processes messages individually
         let start_time = Instant::now();
         let batch_id = Uuid::new_v4().to_string();
@@ -278,7 +286,9 @@ pub trait MessageProcessor: Send + Sync {
 
         BatchProcessingResult {
             batch_id,
-            total_messages: successful_messages.len() + failed_messages.len() + retried_messages.len(),
+            total_messages: successful_messages.len()
+                + failed_messages.len()
+                + retried_messages.len(),
             successful_messages,
             failed_messages,
             retried_messages,
@@ -292,7 +302,9 @@ pub trait MessageProcessor: Send + Sync {
     fn processor_name(&self) -> &str;
 
     /// Get processor version
-    fn processor_version(&self) -> &str { "1.0.0" }
+    fn processor_version(&self) -> &str {
+        "1.0.0"
+    }
 
     /// Check if processor can handle the message
     async fn can_process(&self, _message: &QueueMessage) -> bool {
@@ -386,16 +398,16 @@ impl RetryHandler {
         let base_delay = match self.config.retry_policy {
             RetryPolicy::Fixed => self.config.initial_delay_ms,
             RetryPolicy::Exponential => {
-                let delay = self.config.initial_delay_ms as f64 * self.config.backoff_multiplier.powi(attempt as i32);
+                let delay = self.config.initial_delay_ms as f64
+                    * self.config.backoff_multiplier.powi(attempt as i32);
                 delay.round() as u64
             }
-            RetryPolicy::Linear => {
-                self.config.initial_delay_ms * (attempt + 1) as u64
-            }
+            RetryPolicy::Linear => self.config.initial_delay_ms * (attempt + 1) as u64,
         };
 
         // Apply jitter
-        let jitter_factor = 1.0 + (rand::random::<f64>() - 0.5) * 2.0 * self.config.jitter_percentage;
+        let jitter_factor =
+            1.0 + (rand::random::<f64>() - 0.5) * 2.0 * self.config.jitter_percentage;
         let delay_with_jitter = (base_delay as f64 * jitter_factor).round() as u64;
 
         // Cap at maximum delay
@@ -426,10 +438,7 @@ pub struct BatchingProcessor {
 
 impl BatchingProcessor {
     /// Create new batching processor
-    pub fn new(
-        inner: Arc<dyn MessageProcessor + Send + Sync>,
-        batch_config: BatchConfig,
-    ) -> Self {
+    pub fn new(inner: Arc<dyn MessageProcessor + Send + Sync>, batch_config: BatchConfig) -> Self {
         Self {
             inner,
             batch_config,
@@ -500,7 +509,9 @@ impl BatchingProcessor {
         drop(pending);
 
         if messages.is_empty() {
-            return Err(QueueError::Other("No messages in batch to process".to_string()));
+            return Err(QueueError::Other(
+                "No messages in batch to process".to_string(),
+            ));
         }
 
         let context = ProcessingContext {
@@ -533,7 +544,8 @@ impl BatchingProcessor {
         let inner = self.inner.clone();
 
         tokio::spawn(async move {
-            let mut interval = tokio::time::interval(Duration::from_millis(batch_config.max_wait_time_ms));
+            let mut interval =
+                tokio::time::interval(Duration::from_millis(batch_config.max_wait_time_ms));
 
             loop {
                 interval.tick().await;
@@ -571,12 +583,20 @@ impl BatchingProcessor {
 
 #[async_trait::async_trait]
 impl MessageProcessor for BatchingProcessor {
-    async fn process_message(&self, message: QueueMessage, context: ProcessingContext) -> ProcessedMessage {
+    async fn process_message(
+        &self,
+        message: QueueMessage,
+        context: ProcessingContext,
+    ) -> ProcessedMessage {
         // Delegate to inner processor
         self.inner.process_message(message, context).await
     }
 
-    async fn process_batch(&self, messages: Vec<QueueMessage>, context: ProcessingContext) -> BatchProcessingResult {
+    async fn process_batch(
+        &self,
+        messages: Vec<QueueMessage>,
+        context: ProcessingContext,
+    ) -> BatchProcessingResult {
         // Delegate to inner processor
         self.inner.process_batch(messages, context).await
     }
@@ -645,13 +665,18 @@ impl SimpleMessageProcessor {
 
 #[async_trait::async_trait]
 impl MessageProcessor for SimpleMessageProcessor {
-    async fn process_message(&self, message: QueueMessage, context: ProcessingContext) -> ProcessedMessage {
+    async fn process_message(
+        &self,
+        message: QueueMessage,
+        context: ProcessingContext,
+    ) -> ProcessedMessage {
         let start_time = Instant::now();
 
         let outcome = if self.name.contains("Failure") {
             ProcessingOutcome::Failed
         } else if self.name.starts_with("Random") {
-            let failure_rate: f64 = self.name
+            let failure_rate: f64 = self
+                .name
                 .split('-')
                 .nth(1)
                 .unwrap_or("0.5")
@@ -689,9 +714,10 @@ impl MessageProcessor for SimpleMessageProcessor {
 
         // Update average processing time
         let total_time = processing_time.as_millis() as f64;
-        stats.avg_processing_time_ms =
-            (stats.avg_processing_time_ms * (stats.total_messages_processed - 1) as f64 + total_time) /
-            stats.total_messages_processed as f64;
+        stats.avg_processing_time_ms = (stats.avg_processing_time_ms
+            * (stats.total_messages_processed - 1) as f64
+            + total_time)
+            / stats.total_messages_processed as f64;
 
         ProcessedMessage {
             message,
@@ -721,4 +747,3 @@ impl MessageProcessor for SimpleMessageProcessor {
         *stats = ProcessorStats::default();
     }
 }
-

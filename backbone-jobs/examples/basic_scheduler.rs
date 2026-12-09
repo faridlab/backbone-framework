@@ -3,9 +3,9 @@
 //! This example demonstrates how to set up a basic job scheduler
 //! with different types of cron jobs and their execution.
 
-use backbone_jobs::{JobScheduler, JobBuilder, JobSchedulerBuilder};
-use backbone_jobs::job_storage::InMemoryJobStorage;
 use backbone_jobs::job_executor::MockQueueService;
+use backbone_jobs::job_storage::InMemoryJobStorage;
+use backbone_jobs::{JobBuilder, JobScheduler, JobSchedulerBuilder};
 use chrono::Utc;
 use serde_json::json;
 use std::sync::Arc;
@@ -24,12 +24,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let queue_service = Arc::new(MockQueueService::new());
 
     // Create a scheduler with in-memory storage
-    let scheduler = Arc::new(
-        JobSchedulerBuilder::new()
-            .storage(storage)
-            .build()
-            .await?,
-    );
+    let scheduler = Arc::new(JobSchedulerBuilder::new().storage(storage).build().await?);
 
     // Schedule different types of jobs
 
@@ -140,8 +135,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             // Update statistics every 10 seconds
             match scheduler.get_statistics().await {
                 Ok(stats) => {
-                    println!("📈 Live Stats - Total: {}, Workers: {}, Queued: {}",
-                        stats.total_jobs, stats.active_workers, stats.queued_jobs);
+                    println!(
+                        "📈 Live Stats - Total: {}, Workers: {}, Queued: {}",
+                        stats.total_jobs, stats.active_workers, stats.queued_jobs
+                    );
                 }
                 Err(e) => {
                     eprintln!("❌ Error getting statistics: {}", e);

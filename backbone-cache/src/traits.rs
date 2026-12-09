@@ -1,7 +1,7 @@
 //! Cache trait definitions
 
-use async_trait::async_trait;
 use crate::CacheResult;
+use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 

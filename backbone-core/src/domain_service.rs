@@ -58,10 +58,7 @@ pub trait DomainService: Send + Sync {
 
     /// Get the module name (derived from service_id).
     fn module_name(&self) -> &'static str {
-        self.service_id()
-            .split('.')
-            .next()
-            .unwrap_or("unknown")
+        self.service_id().split('.').next().unwrap_or("unknown")
     }
 }
 

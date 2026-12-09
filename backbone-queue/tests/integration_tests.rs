@@ -1,9 +1,9 @@
 //! Integration tests for Backbone Queue Module
 
 use backbone_queue::{
-    QueueService, QueueMessage, QueuePriority, QueueBackend, MessageStatus, QueueHealth,
     redis::{RedisQueue, RedisQueueBuilder},
     sqs::{SqsQueue, SqsQueueBuilder},
+    MessageStatus, QueueBackend, QueueHealth, QueueMessage, QueuePriority, QueueService,
 };
 use std::collections::HashMap;
 use std::time::Duration;
@@ -22,10 +22,10 @@ impl Default for TestConfig {
         Self {
             redis_url: std::env::var("REDIS_TEST_URL")
                 .unwrap_or_else(|_| "redis://localhost:6379".to_string()),
-            sqs_region: std::env::var("AWS_REGION")
-                .unwrap_or_else(|_| "us-east-1".to_string()),
-            sqs_queue_url: std::env::var("SQS_QUEUE_URL")
-                .unwrap_or_else(|_| "https://sqs.us-east-1.amazonaws.com/123456789012/test-queue".to_string()),
+            sqs_region: std::env::var("AWS_REGION").unwrap_or_else(|_| "us-east-1".to_string()),
+            sqs_queue_url: std::env::var("SQS_QUEUE_URL").unwrap_or_else(|_| {
+                "https://sqs.us-east-1.amazonaws.com/123456789012/test-queue".to_string()
+            }),
         }
     }
 }
@@ -67,7 +67,10 @@ mod redis_integration_tests {
     async fn create_test_redis_queue() -> Result<RedisQueue, Box<dyn std::error::Error>> {
         let config = RedisQueueBuilder::new()
             .url(&TestConfig::default().redis_url)
-            .queue_name(format!("integration_test_{}", Uuid::new_v4().to_string().replace("-", "")))
+            .queue_name(format!(
+                "integration_test_{}",
+                Uuid::new_v4().to_string().replace("-", "")
+            ))
             .key_prefix("test_integration")
             .pool_size(2)
             .build()
@@ -140,12 +143,15 @@ mod redis_integration_tests {
         }
 
         // Should be in priority order: Critical, High, Normal, Low
-        assert_eq!(received_priorities, vec![
-            QueuePriority::Critical,
-            QueuePriority::High,
-            QueuePriority::Normal,
-            QueuePriority::Low,
-        ]);
+        assert_eq!(
+            received_priorities,
+            vec![
+                QueuePriority::Critical,
+                QueuePriority::High,
+                QueuePriority::Normal,
+                QueuePriority::Low,
+            ]
+        );
 
         Ok(())
     }
@@ -175,10 +181,7 @@ mod redis_integration_tests {
         assert_eq!(batch_result.total_in_queue, 5);
 
         // Batch acknowledge
-        let ack_ids: Vec<String> = batch_result.messages
-            .into_iter()
-            .map(|m| m.id)
-            .collect();
+        let ack_ids: Vec<String> = batch_result.messages.into_iter().map(|m| m.id).collect();
 
         let ack_count = queue.ack_batch(ack_ids).await?;
         assert_eq!(ack_count, 5);
@@ -207,7 +210,11 @@ mod redis_integration_tests {
         // Receive and nack message to exceed max receive count
         for i in 0..3 {
             let dequeued = queue.dequeue().await?;
-            assert!(dequeued.is_some(), "Should receive message on attempt {}", i + 1);
+            assert!(
+                dequeued.is_some(),
+                "Should receive message on attempt {}",
+                i + 1
+            );
 
             let received_msg = dequeued.unwrap();
             queue.nack(&received_msg.id, None).await?;
@@ -269,11 +276,13 @@ mod redis_integration_tests {
         assert_eq!(initial_stats.invisible_messages, 0);
 
         // Add some messages
-        queue.enqueue_batch(vec![
-            create_test_message_with_id("stats-1"),
-            create_test_message_with_id("stats-2"),
-            create_test_message_with_id("stats-3"),
-        ]).await?;
+        queue
+            .enqueue_batch(vec![
+                create_test_message_with_id("stats-1"),
+                create_test_message_with_id("stats-2"),
+                create_test_message_with_id("stats-3"),
+            ])
+            .await?;
 
         // Check stats after enqueue
         let enqueue_stats = queue.get_stats().await?;
@@ -291,7 +300,10 @@ mod redis_integration_tests {
 
         // Health check
         let health = queue.health_check().await?;
-        assert!(matches!(health.status, QueueHealth::Healthy | QueueHealth::Degraded));
+        assert!(matches!(
+            health.status,
+            QueueHealth::Healthy | QueueHealth::Degraded
+        ));
         assert_eq!(health.queue_size, 3);
 
         Ok(())
@@ -331,7 +343,10 @@ mod sqs_integration_tests {
 
         // Test health check
         let health = queue.health_check().await?;
-        assert!(matches!(health.status, QueueHealth::Healthy | QueueHealth::Degraded | QueueHealth::Unhealthy));
+        assert!(matches!(
+            health.status,
+            QueueHealth::Healthy | QueueHealth::Degraded | QueueHealth::Unhealthy
+        ));
 
         Ok(())
     }
@@ -393,7 +408,10 @@ mod compatibility_tests {
         assert_eq!(message.delay_seconds, Some(10));
         assert!(message.expires_at.is_some());
         assert_eq!(message.message_group_id, Some("compat-group".to_string()));
-        assert_eq!(message.message_deduplication_id, Some("compat-dedup".to_string()));
+        assert_eq!(
+            message.message_deduplication_id,
+            Some("compat-dedup".to_string())
+        );
         assert!(message.compressed);
         assert!(message.attributes.contains_key("source"));
 
@@ -457,7 +475,10 @@ mod compatibility_tests {
             assert_eq!(stats.visible_messages, 0); // Should be empty for new queue
 
             let health = redis_queue.health_check().await?;
-            assert!(matches!(health.status, QueueHealth::Healthy | QueueHealth::Degraded | QueueHealth::Unhealthy));
+            assert!(matches!(
+                health.status,
+                QueueHealth::Healthy | QueueHealth::Degraded | QueueHealth::Unhealthy
+            ));
         }
 
         // Test SQS queue (if AWS credentials and a real SQS endpoint are
@@ -543,8 +564,14 @@ mod performance_tests {
         let message_ids = queue.enqueue_batch(messages).await?;
         let enqueue_duration = start.elapsed();
 
-        println!("Enqueued {} messages in {:?}", num_messages, enqueue_duration);
-        println!("Enqueue rate: {:.2} messages/sec", num_messages as f64 / enqueue_duration.as_secs_f64());
+        println!(
+            "Enqueued {} messages in {:?}",
+            num_messages, enqueue_duration
+        );
+        println!(
+            "Enqueue rate: {:.2} messages/sec",
+            num_messages as f64 / enqueue_duration.as_secs_f64()
+        );
 
         assert_eq!(message_ids.len(), num_messages);
 
@@ -558,17 +585,20 @@ mod performance_tests {
             dequeued_count += batch_result.messages.len();
 
             // Acknowledge the batch
-            let ack_ids: Vec<String> = batch_result.messages
-                .into_iter()
-                .map(|m| m.id)
-                .collect();
+            let ack_ids: Vec<String> = batch_result.messages.into_iter().map(|m| m.id).collect();
 
             queue.ack_batch(ack_ids).await?;
         }
 
         let dequeue_duration = start.elapsed();
-        println!("Dequeued {} messages in {:?}", dequeued_count, dequeue_duration);
-        println!("Dequeue rate: {:.2} messages/sec", dequeued_count as f64 / dequeue_duration.as_secs_f64());
+        println!(
+            "Dequeued {} messages in {:?}",
+            dequeued_count, dequeue_duration
+        );
+        println!(
+            "Dequeue rate: {:.2} messages/sec",
+            dequeued_count as f64 / dequeue_duration.as_secs_f64()
+        );
 
         // Cleanup
         queue.purge().await?;

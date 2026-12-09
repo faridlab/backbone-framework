@@ -42,7 +42,9 @@ pub trait PermissionLike: Clone + Send + Sync {
     fn action(&self) -> &str;
 
     /// Optional description
-    fn description(&self) -> Option<&str> { None }
+    fn description(&self) -> Option<&str> {
+        None
+    }
 }
 
 /// Trait for role-like types
@@ -56,7 +58,9 @@ pub trait RoleLike: Clone + Send + Sync {
     fn name(&self) -> &str;
 
     /// Optional description
-    fn description(&self) -> Option<&str> { None }
+    fn description(&self) -> Option<&str> {
+        None
+    }
 
     /// Permissions assigned to this role
     fn permissions(&self) -> &[Self::Permission];
@@ -90,10 +94,18 @@ pub struct SimplePermission {
 }
 
 impl PermissionLike for SimplePermission {
-    fn name(&self) -> &str { &self.name }
-    fn resource(&self) -> &str { &self.resource }
-    fn action(&self) -> &str { &self.action }
-    fn description(&self) -> Option<&str> { self.description.as_deref() }
+    fn name(&self) -> &str {
+        &self.name
+    }
+    fn resource(&self) -> &str {
+        &self.resource
+    }
+    fn action(&self) -> &str {
+        &self.action
+    }
+    fn description(&self) -> Option<&str> {
+        self.description.as_deref()
+    }
 }
 
 /// Simple role for default RBAC implementation
@@ -107,9 +119,15 @@ pub struct SimpleRole {
 impl RoleLike for SimpleRole {
     type Permission = SimplePermission;
 
-    fn name(&self) -> &str { &self.name }
-    fn description(&self) -> Option<&str> { self.description.as_deref() }
-    fn permissions(&self) -> &[SimplePermission] { &self.permissions }
+    fn name(&self) -> &str {
+        &self.name
+    }
+    fn description(&self) -> Option<&str> {
+        self.description.as_deref()
+    }
+    fn permissions(&self) -> &[SimplePermission] {
+        &self.permissions
+    }
 }
 
 /// In-memory permission service for testing and simple use cases
@@ -127,37 +145,41 @@ impl InMemoryPermissionService<SimpleRole> {
         let mut roles = HashMap::new();
 
         // Add default roles
-        roles.insert("admin".to_string(), SimpleRole {
-            name: "admin".to_string(),
-            description: Some("Administrator with full access".to_string()),
-            permissions: vec![
-                SimplePermission {
+        roles.insert(
+            "admin".to_string(),
+            SimpleRole {
+                name: "admin".to_string(),
+                description: Some("Administrator with full access".to_string()),
+                permissions: vec![SimplePermission {
                     name: "admin:all".to_string(),
                     description: Some("Full administrative access".to_string()),
                     resource: "*".to_string(),
                     action: "*".to_string(),
-                },
-            ],
-        });
+                }],
+            },
+        );
 
-        roles.insert("user".to_string(), SimpleRole {
-            name: "user".to_string(),
-            description: Some("Regular user with basic permissions".to_string()),
-            permissions: vec![
-                SimplePermission {
-                    name: "user:read".to_string(),
-                    description: Some("Read own user data".to_string()),
-                    resource: "user".to_string(),
-                    action: "read".to_string(),
-                },
-                SimplePermission {
-                    name: "user:write".to_string(),
-                    description: Some("Update own user data".to_string()),
-                    resource: "user".to_string(),
-                    action: "write".to_string(),
-                },
-            ],
-        });
+        roles.insert(
+            "user".to_string(),
+            SimpleRole {
+                name: "user".to_string(),
+                description: Some("Regular user with basic permissions".to_string()),
+                permissions: vec![
+                    SimplePermission {
+                        name: "user:read".to_string(),
+                        description: Some("Read own user data".to_string()),
+                        resource: "user".to_string(),
+                        action: "read".to_string(),
+                    },
+                    SimplePermission {
+                        name: "user:write".to_string(),
+                        description: Some("Update own user data".to_string()),
+                        resource: "user".to_string(),
+                        action: "write".to_string(),
+                    },
+                ],
+            },
+        );
 
         Self {
             roles,
@@ -200,8 +222,10 @@ impl<R: RoleLike> InMemoryPermissionService<R> {
                     let perm_parts: Vec<&str> = perm.name().split(':').collect();
 
                     if required_parts.len() == 2 && perm_parts.len() == 2 {
-                        let resource_match = perm_parts[0] == "*" || perm_parts[0] == required_parts[0];
-                        let action_match = perm_parts[1] == "*" || perm_parts[1] == required_parts[1];
+                        let resource_match =
+                            perm_parts[0] == "*" || perm_parts[0] == required_parts[0];
+                        let action_match =
+                            perm_parts[1] == "*" || perm_parts[1] == required_parts[1];
 
                         if resource_match && action_match {
                             return Ok(true);
@@ -276,7 +300,9 @@ impl<R: RoleLike> InMemoryPermissionService<R> {
 
     /// Remove role from user
     pub fn remove_role(&mut self, user_id: &str, role_name: &str) -> Result<()> {
-        let user_roles = self.user_roles.get_mut(user_id)
+        let user_roles = self
+            .user_roles
+            .get_mut(user_id)
             .ok_or_else(|| anyhow::anyhow!("User has no roles assigned"))?;
 
         let original_len = user_roles.len();
@@ -295,16 +321,15 @@ impl<R: RoleLike> InMemoryPermissionService<R> {
 
     /// Check if user has specific role
     fn has_role_internal(&self, user_id: &str, role_name: &str) -> bool {
-        self.user_roles.get(user_id)
+        self.user_roles
+            .get(user_id)
             .map(|roles| roles.contains(&role_name.to_string()))
             .unwrap_or(false)
     }
 
     /// Get user roles (internal)
     fn get_user_roles_internal(&self, user_id: &str) -> Vec<String> {
-        self.user_roles.get(user_id)
-            .cloned()
-            .unwrap_or_default()
+        self.user_roles.get(user_id).cloned().unwrap_or_default()
     }
 }
 

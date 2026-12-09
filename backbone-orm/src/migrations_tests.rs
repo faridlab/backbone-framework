@@ -2,9 +2,7 @@
 
 #[cfg(test)]
 mod tests {
-    use super::super::migrations::{
-        MigrationManager, Migration, MigrationRecord, MigrationStatus
-    };
+    use super::super::migrations::{Migration, MigrationManager, MigrationRecord, MigrationStatus};
     use chrono::{DateTime, Utc};
 
     // Mock migration for testing
@@ -37,7 +35,10 @@ mod tests {
         };
 
         assert_eq!(migration.name(), "create_users_table");
-        assert_eq!(migration.up(), "CREATE TABLE users (id UUID PRIMARY KEY, name TEXT);");
+        assert_eq!(
+            migration.up(),
+            "CREATE TABLE users (id UUID PRIMARY KEY, name TEXT);"
+        );
         assert_eq!(migration.down(), "DROP TABLE users;");
     }
 
@@ -74,7 +75,10 @@ mod tests {
         assert_eq!(status.total_migrations, 5);
         assert_eq!(status.applied_migrations.len(), 2);
         assert_eq!(status.pending_migrations.len(), 3);
-        assert_eq!(status.last_migration, Some("create_posts_table".to_string()));
+        assert_eq!(
+            status.last_migration,
+            Some("create_posts_table".to_string())
+        );
     }
 
     #[test]
@@ -188,11 +192,13 @@ mod tests {
                     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
                 );
                 CREATE INDEX idx_users_email ON users(email);
-            "#.to_string(),
+            "#
+            .to_string(),
             down_sql: r#"
                 DROP INDEX IF EXISTS idx_users_email;
                 DROP TABLE IF EXISTS users;
-            "#.to_string(),
+            "#
+            .to_string(),
         };
 
         // Verify complex SQL migration content
@@ -244,7 +250,10 @@ mod tests {
             assert_eq!(status.pending_migrations.len(), pending_count);
 
             if applied_count > 0 {
-                assert_eq!(status.last_migration, applied_names.last().map(|s| s.to_string()));
+                assert_eq!(
+                    status.last_migration,
+                    applied_names.last().map(|s| s.to_string())
+                );
             } else {
                 assert!(status.last_migration.is_none());
             }

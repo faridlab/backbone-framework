@@ -231,7 +231,10 @@ mod tests {
     fn classify_event_maps_methods_to_crud_verbs() {
         assert_eq!(classify_event(&Method::POST, StatusCode::OK), "data_create");
         assert_eq!(classify_event(&Method::PUT, StatusCode::OK), "data_update");
-        assert_eq!(classify_event(&Method::PATCH, StatusCode::OK), "data_update");
+        assert_eq!(
+            classify_event(&Method::PATCH, StatusCode::OK),
+            "data_update"
+        );
         assert_eq!(
             classify_event(&Method::DELETE, StatusCode::OK),
             "data_delete"

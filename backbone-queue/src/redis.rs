@@ -1,14 +1,14 @@
 //! Redis queue implementation
 #![allow(dead_code)]
 
-use async_trait::async_trait;
-use redis::{Client, AsyncCommands, aio::ConnectionManager};
 use crate::{
-    QueueResult, QueueError, QueueService, QueueMessage, QueueStats,
-    QueueBackend, BatchReceiveResult, QueueHealthCheck, QueueHealth
+    BatchReceiveResult, QueueBackend, QueueError, QueueHealth, QueueHealthCheck, QueueMessage,
+    QueueResult, QueueService, QueueStats,
 };
-use std::collections::HashMap;
+use async_trait::async_trait;
 use chrono::Utc;
+use redis::{aio::ConnectionManager, AsyncCommands, Client};
+use std::collections::HashMap;
 
 /// Redis queue configuration
 #[derive(Debug, Clone)]
@@ -55,7 +55,8 @@ impl RedisQueue {
         let client = Client::open(config.url.as_str())
             .map_err(|e| QueueError::RedisConnection(e.to_string()))?;
 
-        let connection = client.get_connection_manager()
+        let connection = client
+            .get_connection_manager()
             .await
             .map_err(|e| QueueError::RedisConnection(e.to_string()))?;
 
@@ -68,34 +69,44 @@ impl RedisQueue {
 
     /// Get queue key
     fn queue_key(&self) -> String {
-        format!("{}:{}:queue", self.config.key_prefix, self.config.queue_name)
+        format!(
+            "{}:{}:queue",
+            self.config.key_prefix, self.config.queue_name
+        )
     }
 
     /// Get processing key
     fn processing_key(&self) -> String {
-        format!("{}:{}:processing", self.config.key_prefix, self.config.queue_name)
+        format!(
+            "{}:{}:processing",
+            self.config.key_prefix, self.config.queue_name
+        )
     }
 
     /// Get dead letter key
     fn dead_letter_key(&self) -> String {
-        format!("{}:{}:dead_letter", self.config.key_prefix, self.config.queue_name)
+        format!(
+            "{}:{}:dead_letter",
+            self.config.key_prefix, self.config.queue_name
+        )
     }
 
     /// Get stats key
     fn stats_key(&self) -> String {
-        format!("{}:{}:stats", self.config.key_prefix, self.config.queue_name)
+        format!(
+            "{}:{}:stats",
+            self.config.key_prefix, self.config.queue_name
+        )
     }
 
     /// Serialize message to JSON
     fn serialize_message(&self, message: &QueueMessage) -> QueueResult<String> {
-        serde_json::to_string(message)
-            .map_err(|e| QueueError::Serialization(e.to_string()))
+        serde_json::to_string(message).map_err(|e| QueueError::Serialization(e.to_string()))
     }
 
     /// Deserialize message from JSON
     fn deserialize_message(&self, data: &str) -> QueueResult<QueueMessage> {
-        serde_json::from_str(data)
-            .map_err(|e| QueueError::Deserialization(e.to_string()))
+        serde_json::from_str(data).map_err(|e| QueueError::Deserialization(e.to_string()))
     }
 
     /// Update queue statistics
@@ -110,11 +121,11 @@ impl RedisQueue {
 impl QueueService for RedisQueue {
     async fn enqueue(&self, mut message: QueueMessage) -> QueueResult<String> {
         // Validate message
-        message.validate()
-            .map_err(QueueError::Other)?;
+        message.validate().map_err(QueueError::Other)?;
 
         // Check message size
-        let size = message.size_bytes()
+        let size = message
+            .size_bytes()
             .map_err(|e| QueueError::Serialization(e.to_string()))?;
         if size > crate::MAX_MESSAGE_SIZE {
             return Err(QueueError::MessageTooLarge {
@@ -138,7 +149,8 @@ impl QueueService for RedisQueue {
 
         // Add to queue (use sorted set for priority)
         let mut conn = self.connection.clone();
-        let score = message.priority as i32 as f64 * 1000000.0 + message.visible_at.timestamp_millis() as f64;
+        let score = message.priority as i32 as f64 * 1000000.0
+            + message.visible_at.timestamp_millis() as f64;
 
         let _: redis::RedisResult<()> = conn.zadd(self.queue_key(), &serialized, score).await;
 
@@ -160,10 +172,10 @@ impl QueueService for RedisQueue {
         for message in messages {
             // Validate and serialize each message
             let msg = message;
-            msg.validate()
-                .map_err(QueueError::Other)?;
+            msg.validate().map_err(QueueError::Other)?;
 
-            let size = msg.size_bytes()
+            let size = msg
+                .size_bytes()
                 .map_err(|e| QueueError::Serialization(e.to_string()))?;
             if size > crate::MAX_MESSAGE_SIZE {
                 return Err(QueueError::MessageTooLarge {
@@ -173,13 +185,15 @@ impl QueueService for RedisQueue {
             }
 
             let serialized = self.serialize_message(&msg)?;
-            let score = msg.priority as i32 as f64 * 1000000.0 + msg.visible_at.timestamp_millis() as f64;
+            let score =
+                msg.priority as i32 as f64 * 1000000.0 + msg.visible_at.timestamp_millis() as f64;
 
             pipe.zadd(self.queue_key(), &serialized, score);
             ids.push(msg.id);
         }
 
-        pipe.query_async::<_, ()>(&mut conn).await
+        pipe.query_async::<_, ()>(&mut conn)
+            .await
             .map_err(|e| QueueError::RedisOperation(e.to_string()))?;
 
         // Update stats
@@ -211,12 +225,11 @@ impl QueueService for RedisQueue {
                 let message = self.deserialize_message(serialized)?;
 
                 // Remove from queue and add to processing
-                let _: redis::RedisResult<()> = conn
-                    .zrem(self.queue_key(), serialized)
-                    .await;
+                let _: redis::RedisResult<()> = conn.zrem(self.queue_key(), serialized).await;
 
                 // Add to processing set with visibility timeout
-                let processing_score = Utc::now().timestamp() as f64 + message.visibility_timeout as f64;
+                let processing_score =
+                    Utc::now().timestamp() as f64 + message.visibility_timeout as f64;
                 let _: redis::RedisResult<()> = conn
                     .zadd(self.processing_key(), serialized, processing_score)
                     .await;
@@ -268,17 +281,20 @@ impl QueueService for RedisQueue {
         for serialized in &messages {
             if let Ok(message) = self.deserialize_message(serialized) {
                 pipe.zrem(self.queue_key(), serialized);
-                let processing_score = Utc::now().timestamp() as f64 + message.visibility_timeout as f64;
+                let processing_score =
+                    Utc::now().timestamp() as f64 + message.visibility_timeout as f64;
                 pipe.zadd(self.processing_key(), serialized, processing_score);
                 queue_messages.push(message);
             }
         }
 
-        pipe.query_async::<_, ()>(&mut conn).await
+        pipe.query_async::<_, ()>(&mut conn)
+            .await
             .map_err(|e| QueueError::RedisOperation(e.to_string()))?;
 
         // Update stats
-        self.update_stats("dequeued", queue_messages.len() as i64).await?;
+        self.update_stats("dequeued", queue_messages.len() as i64)
+            .await?;
 
         // Get total queue size
         let total_size: redis::RedisResult<u64> = conn.zcard(self.queue_key()).await;
@@ -298,18 +314,15 @@ impl QueueService for RedisQueue {
 
         // Remove from processing set
         let processing_key = self.processing_key();
-        let results: redis::RedisResult<Vec<String>> = conn
-            .zrange(&processing_key, 0, -1)
-            .await;
+        let results: redis::RedisResult<Vec<String>> = conn.zrange(&processing_key, 0, -1).await;
 
         match results {
             Ok(messages) => {
                 for serialized in messages {
                     if let Ok(message) = self.deserialize_message(&serialized) {
                         if message.id == message_id {
-                            let _: redis::RedisResult<()> = conn
-                                .zrem(&processing_key, &serialized)
-                                .await;
+                            let _: redis::RedisResult<()> =
+                                conn.zrem(&processing_key, &serialized).await;
 
                             // Update stats
                             self.update_stats("acknowledged", 1).await?;
@@ -338,9 +351,7 @@ impl QueueService for RedisQueue {
 
         // Find message in processing set
         let processing_key = self.processing_key();
-        let results: redis::RedisResult<Vec<String>> = conn
-            .zrange(&processing_key, 0, -1)
-            .await;
+        let results: redis::RedisResult<Vec<String>> = conn.zrange(&processing_key, 0, -1).await;
 
         match results {
             Ok(messages) => {
@@ -348,25 +359,28 @@ impl QueueService for RedisQueue {
                     if let Ok(mut message) = self.deserialize_message(&serialized) {
                         if message.id == message_id {
                             // Remove from processing
-                            let _: redis::RedisResult<()> = conn
-                                .zrem(&processing_key, &serialized)
-                                .await;
+                            let _: redis::RedisResult<()> =
+                                conn.zrem(&processing_key, &serialized).await;
 
                             // Check if should go to dead letter queue
                             if message.should_dead_letter() {
                                 let dead_letter_key = self.dead_letter_key();
                                 let _: redis::RedisResult<()> = conn
-                                    .zadd(&dead_letter_key, &serialized, Utc::now().timestamp_millis() as f64)
+                                    .zadd(
+                                        &dead_letter_key,
+                                        &serialized,
+                                        Utc::now().timestamp_millis() as f64,
+                                    )
                                     .await;
                                 message.mark_dead_lettered();
                             } else {
                                 // Return to queue with delay
                                 message.reset_for_retry(delay_seconds);
                                 let serialized = self.serialize_message(&message)?;
-                                let score = message.priority as i32 as f64 * 1000000.0 + message.visible_at.timestamp_millis() as f64;
-                                let _: redis::RedisResult<()> = conn
-                                    .zadd(self.queue_key(), &serialized, score)
-                                    .await;
+                                let score = message.priority as i32 as f64 * 1000000.0
+                                    + message.visible_at.timestamp_millis() as f64;
+                                let _: redis::RedisResult<()> =
+                                    conn.zadd(self.queue_key(), &serialized, score).await;
                             }
 
                             // Update stats
@@ -383,26 +397,22 @@ impl QueueService for RedisQueue {
 
     async fn delete(&self, message_id: &str) -> QueueResult<bool> {
         // Try to delete from all possible locations
-        let ack_result = self.ack(message_id).await;
-        if ack_result.is_ok() && ack_result.unwrap() {
+        if matches!(self.ack(message_id).await, Ok(true)) {
             return Ok(true);
         }
 
         // Try to delete from queue directly
         let mut conn = self.connection.clone();
         let queue_key = self.queue_key();
-        let results: redis::RedisResult<Vec<String>> = conn
-            .zrange(&queue_key, 0, -1)
-            .await;
+        let results: redis::RedisResult<Vec<String>> = conn.zrange(&queue_key, 0, -1).await;
 
         match results {
             Ok(messages) => {
                 for serialized in messages {
                     if let Ok(message) = self.deserialize_message(&serialized) {
                         if message.id == message_id {
-                            let _: redis::RedisResult<()> = conn
-                                .zrem(&queue_key, &serialized)
-                                .await;
+                            let _: redis::RedisResult<()> =
+                                conn.zrem(&queue_key, &serialized).await;
                             return Ok(true);
                         }
                     }
@@ -415,13 +425,15 @@ impl QueueService for RedisQueue {
 
     async fn get_message(&self, message_id: &str) -> QueueResult<Option<QueueMessage>> {
         // Search in queue, processing, and dead letter queues
-        let locations = vec![self.queue_key(), self.processing_key(), self.dead_letter_key()];
+        let locations = vec![
+            self.queue_key(),
+            self.processing_key(),
+            self.dead_letter_key(),
+        ];
         let mut conn = self.connection.clone();
 
         for location in locations {
-            let results: redis::RedisResult<Vec<String>> = conn
-                .zrange(&location, 0, -1)
-                .await;
+            let results: redis::RedisResult<Vec<String>> = conn.zrange(&location, 0, -1).await;
 
             if let Ok(messages) = results {
                 for serialized in messages {
@@ -452,7 +464,8 @@ impl QueueService for RedisQueue {
         stats.total_messages = stats.visible_messages + stats.invisible_messages;
 
         // Get custom stats
-        let stat_results: redis::RedisResult<HashMap<String, i64>> = conn.hgetall(self.stats_key()).await;
+        let stat_results: redis::RedisResult<HashMap<String, i64>> =
+            conn.hgetall(self.stats_key()).await;
         if let Ok(stat_map) = stat_results {
             stats.total_processed = stat_map.get("dequeued").copied().unwrap_or(0) as u64;
             stats.total_failed = stat_map.get("failed").copied().unwrap_or(0) as u64;
@@ -582,4 +595,3 @@ impl Default for RedisQueueBuilder {
         Self::new()
     }
 }
-

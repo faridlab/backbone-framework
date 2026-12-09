@@ -3,9 +3,9 @@
 //! This example demonstrates automated database maintenance tasks
 //! including session cleanup, log rotation, data archiving, and optimization.
 
-use backbone_jobs::{JobScheduler, JobBuilder, JobSchedulerBuilder};
-use backbone_jobs::job_storage::InMemoryJobStorage;
 use backbone_jobs::job_executor::MockQueueService;
+use backbone_jobs::job_storage::InMemoryJobStorage;
+use backbone_jobs::{JobBuilder, JobScheduler, JobSchedulerBuilder};
 use serde_json::json;
 use std::sync::Arc;
 use std::time::Duration;
@@ -19,10 +19,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Create scheduler
     let storage = Arc::new(InMemoryJobStorage::new());
-    let scheduler = JobSchedulerBuilder::new()
-        .storage(storage)
-        .build()
-        .await?;
+    let scheduler = JobSchedulerBuilder::new().storage(storage).build().await?;
 
     scheduler.start().await?;
 
@@ -193,7 +190,9 @@ async fn schedule_cleanup_jobs(scheduler: &JobScheduler) -> Result<(), Box<dyn s
     Ok(())
 }
 
-async fn schedule_optimization_jobs(scheduler: &JobScheduler) -> Result<(), Box<dyn std::error::Error>> {
+async fn schedule_optimization_jobs(
+    scheduler: &JobScheduler,
+) -> Result<(), Box<dyn std::error::Error>> {
     println!("\n⚡ Database Optimization Jobs:");
     println!("==============================");
 
@@ -302,7 +301,9 @@ async fn schedule_optimization_jobs(scheduler: &JobScheduler) -> Result<(), Box<
     Ok(())
 }
 
-async fn schedule_archiving_jobs(scheduler: &JobScheduler) -> Result<(), Box<dyn std::error::Error>> {
+async fn schedule_archiving_jobs(
+    scheduler: &JobScheduler,
+) -> Result<(), Box<dyn std::error::Error>> {
     println!("\n📦 Data Archiving Jobs:");
     println!("========================");
 
@@ -413,7 +414,10 @@ async fn show_job_summary(scheduler: &JobScheduler) -> Result<(), Box<dyn std::e
 
     for job in &jobs {
         match job.queue.as_str() {
-            "database_maintenance" | "file_maintenance" | "cache_maintenance" | "job_maintenance" => {
+            "database_maintenance"
+            | "file_maintenance"
+            | "cache_maintenance"
+            | "job_maintenance" => {
                 cleanup_count += 1;
             }
             "database_optimization" | "performance_analysis" => {

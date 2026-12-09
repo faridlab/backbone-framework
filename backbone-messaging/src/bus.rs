@@ -1,9 +1,9 @@
 //! Event Bus implementation
 
+use chrono::{DateTime, Utc};
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::{broadcast, RwLock};
-use chrono::{DateTime, Utc};
 
 use crate::{DomainEvent, EventEnvelope, EventError, EventHandler};
 
@@ -217,12 +217,7 @@ impl<E: DomainEvent> EventBus<E> {
 
     /// Get handler count
     pub async fn handler_count(&self) -> usize {
-        self.handlers
-            .read()
-            .await
-            .values()
-            .map(|v| v.len())
-            .sum()
+        self.handlers.read().await.values().map(|v| v.len()).sum()
     }
 
     // ========================================

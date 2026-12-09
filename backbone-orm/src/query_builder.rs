@@ -1,7 +1,7 @@
 //! Query builder for PostgreSQL with parameterized queries
 
-use sqlx::{PgPool, FromRow, Postgres};
-use super::raw_query::{JoinType, JoinClause};
+use super::raw_query::{JoinClause, JoinType};
+use sqlx::{FromRow, PgPool, Postgres};
 
 /// Query parameter values
 #[derive(Debug, Clone)]
@@ -49,35 +49,40 @@ impl QueryBuilder {
 
     /// Add WHERE field = ? condition (parameterized)
     pub fn where_eq(mut self, field: &str, value: QueryValue) -> Self {
-        self.conditions.push((format!("{} = ${}", field, self.next_param_id), value));
+        self.conditions
+            .push((format!("{} = ${}", field, self.next_param_id), value));
         self.next_param_id += 1;
         self
     }
 
     /// Add WHERE field != ? condition (parameterized)
     pub fn where_ne(mut self, field: &str, value: QueryValue) -> Self {
-        self.conditions.push((format!("{} != ${}", field, self.next_param_id), value));
+        self.conditions
+            .push((format!("{} != ${}", field, self.next_param_id), value));
         self.next_param_id += 1;
         self
     }
 
     /// Add WHERE field > ? condition (parameterized)
     pub fn where_gt(mut self, field: &str, value: QueryValue) -> Self {
-        self.conditions.push((format!("{} > ${}", field, self.next_param_id), value));
+        self.conditions
+            .push((format!("{} > ${}", field, self.next_param_id), value));
         self.next_param_id += 1;
         self
     }
 
     /// Add WHERE field < ? condition (parameterized)
     pub fn where_lt(mut self, field: &str, value: QueryValue) -> Self {
-        self.conditions.push((format!("{} < ${}", field, self.next_param_id), value));
+        self.conditions
+            .push((format!("{} < ${}", field, self.next_param_id), value));
         self.next_param_id += 1;
         self
     }
 
     /// Add WHERE field LIKE ? condition (parameterized)
     pub fn where_like(mut self, field: &str, value: QueryValue) -> Self {
-        self.conditions.push((format!("{} LIKE ${}", field, self.next_param_id), value));
+        self.conditions
+            .push((format!("{} LIKE ${}", field, self.next_param_id), value));
         self.next_param_id += 1;
         self
     }
@@ -112,7 +117,13 @@ impl QueryBuilder {
     }
 
     /// Add JOIN clause with table alias
-    pub fn join_alias(mut self, join_type: JoinType, table: &str, alias: &str, on_condition: &str) -> Self {
+    pub fn join_alias(
+        mut self,
+        join_type: JoinType,
+        table: &str,
+        alias: &str,
+        on_condition: &str,
+    ) -> Self {
         self.joins.push(JoinClause {
             join_type,
             table: table.to_string(),
@@ -181,7 +192,9 @@ impl QueryBuilder {
         }
 
         if !self.conditions.is_empty() {
-            let condition_strings: Vec<String> = self.conditions.iter()
+            let condition_strings: Vec<String> = self
+                .conditions
+                .iter()
                 .map(|(condition, _)| condition.clone())
                 .collect();
             query.push_str(" WHERE ");
@@ -207,7 +220,9 @@ impl QueryBuilder {
     /// Build query with parameters for execution
     pub fn build_query(&self) -> (String, Vec<QueryValue>) {
         let sql = self.build_sql();
-        let params: Vec<QueryValue> = self.conditions.iter()
+        let params: Vec<QueryValue> = self
+            .conditions
+            .iter()
             .map(|(_, value)| value.clone())
             .collect();
 

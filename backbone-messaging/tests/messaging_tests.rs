@@ -3,13 +3,12 @@
 //! Covers domain EventBus, IntegrationEventBus, EventEnvelope,
 //! dead letter queue, retry logic, and error handling.
 
+use async_trait::async_trait;
 use backbone_messaging::{
-    DomainEvent, EventBus, EventBusConfig, EventEnvelope, EventEnvelopeBuilder,
-    EventError, CollectingHandler,
-    IntegrationEvent, IntegrationEventBus, IntegrationBusConfig,
+    CollectingHandler, DomainEvent, EventBus, EventBusConfig, EventEnvelope, EventEnvelopeBuilder,
+    EventError, IntegrationBusConfig, IntegrationEvent, IntegrationEventBus,
     IntegrationEventEnvelope, IntegrationEventHandler,
 };
-use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -29,8 +28,12 @@ struct OrderCreated {
 }
 
 impl DomainEvent for OrderCreated {
-    fn event_type(&self) -> &'static str { "OrderCreated" }
-    fn aggregate_id(&self) -> &str { &self.order_id }
+    fn event_type(&self) -> &'static str {
+        "OrderCreated"
+    }
+    fn aggregate_id(&self) -> &str {
+        &self.order_id
+    }
 }
 
 /// A domain event that uses custom version
@@ -40,9 +43,15 @@ struct CustomVersionEvent {
 }
 
 impl DomainEvent for CustomVersionEvent {
-    fn event_type(&self) -> &'static str { "CustomVersionEvent" }
-    fn aggregate_id(&self) -> &str { &self.id }
-    fn version(&self) -> u32 { 3 }
+    fn event_type(&self) -> &'static str {
+        "CustomVersionEvent"
+    }
+    fn aggregate_id(&self) -> &str {
+        &self.id
+    }
+    fn version(&self) -> u32 {
+        3
+    }
 }
 
 // Integration event
@@ -54,10 +63,18 @@ struct UserRegistered {
 }
 
 impl IntegrationEvent for UserRegistered {
-    fn event_type(&self) -> &'static str { "sapiens.user.registered" }
-    fn source_context(&self) -> &'static str { "sapiens" }
-    fn aggregate_id(&self) -> &str { &self.user_id }
-    fn occurred_at(&self) -> DateTime<Utc> { self.occurred_at }
+    fn event_type(&self) -> &'static str {
+        "sapiens.user.registered"
+    }
+    fn source_context(&self) -> &'static str {
+        "sapiens"
+    }
+    fn aggregate_id(&self) -> &str {
+        &self.user_id
+    }
+    fn occurred_at(&self) -> DateTime<Utc> {
+        self.occurred_at
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -67,10 +84,18 @@ struct UserDeleted {
 }
 
 impl IntegrationEvent for UserDeleted {
-    fn event_type(&self) -> &'static str { "sapiens.user.deleted" }
-    fn source_context(&self) -> &'static str { "sapiens" }
-    fn aggregate_id(&self) -> &str { &self.user_id }
-    fn occurred_at(&self) -> DateTime<Utc> { self.occurred_at }
+    fn event_type(&self) -> &'static str {
+        "sapiens.user.deleted"
+    }
+    fn source_context(&self) -> &'static str {
+        "sapiens"
+    }
+    fn aggregate_id(&self) -> &str {
+        &self.user_id
+    }
+    fn occurred_at(&self) -> DateTime<Utc> {
+        self.occurred_at
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -80,10 +105,18 @@ struct OrderPaid {
 }
 
 impl IntegrationEvent for OrderPaid {
-    fn event_type(&self) -> &'static str { "billing.order.paid" }
-    fn source_context(&self) -> &'static str { "billing" }
-    fn aggregate_id(&self) -> &str { &self.order_id }
-    fn occurred_at(&self) -> DateTime<Utc> { self.occurred_at }
+    fn event_type(&self) -> &'static str {
+        "billing.order.paid"
+    }
+    fn source_context(&self) -> &'static str {
+        "billing"
+    }
+    fn aggregate_id(&self) -> &str {
+        &self.order_id
+    }
+    fn occurred_at(&self) -> DateTime<Utc> {
+        self.occurred_at
+    }
 }
 
 // ============================================================================
@@ -116,7 +149,6 @@ impl FailingIntegrationHandler {
             retries: 1,
         }
     }
-
 }
 
 #[async_trait]
@@ -185,8 +217,14 @@ impl IntegrationEventHandler for CollectingIntegrationHandler {
 // We need a single event type enum for the bus since EventBus<E> is generic
 #[derive(Clone, Debug)]
 enum TestDomainEvent {
-    Created { id: String, #[allow(dead_code)] customer: String },
-    Shipped { id: String },
+    Created {
+        id: String,
+        #[allow(dead_code)]
+        customer: String,
+    },
+    Shipped {
+        id: String,
+    },
 }
 
 impl DomainEvent for TestDomainEvent {
@@ -209,9 +247,21 @@ impl DomainEvent for TestDomainEvent {
 async fn test_events_by_type() {
     let bus = EventBus::<TestDomainEvent>::with_config(EventBusConfig::with_persistence());
 
-    bus.publish(TestDomainEvent::Created { id: "o1".into(), customer: "c1".into() }).await.unwrap();
-    bus.publish(TestDomainEvent::Shipped { id: "o2".into() }).await.unwrap();
-    bus.publish(TestDomainEvent::Created { id: "o3".into(), customer: "c2".into() }).await.unwrap();
+    bus.publish(TestDomainEvent::Created {
+        id: "o1".into(),
+        customer: "c1".into(),
+    })
+    .await
+    .unwrap();
+    bus.publish(TestDomainEvent::Shipped { id: "o2".into() })
+        .await
+        .unwrap();
+    bus.publish(TestDomainEvent::Created {
+        id: "o3".into(),
+        customer: "c2".into(),
+    })
+    .await
+    .unwrap();
 
     let created = bus.events_by_type("OrderCreated").await;
     assert_eq!(created.len(), 2, "Should have 2 OrderCreated events");
@@ -230,13 +280,23 @@ async fn test_events_in_range() {
     let before = Utc::now();
     sleep(Duration::from_millis(50)).await;
 
-    bus.publish(OrderCreated { order_id: "o1".into(), customer: "c1".into() }).await.unwrap();
+    bus.publish(OrderCreated {
+        order_id: "o1".into(),
+        customer: "c1".into(),
+    })
+    .await
+    .unwrap();
 
     sleep(Duration::from_millis(50)).await;
     let middle = Utc::now();
     sleep(Duration::from_millis(50)).await;
 
-    bus.publish(OrderCreated { order_id: "o2".into(), customer: "c2".into() }).await.unwrap();
+    bus.publish(OrderCreated {
+        order_id: "o2".into(),
+        customer: "c2".into(),
+    })
+    .await
+    .unwrap();
 
     sleep(Duration::from_millis(50)).await;
     let after = Utc::now();
@@ -255,9 +315,18 @@ async fn test_publish_all() {
     let bus = EventBus::<OrderCreated>::with_config(EventBusConfig::with_persistence());
 
     let events = vec![
-        OrderCreated { order_id: "o1".into(), customer: "c1".into() },
-        OrderCreated { order_id: "o2".into(), customer: "c2".into() },
-        OrderCreated { order_id: "o3".into(), customer: "c3".into() },
+        OrderCreated {
+            order_id: "o1".into(),
+            customer: "c1".into(),
+        },
+        OrderCreated {
+            order_id: "o2".into(),
+            customer: "c2".into(),
+        },
+        OrderCreated {
+            order_id: "o3".into(),
+            customer: "c3".into(),
+        },
     ];
 
     bus.publish_all(events).await.unwrap();
@@ -275,7 +344,12 @@ async fn test_multiple_handlers_same_event() {
     bus.register_handler(handler_a.clone()).await;
     bus.register_handler(handler_b.clone()).await;
 
-    bus.publish(OrderCreated { order_id: "o1".into(), customer: "c1".into() }).await.unwrap();
+    bus.publish(OrderCreated {
+        order_id: "o1".into(),
+        customer: "c1".into(),
+    })
+    .await
+    .unwrap();
 
     sleep(Duration::from_millis(50)).await;
 
@@ -289,10 +363,12 @@ async fn test_handler_count() {
 
     assert_eq!(bus.handler_count().await, 0);
 
-    bus.register_handler(Arc::new(CollectingHandler::<OrderCreated>::new())).await;
+    bus.register_handler(Arc::new(CollectingHandler::<OrderCreated>::new()))
+        .await;
     assert_eq!(bus.handler_count().await, 1);
 
-    bus.register_handler(Arc::new(CollectingHandler::<OrderCreated>::new())).await;
+    bus.register_handler(Arc::new(CollectingHandler::<OrderCreated>::new()))
+        .await;
     assert_eq!(bus.handler_count().await, 2);
 }
 
@@ -300,13 +376,27 @@ async fn test_handler_count() {
 async fn test_clear_history() {
     let bus = EventBus::<OrderCreated>::with_config(EventBusConfig::with_persistence());
 
-    bus.publish(OrderCreated { order_id: "o1".into(), customer: "c1".into() }).await.unwrap();
-    bus.publish(OrderCreated { order_id: "o2".into(), customer: "c2".into() }).await.unwrap();
+    bus.publish(OrderCreated {
+        order_id: "o1".into(),
+        customer: "c1".into(),
+    })
+    .await
+    .unwrap();
+    bus.publish(OrderCreated {
+        order_id: "o2".into(),
+        customer: "c2".into(),
+    })
+    .await
+    .unwrap();
 
     assert_eq!(bus.history().await.len(), 2);
 
     bus.clear_history().await;
-    assert_eq!(bus.history().await.len(), 0, "History should be empty after clear");
+    assert_eq!(
+        bus.history().await.len(),
+        0,
+        "History should be empty after clear"
+    );
 }
 
 #[tokio::test]
@@ -322,11 +412,16 @@ async fn test_config_max_history_size() {
         bus.publish(OrderCreated {
             order_id: format!("o{}", i),
             customer: format!("c{}", i),
-        }).await.unwrap();
+        })
+        .await
+        .unwrap();
     }
 
     let history = bus.history().await;
-    assert!(history.len() <= 3, "History should be trimmed to max_history_size");
+    assert!(
+        history.len() <= 3,
+        "History should be trimmed to max_history_size"
+    );
 }
 
 // ============================================================================
@@ -335,7 +430,10 @@ async fn test_config_max_history_size() {
 
 #[tokio::test]
 async fn test_envelope_builder() {
-    let event = OrderCreated { order_id: "o1".into(), customer: "c1".into() };
+    let event = OrderCreated {
+        order_id: "o1".into(),
+        customer: "c1".into(),
+    };
 
     let envelope = EventEnvelopeBuilder::new(event)
         .correlation_id("corr-123")
@@ -354,27 +452,48 @@ async fn test_envelope_builder() {
 
 #[tokio::test]
 async fn test_envelope_correlation_tracking() {
-    let event_a = OrderCreated { order_id: "o1".into(), customer: "c1".into() };
-    let event_b = OrderCreated { order_id: "o2".into(), customer: "c2".into() };
-    let event_c = OrderCreated { order_id: "o3".into(), customer: "c3".into() };
+    let event_a = OrderCreated {
+        order_id: "o1".into(),
+        customer: "c1".into(),
+    };
+    let event_b = OrderCreated {
+        order_id: "o2".into(),
+        customer: "c2".into(),
+    };
+    let event_c = OrderCreated {
+        order_id: "o3".into(),
+        customer: "c3".into(),
+    };
 
-    let envelope_a = EventEnvelope::new(event_a)
-        .with_correlation_id("corr-1");
-    let envelope_b = EventEnvelope::new(event_b)
-        .with_correlation_id("corr-1");
-    let envelope_c = EventEnvelope::new(event_c)
-        .with_correlation_id("corr-2");
+    let envelope_a = EventEnvelope::new(event_a).with_correlation_id("corr-1");
+    let envelope_b = EventEnvelope::new(event_b).with_correlation_id("corr-1");
+    let envelope_c = EventEnvelope::new(event_c).with_correlation_id("corr-2");
 
-    assert!(envelope_a.is_correlated_with(&envelope_b), "Same correlation ID");
-    assert!(!envelope_a.is_correlated_with(&envelope_c), "Different correlation ID");
+    assert!(
+        envelope_a.is_correlated_with(&envelope_b),
+        "Same correlation ID"
+    );
+    assert!(
+        !envelope_a.is_correlated_with(&envelope_c),
+        "Different correlation ID"
+    );
 
     // Causation tracking
-    let parent = EventEnvelope::new(OrderCreated { order_id: "p1".into(), customer: "c".into() });
+    let parent = EventEnvelope::new(OrderCreated {
+        order_id: "p1".into(),
+        customer: "c".into(),
+    });
     let parent_id = parent.id.clone();
-    let child = EventEnvelope::new(OrderCreated { order_id: "c1".into(), customer: "c".into() })
-        .with_causation_id(parent_id);
+    let child = EventEnvelope::new(OrderCreated {
+        order_id: "c1".into(),
+        customer: "c".into(),
+    })
+    .with_causation_id(parent_id);
 
-    assert!(child.was_caused_by(&parent), "Child should be caused by parent");
+    assert!(
+        child.was_caused_by(&parent),
+        "Child should be caused by parent"
+    );
 }
 
 #[tokio::test]
@@ -392,7 +511,10 @@ async fn test_event_error_constructors() {
 
 #[tokio::test]
 async fn test_domain_event_defaults() {
-    let event = OrderCreated { order_id: "o1".into(), customer: "c1".into() };
+    let event = OrderCreated {
+        order_id: "o1".into(),
+        customer: "c1".into(),
+    };
 
     // Default version is 1
     assert_eq!(event.version(), 1);
@@ -434,7 +556,11 @@ async fn test_dead_letter_queue() {
 
     // Clear dead letters
     bus.clear_dead_letters().await;
-    assert_eq!(bus.dead_letters().await.len(), 0, "Dead letters should be cleared");
+    assert_eq!(
+        bus.dead_letters().await.len(),
+        0,
+        "Dead letters should be cleared"
+    );
 }
 
 #[tokio::test]
@@ -455,7 +581,11 @@ async fn test_handler_retry_exhausted() {
     sleep(Duration::from_millis(1000)).await;
 
     // Default max_retries is 3, so should have 3 attempts
-    assert_eq!(attempt_count.load(Ordering::SeqCst), 3, "Should retry 3 times");
+    assert_eq!(
+        attempt_count.load(Ordering::SeqCst),
+        3,
+        "Should retry 3 times"
+    );
 }
 
 #[tokio::test]
@@ -475,7 +605,11 @@ async fn test_handler_no_retry() {
 
     sleep(Duration::from_millis(100)).await;
 
-    assert_eq!(attempt_count.load(Ordering::SeqCst), 1, "Should only attempt once (no retry)");
+    assert_eq!(
+        attempt_count.load(Ordering::SeqCst),
+        1,
+        "Should only attempt once (no retry)"
+    );
 }
 
 #[tokio::test]
@@ -483,7 +617,10 @@ async fn test_handler_deduplication() {
     let bus = IntegrationEventBus::new();
 
     // Handler matches both patterns, but should be called only once per event
-    let handler = Arc::new(CollectingIntegrationHandler::new(vec!["sapiens.*", "sapiens.user.*"]));
+    let handler = Arc::new(CollectingIntegrationHandler::new(vec![
+        "sapiens.*",
+        "sapiens.user.*",
+    ]));
     bus.register_handler(handler.clone()).await;
 
     let event = UserRegistered {
@@ -495,7 +632,11 @@ async fn test_handler_deduplication() {
 
     sleep(Duration::from_millis(50)).await;
 
-    assert_eq!(handler.count(), 1, "Handler should be called exactly once despite matching multiple patterns");
+    assert_eq!(
+        handler.count(),
+        1,
+        "Handler should be called exactly once despite matching multiple patterns"
+    );
 }
 
 #[tokio::test]
@@ -503,19 +644,33 @@ async fn test_events_by_pattern() {
     let bus = IntegrationEventBus::new();
 
     bus.publish(UserRegistered {
-        user_id: "u1".into(), email: "a@test.com".into(), occurred_at: Utc::now(),
-    }).await.unwrap();
+        user_id: "u1".into(),
+        email: "a@test.com".into(),
+        occurred_at: Utc::now(),
+    })
+    .await
+    .unwrap();
 
     bus.publish(UserDeleted {
-        user_id: "u2".into(), occurred_at: Utc::now(),
-    }).await.unwrap();
+        user_id: "u2".into(),
+        occurred_at: Utc::now(),
+    })
+    .await
+    .unwrap();
 
     bus.publish(OrderPaid {
-        order_id: "o1".into(), occurred_at: Utc::now(),
-    }).await.unwrap();
+        order_id: "o1".into(),
+        occurred_at: Utc::now(),
+    })
+    .await
+    .unwrap();
 
     let user_events = bus.events_by_pattern("sapiens.user.*").await;
-    assert_eq!(user_events.len(), 2, "Should match both sapiens.user.* events");
+    assert_eq!(
+        user_events.len(),
+        2,
+        "Should match both sapiens.user.* events"
+    );
 
     let billing_events = bus.events_by_pattern("billing.*").await;
     assert_eq!(billing_events.len(), 1, "Should match 1 billing event");
@@ -529,16 +684,27 @@ async fn test_events_for_aggregate() {
     let bus = IntegrationEventBus::new();
 
     bus.publish(UserRegistered {
-        user_id: "user-1".into(), email: "a@test.com".into(), occurred_at: Utc::now(),
-    }).await.unwrap();
+        user_id: "user-1".into(),
+        email: "a@test.com".into(),
+        occurred_at: Utc::now(),
+    })
+    .await
+    .unwrap();
 
     bus.publish(UserDeleted {
-        user_id: "user-1".into(), occurred_at: Utc::now(),
-    }).await.unwrap();
+        user_id: "user-1".into(),
+        occurred_at: Utc::now(),
+    })
+    .await
+    .unwrap();
 
     bus.publish(UserRegistered {
-        user_id: "user-2".into(), email: "b@test.com".into(), occurred_at: Utc::now(),
-    }).await.unwrap();
+        user_id: "user-2".into(),
+        email: "b@test.com".into(),
+        occurred_at: Utc::now(),
+    })
+    .await
+    .unwrap();
 
     let events = bus.events_for_aggregate("user-1").await;
     assert_eq!(events.len(), 2, "Should find 2 events for user-1");
@@ -559,7 +725,9 @@ async fn test_concurrent_publishing() {
                 user_id: format!("concurrent-{}", i),
                 email: format!("user{}@test.com", i),
                 occurred_at: Utc::now(),
-            }).await.unwrap();
+            })
+            .await
+            .unwrap();
         });
         handles.push(handle);
     }
@@ -569,7 +737,11 @@ async fn test_concurrent_publishing() {
     }
 
     let history = bus.history().await;
-    assert_eq!(history.len(), 10, "All 10 concurrent events should be in history");
+    assert_eq!(
+        history.len(),
+        10,
+        "All 10 concurrent events should be in history"
+    );
 }
 
 #[tokio::test]
@@ -581,11 +753,19 @@ async fn test_config_disables_persistence() {
     let bus = IntegrationEventBus::with_config(config);
 
     bus.publish(UserRegistered {
-        user_id: "u1".into(), email: "a@test.com".into(), occurred_at: Utc::now(),
-    }).await.unwrap();
+        user_id: "u1".into(),
+        email: "a@test.com".into(),
+        occurred_at: Utc::now(),
+    })
+    .await
+    .unwrap();
 
     let history = bus.history().await;
-    assert_eq!(history.len(), 0, "History should be empty when persistence is disabled");
+    assert_eq!(
+        history.len(),
+        0,
+        "History should be empty when persistence is disabled"
+    );
 }
 
 #[tokio::test]
@@ -600,11 +780,19 @@ async fn test_config_disables_dead_letter() {
     bus.register_handler(handler).await;
 
     bus.publish(UserRegistered {
-        user_id: "u1".into(), email: "a@test.com".into(), occurred_at: Utc::now(),
-    }).await.unwrap();
+        user_id: "u1".into(),
+        email: "a@test.com".into(),
+        occurred_at: Utc::now(),
+    })
+    .await
+    .unwrap();
 
     sleep(Duration::from_millis(1000)).await;
 
     let dead_letters = bus.dead_letters().await;
-    assert_eq!(dead_letters.len(), 0, "No dead letters when dead letter queue is disabled");
+    assert_eq!(
+        dead_letters.len(),
+        0,
+        "No dead letters when dead letter queue is disabled"
+    );
 }

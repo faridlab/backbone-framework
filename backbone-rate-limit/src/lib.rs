@@ -7,23 +7,27 @@
 //! - **InMemoryStorage** (default) — Per-instance rate limiting
 //! - **RedisStorage** (feature `redis`) — Distributed rate limiting across instances
 
-mod types;
-mod storage;
+pub mod dual;
 mod limiter;
 mod middleware;
 mod proxy;
-pub mod dual;
+mod storage;
+mod types;
 
 #[cfg(feature = "redis")]
 mod redis_storage;
 
-pub use types::{IncrementOutcome, RateLimitConfig, RateLimitResponse, RateLimitState, RateLimitError, RateLimitResult};
 pub use limiter::RateLimiter;
-pub use storage::{StorageBackend, InMemoryStorage};
 pub use middleware::{
-    FailMode, KeyExtractor, RateLimitMiddleware, rate_limit_middleware, from_config, new as middleware,
+    from_config, new as middleware, rate_limit_middleware, FailMode, KeyExtractor,
+    RateLimitMiddleware,
 };
 pub use proxy::{InvalidProxy, TrustedProxies};
+pub use storage::{InMemoryStorage, StorageBackend};
+pub use types::{
+    IncrementOutcome, RateLimitConfig, RateLimitError, RateLimitResponse, RateLimitResult,
+    RateLimitState,
+};
 
 #[cfg(feature = "redis")]
 pub use redis_storage::RedisStorage;

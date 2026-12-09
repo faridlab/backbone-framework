@@ -36,7 +36,12 @@ pub struct ReconcileLine {
 
 impl ReconcileLine {
     pub fn new(source_type: &str, source_id: Uuid, account_id: Uuid) -> Self {
-        Self { source_type: source_type.to_string(), source_id, account_id, reversing: false }
+        Self {
+            source_type: source_type.to_string(),
+            source_id,
+            account_id,
+            reversing: false,
+        }
     }
     pub fn reversing(mut self) -> Self {
         self.reversing = true;

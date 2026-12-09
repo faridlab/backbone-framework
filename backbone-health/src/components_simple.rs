@@ -1,8 +1,8 @@
 //! Simplified health check components (without external dependencies)
 
+use super::{ComponentStatus, HealthCheck, HealthResult};
 use async_trait::async_trait;
 use std::time::Duration;
-use super::{HealthResult, ComponentStatus, HealthCheck};
 
 /// Simple mock health check for testing
 #[derive(Debug)]
@@ -43,7 +43,10 @@ impl HealthCheck for MockHealthCheck {
         if self.always_healthy {
             status.record_success(self.response_time);
         } else {
-            status.record_failure("Mock component is unhealthy".to_string(), self.response_time);
+            status.record_failure(
+                "Mock component is unhealthy".to_string(),
+                self.response_time,
+            );
         }
 
         Ok(status)
@@ -57,7 +60,12 @@ impl HealthCheck for MockHealthCheck {
 /// Custom health check from a closure
 pub struct CustomHealthCheck {
     name: String,
-    _check_fn: Box<dyn Fn() -> std::pin::Pin<Box<dyn std::future::Future<Output = HealthResult<ComponentStatus>> + Send>> + Send + Sync>,
+    _check_fn: Box<
+        dyn Fn() -> std::pin::Pin<
+                Box<dyn std::future::Future<Output = HealthResult<ComponentStatus>> + Send>,
+            > + Send
+            + Sync,
+    >,
 }
 
 impl CustomHealthCheck {

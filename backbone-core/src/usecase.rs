@@ -196,10 +196,7 @@ where
         }
     }
 
-    pub fn with_default_hooks(
-        service: Arc<S>,
-        factory: Arc<dyn EntityFactory<E, DTO>>,
-    ) -> Self
+    pub fn with_default_hooks(service: Arc<S>, factory: Arc<dyn EntityFactory<E, DTO>>) -> Self
     where
         DTO: 'static,
     {
@@ -476,8 +473,7 @@ mod tests {
     #[tokio::test]
     async fn create_use_case_persists_entity() {
         let service = Arc::new(FooService::new());
-        let use_case =
-            CreateUseCase::with_default_hooks(service.clone(), Arc::new(FooFactory));
+        let use_case = CreateUseCase::with_default_hooks(service.clone(), Arc::new(FooFactory));
 
         let result = use_case
             .execute(CreateFooDto {

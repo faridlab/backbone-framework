@@ -36,9 +36,9 @@ pub mod smtp;
 pub mod traits;
 pub mod types;
 
+pub use smtp::*;
 pub use traits::*;
 pub use types::*;
-pub use smtp::*;
 
 /// Email module version
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

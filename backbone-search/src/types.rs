@@ -1,8 +1,8 @@
 //! Search types and structures
 
-use serde::{Serialize, Deserialize};
-use std::collections::HashMap;
 use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use uuid::Uuid;
 
 /// Search document
@@ -512,7 +512,8 @@ impl SearchDocument {
     where
         T: for<'de> Deserialize<'de>,
     {
-        self.fields.get(field)
+        self.fields
+            .get(field)
             .and_then(|v| serde_json::from_value(v.clone()).ok())
     }
 
@@ -569,7 +570,11 @@ impl SearchDocumentBuilder {
     }
 
     /// Add field
-    pub fn field<T: Serialize>(mut self, name: impl Into<String>, value: T) -> Result<Self, serde_json::Error> {
+    pub fn field<T: Serialize>(
+        mut self,
+        name: impl Into<String>,
+        value: T,
+    ) -> Result<Self, serde_json::Error> {
         let json_value = serde_json::to_value(value)?;
         self.document.fields.insert(name.into(), json_value);
         Ok(self)

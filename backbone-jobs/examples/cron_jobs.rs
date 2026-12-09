@@ -3,11 +3,11 @@
 //! This example demonstrates various cron expression patterns
 //! and real-world job scheduling scenarios.
 
-use backbone_jobs::{JobScheduler, JobBuilder, JobSchedulerBuilder, job_types};
-use backbone_jobs::job_storage::InMemoryJobStorage;
-use backbone_jobs::job_executor::MockQueueService;
 use backbone_jobs::cron::CronScheduler;
-use chrono::{Utc, TimeZone};
+use backbone_jobs::job_executor::MockQueueService;
+use backbone_jobs::job_storage::InMemoryJobStorage;
+use backbone_jobs::{job_types, JobBuilder, JobScheduler, JobSchedulerBuilder};
+use chrono::{TimeZone, Utc};
 use serde_json::json;
 use std::sync::Arc;
 use std::time::Duration;
@@ -21,10 +21,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Create scheduler
     let storage = Arc::new(InMemoryJobStorage::new());
-    let scheduler = JobSchedulerBuilder::new()
-        .storage(storage)
-        .build()
-        .await?;
+    let scheduler = JobSchedulerBuilder::new().storage(storage).build().await?;
 
     scheduler.start().await?;
 
@@ -72,7 +69,8 @@ async fn demonstrate_cron_patterns() -> Result<(), Box<dyn std::error::Error>> {
         let now = Utc::now();
         let next = scheduler.next_after(now)?;
 
-        println!("{:<35} {:<20} → Next: {}",
+        println!(
+            "{:<35} {:<20} → Next: {}",
             description,
             cron_expr,
             next.format("%Y-%m-%d %H:%M:%S UTC")
@@ -82,7 +80,9 @@ async fn demonstrate_cron_patterns() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-async fn schedule_real_world_jobs(scheduler: &JobScheduler) -> Result<(), Box<dyn std::error::Error>> {
+async fn schedule_real_world_jobs(
+    scheduler: &JobScheduler,
+) -> Result<(), Box<dyn std::error::Error>> {
     println!("\n🏢 Real-World Job Scheduling:");
     println!("============================");
 
@@ -193,7 +193,8 @@ async fn show_next_executions(scheduler: &JobScheduler) -> Result<(), Box<dyn st
 
             for (i, next_time) in next_times.iter().enumerate() {
                 let duration = *next_time - now;
-                println!("   {}. {} (in {})",
+                println!(
+                    "   {}. {} (in {})",
                     i + 1,
                     next_time.format("%Y-%m-%d %H:%M:%S UTC"),
                     format_duration(duration)

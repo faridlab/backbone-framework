@@ -124,7 +124,7 @@ impl PermissionCacheBackend for InMemoryPermissionCache {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::types::{Permission, UserAction, RoleAction};
+    use crate::types::{Permission, RoleAction, UserAction};
 
     fn test_permissions() -> HashSet<Permission> {
         let mut perms = HashSet::new();

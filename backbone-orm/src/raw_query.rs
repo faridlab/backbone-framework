@@ -1,8 +1,8 @@
 //! Raw SQL query builder with parameter binding and advanced SQL features
 
-use anyhow::Result;
-use sqlx::{PgPool, FromRow, postgres::PgRow, Postgres};
 use crate::query_builder::QueryValue;
+use anyhow::Result;
+use sqlx::{postgres::PgRow, FromRow, PgPool, Postgres};
 
 /// Raw SQL query builder with parameter binding
 pub struct RawQueryBuilder {
@@ -233,7 +233,13 @@ impl AdvancedQueryBuilder {
     }
 
     /// Add a JOIN clause with alias
-    pub fn join_alias(mut self, join_type: JoinType, table: &str, alias: &str, on_condition: &str) -> Self {
+    pub fn join_alias(
+        mut self,
+        join_type: JoinType,
+        table: &str,
+        alias: &str,
+        on_condition: &str,
+    ) -> Self {
         self.joins.push(JoinClause {
             join_type,
             table: table.to_string(),
@@ -278,7 +284,7 @@ impl AdvancedQueryBuilder {
         expression: &str,
         alias: &str,
         partition_by: &[&str],
-        order_by: &[&str]
+        order_by: &[&str],
     ) -> Self {
         self.window_functions.push(WindowFunction {
             expression: expression.to_string(),
@@ -297,7 +303,7 @@ impl AdvancedQueryBuilder {
         alias: &str,
         partition_by: &[&str],
         order_by: &[&str],
-        frame: &str
+        frame: &str,
     ) -> Self {
         self.window_functions.push(WindowFunction {
             expression: expression.to_string(),
@@ -335,7 +341,9 @@ impl AdvancedQueryBuilder {
         // Add CTEs if any
         if !self.ctes.is_empty() {
             sql.push_str("WITH ");
-            let cte_strings: Vec<String> = self.ctes.iter()
+            let cte_strings: Vec<String> = self
+                .ctes
+                .iter()
                 .map(|cte| format!("{} AS ({})", cte.name, cte.query))
                 .collect();
             sql.push_str(&cte_strings.join(", "));
@@ -357,7 +365,11 @@ impl AdvancedQueryBuilder {
             } else {
                 // Build OVER clause dynamically
                 if !wf.partition_by.is_empty() {
-                    wf_expr = format!("{} OVER (PARTITION BY {}", wf_expr, wf.partition_by.join(", "));
+                    wf_expr = format!(
+                        "{} OVER (PARTITION BY {}",
+                        wf_expr,
+                        wf.partition_by.join(", ")
+                    );
                     if !wf.order_by.is_empty() {
                         wf_expr = format!("{} ORDER BY {}", wf_expr, wf.order_by.join(", "));
                     }
@@ -412,7 +424,9 @@ impl AdvancedQueryBuilder {
         // Add WHERE conditions
         if !self.conditions.is_empty() {
             sql.push_str(" WHERE ");
-            let condition_strings: Vec<String> = self.conditions.iter()
+            let condition_strings: Vec<String> = self
+                .conditions
+                .iter()
                 .map(|(cond, _)| cond.clone())
                 .collect();
             sql.push_str(&condition_strings.join(" AND "));
@@ -432,9 +446,8 @@ impl AdvancedQueryBuilder {
         // Add HAVING
         if !self.having.is_empty() {
             sql.push_str(" HAVING ");
-            let having_strings: Vec<String> = self.having.iter()
-                .map(|(cond, _)| cond.clone())
-                .collect();
+            let having_strings: Vec<String> =
+                self.having.iter().map(|(cond, _)| cond.clone()).collect();
             sql.push_str(&having_strings.join(" AND "));
 
             // Collect parameters

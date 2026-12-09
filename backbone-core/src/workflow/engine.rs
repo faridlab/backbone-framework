@@ -868,11 +868,11 @@ impl WorkflowEngine {
         funcs: &dyn Funcs,
         result: Option<&Value>,
     ) -> Result<(Value, String), RunError> {
-        let mut context = inst.context.clone();
-        if !context.is_object() {
-            context = json!({});
-        }
-        let map = context.as_object_mut().expect("an object");
+        // A context that is not a JSON object starts over as an empty one.
+        let mut map = match &inst.context {
+            Value::Object(map) => map.clone(),
+            _ => serde_json::Map::new(),
+        };
         if let Some(r) = result {
             map.insert("result".into(), r.clone());
         }
@@ -897,7 +897,7 @@ impl WorkflowEngine {
                 format!("the next step `{next}` does not exist"),
             ));
         }
-        Ok((context, next))
+        Ok((Value::Object(map), next))
     }
 
     /// Run the instance's current step inside the ambient write transaction.

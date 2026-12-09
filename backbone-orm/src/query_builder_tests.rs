@@ -3,8 +3,8 @@
 #[cfg(test)]
 mod tests {
     use super::super::query_builder::{QueryBuilder, QueryValue};
-    use uuid::Uuid;
     use chrono::NaiveDateTime;
+    use uuid::Uuid;
 
     #[test]
     fn test_query_builder_new() {
@@ -14,15 +14,13 @@ mod tests {
 
     #[test]
     fn test_select_fields() {
-        let qb = QueryBuilder::new("users")
-            .select(&["id", "name", "email"]);
+        let qb = QueryBuilder::new("users").select(&["id", "name", "email"]);
         assert_eq!(qb.build_sql(), "SELECT id, name, email FROM users");
     }
 
     #[test]
     fn test_where_eq_single() {
-        let qb = QueryBuilder::new("users")
-            .where_eq("id", QueryValue::text("123"));
+        let qb = QueryBuilder::new("users").where_eq("id", QueryValue::text("123"));
         assert_eq!(qb.build_sql(), "SELECT * FROM users WHERE id = $1");
     }
 
@@ -57,38 +55,39 @@ mod tests {
         let values = vec![
             QueryValue::text("admin"),
             QueryValue::text("moderator"),
-            QueryValue::text("user")
+            QueryValue::text("user"),
         ];
-        let qb = QueryBuilder::new("users")
-            .where_in("role", values);
-        assert_eq!(qb.build_sql(), "SELECT * FROM users WHERE role IN ($1, $2, $3)");
+        let qb = QueryBuilder::new("users").where_in("role", values);
+        assert_eq!(
+            qb.build_sql(),
+            "SELECT * FROM users WHERE role IN ($1, $2, $3)"
+        );
     }
 
     #[test]
     fn test_where_in_empty() {
-        let qb = QueryBuilder::new("users")
-            .where_in("role", vec![]);
+        let qb = QueryBuilder::new("users").where_in("role", vec![]);
         assert_eq!(qb.build_sql(), "SELECT * FROM users");
     }
 
     #[test]
     fn test_order_by() {
-        let qb = QueryBuilder::new("users")
-            .order_by("name", "ASC");
+        let qb = QueryBuilder::new("users").order_by("name", "ASC");
         assert_eq!(qb.build_sql(), "SELECT * FROM users ORDER BY name ASC");
     }
 
     #[test]
     fn test_order_by_desc() {
-        let qb = QueryBuilder::new("users")
-            .order_by("created_at", "DESC");
-        assert_eq!(qb.build_sql(), "SELECT * FROM users ORDER BY created_at DESC");
+        let qb = QueryBuilder::new("users").order_by("created_at", "DESC");
+        assert_eq!(
+            qb.build_sql(),
+            "SELECT * FROM users ORDER BY created_at DESC"
+        );
     }
 
     #[test]
     fn test_order_by_invalid_direction_defaults_to_asc() {
-        let qb = QueryBuilder::new("users")
-            .order_by("name", "INVALID");
+        let qb = QueryBuilder::new("users").order_by("name", "INVALID");
         assert_eq!(qb.build_sql(), "SELECT * FROM users ORDER BY name ASC");
     }
 
@@ -97,28 +96,27 @@ mod tests {
         let qb = QueryBuilder::new("users")
             .order_by("status", "DESC")
             .order_by("name", "ASC");
-        assert_eq!(qb.build_sql(), "SELECT * FROM users ORDER BY status DESC, name ASC");
+        assert_eq!(
+            qb.build_sql(),
+            "SELECT * FROM users ORDER BY status DESC, name ASC"
+        );
     }
 
     #[test]
     fn test_limit() {
-        let qb = QueryBuilder::new("users")
-            .limit(10);
+        let qb = QueryBuilder::new("users").limit(10);
         assert_eq!(qb.build_sql(), "SELECT * FROM users LIMIT 10");
     }
 
     #[test]
     fn test_offset() {
-        let qb = QueryBuilder::new("users")
-            .offset(20);
+        let qb = QueryBuilder::new("users").offset(20);
         assert_eq!(qb.build_sql(), "SELECT * FROM users OFFSET 20");
     }
 
     #[test]
     fn test_limit_and_offset() {
-        let qb = QueryBuilder::new("users")
-            .limit(10)
-            .offset(20);
+        let qb = QueryBuilder::new("users").limit(10).offset(20);
         assert_eq!(qb.build_sql(), "SELECT * FROM users LIMIT 10 OFFSET 20");
     }
 
@@ -127,10 +125,10 @@ mod tests {
         let qb = QueryBuilder::new("users")
             .select(&["id", "name", "email"])
             .where_eq("status", QueryValue::text("active"))
-            .where_in("role", vec![
-                QueryValue::text("admin"),
-                QueryValue::text("moderator")
-            ])
+            .where_in(
+                "role",
+                vec![QueryValue::text("admin"), QueryValue::text("moderator")],
+            )
             .order_by("created_at", "DESC")
             .limit(10)
             .offset(20);
@@ -171,7 +169,9 @@ mod tests {
         let bool_val = QueryValue::boolean(true);
         let uuid_val = QueryValue::uuid(Uuid::new_v4());
         let timestamp_val = QueryValue::timestamp(
-            chrono::DateTime::from_timestamp(1609459200, 0).unwrap().naive_utc()
+            chrono::DateTime::from_timestamp(1609459200, 0)
+                .unwrap()
+                .naive_utc(),
         );
         let null_val = QueryValue::null();
 

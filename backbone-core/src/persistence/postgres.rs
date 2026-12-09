@@ -148,9 +148,11 @@ where
             .await?;
 
         match row {
-            Some(row) => Ok(Some(
-                E::from_row(&row).map_err(|e| RepositoryError::DatabaseError(e.to_string()))?,
-            )),
+            Some(row) => {
+                Ok(Some(E::from_row(&row).map_err(|e| {
+                    RepositoryError::DatabaseError(e.to_string())
+                })?))
+            }
             None => Ok(None),
         }
     }
@@ -163,9 +165,11 @@ where
             .await?;
 
         match row {
-            Some(row) => Ok(Some(
-                E::from_row(&row).map_err(|e| RepositoryError::DatabaseError(e.to_string()))?,
-            )),
+            Some(row) => {
+                Ok(Some(E::from_row(&row).map_err(|e| {
+                    RepositoryError::DatabaseError(e.to_string())
+                })?))
+            }
             None => Ok(None),
         }
     }
@@ -218,9 +222,11 @@ where
             .await?;
 
         match row {
-            Some(row) => Ok(Some(
-                E::from_row(&row).map_err(|e| RepositoryError::DatabaseError(e.to_string()))?,
-            )),
+            Some(row) => {
+                Ok(Some(E::from_row(&row).map_err(|e| {
+                    RepositoryError::DatabaseError(e.to_string())
+                })?))
+            }
             None => Ok(None),
         }
     }
@@ -249,10 +255,7 @@ where
             .fetch_all(&self.pool)
             .await?;
 
-        let entities: Result<Vec<E>, _> = rows
-            .iter()
-            .map(|row| E::from_row(row))
-            .collect();
+        let entities: Result<Vec<E>, _> = rows.iter().map(|row| E::from_row(row)).collect();
 
         Ok((
             entities.map_err(|e| RepositoryError::DatabaseError(e.to_string()))?,
@@ -278,10 +281,7 @@ where
             .fetch_all(&self.pool)
             .await?;
 
-        let entities: Result<Vec<E>, _> = rows
-            .iter()
-            .map(|row| E::from_row(row))
-            .collect();
+        let entities: Result<Vec<E>, _> = rows.iter().map(|row| E::from_row(row)).collect();
 
         Ok((
             entities.map_err(|e| RepositoryError::DatabaseError(e.to_string()))?,
@@ -442,9 +442,11 @@ where
             .await?;
 
         match row {
-            Some(row) => Ok(Some(
-                E::from_row(&row).map_err(|e| RepositoryError::DatabaseError(e.to_string()))?,
-            )),
+            Some(row) => {
+                Ok(Some(E::from_row(&row).map_err(|e| {
+                    RepositoryError::DatabaseError(e.to_string())
+                })?))
+            }
             None => Ok(None),
         }
     }

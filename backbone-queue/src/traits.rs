@@ -1,10 +1,10 @@
 //! Queue service traits
 
-use async_trait::async_trait;
 use crate::{
-    QueueResult, QueueMessage, QueueStats, QueueConfig,
-    QueueHealthCheck, BatchReceiveResult, QueueBackend
+    BatchReceiveResult, QueueBackend, QueueConfig, QueueHealthCheck, QueueMessage, QueueResult,
+    QueueStats,
 };
+use async_trait::async_trait;
 use std::collections::HashMap;
 
 /// Generic queue service trait
@@ -95,7 +95,8 @@ pub trait QueueManager: Send + Sync {
     async fn get_queue_config(&self, queue_name: &str) -> QueueResult<Option<QueueConfig>>;
 
     /// Update queue configuration
-    async fn update_queue_config(&self, queue_name: &str, config: QueueConfig) -> QueueResult<bool>;
+    async fn update_queue_config(&self, queue_name: &str, config: QueueConfig)
+        -> QueueResult<bool>;
 
     /// Pause message processing for a queue
     async fn pause_queue(&self, queue_name: &str) -> QueueResult<bool>;
@@ -142,7 +143,11 @@ pub trait QueueMonitor: Send + Sync {
     async fn get_metrics(&self, queue_name: &str) -> QueueResult<HashMap<String, f64>>;
 
     /// Set alert thresholds
-    async fn set_alert_thresholds(&self, queue_name: &str, thresholds: HashMap<String, f64>) -> QueueResult<()>;
+    async fn set_alert_thresholds(
+        &self,
+        queue_name: &str,
+        thresholds: HashMap<String, f64>,
+    ) -> QueueResult<()>;
 
     /// Get alert status
     async fn get_alerts(&self, queue_name: &str) -> QueueResult<Vec<String>>;

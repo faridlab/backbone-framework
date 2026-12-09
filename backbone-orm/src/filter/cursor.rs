@@ -127,14 +127,18 @@ pub fn decode_cursor(
     }
     let expected: Vec<String> = sorts.iter().map(|(f, _)| f.clone()).collect();
     if payload.f != expected {
-        return Err(CursorError::SortMismatch { expected: expected.join(", ") });
+        return Err(CursorError::SortMismatch {
+            expected: expected.join(", "),
+        });
     }
     let expected_dirs: Vec<u8> = sorts
         .iter()
         .map(|(_, d)| if *d == SortDirection::Desc { 1 } else { 0 })
         .collect();
     if payload.d != expected_dirs {
-        return Err(CursorError::SortMismatch { expected: expected.join(", ") });
+        return Err(CursorError::SortMismatch {
+            expected: expected.join(", "),
+        });
     }
     Ok(payload)
 }
@@ -179,7 +183,13 @@ pub fn build_keyset_predicate(
         } else {
             "<"
         };
-        term_parts.push(format!("{} {} ${}{}", payload.f[i], strict, *param_idx, cast(i)));
+        term_parts.push(format!(
+            "{} {} ${}{}",
+            payload.f[i],
+            strict,
+            *param_idx,
+            cast(i)
+        ));
         params.push(payload.k[i].clone());
         *param_idx += 1;
         terms.push(format!("({})", term_parts.join(" AND ")));
@@ -217,13 +227,16 @@ fn value_as_text(v: &serde_json::Value) -> String {
 
 // ── base64url, no padding — the cursor must survive a query string ─────────
 
-const B64_ALPHABET: &[u8; 64] =
-    b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+const B64_ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
 fn base64url_encode(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for chunk in bytes.chunks(3) {
-        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        let b = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
         let n = ((b[0] as u32) << 16) | ((b[1] as u32) << 8) | b[2] as u32;
         out.push(B64_ALPHABET[(n >> 18) as usize & 63] as char);
         out.push(B64_ALPHABET[(n >> 12) as usize & 63] as char);
@@ -318,23 +331,19 @@ mod tests {
             id: "d0d0".into(),
         };
         let mut idx = 3usize; // continue after two filter params
-        let (sql, params) = build_keyset_predicate(
-            &p,
-            &mut idx,
-            &[Some("timestamptz".into()), None],
-            false,
-        );
+        let (sql, params) =
+            build_keyset_predicate(&p, &mut idx, &[Some("timestamptz".into()), None], false);
         // desc column compares with <, the asc id column with >; the sort
         // already ends on id, so no second id tiebreaker is appended.
-        assert!(
-            sql.contains("(created_at < $3::timestamptz)"),
-            "{sql}"
-        );
+        assert!(sql.contains("(created_at < $3::timestamptz)"), "{sql}");
         assert!(
             sql.contains("(created_at = $4::timestamptz AND id > $5)"),
             "{sql}"
         );
-        assert!(!sql.contains("id = $"), "no duplicated id comparison: {sql}");
+        assert!(
+            !sql.contains("id = $"),
+            "no duplicated id comparison: {sql}"
+        );
         assert_eq!(params.len(), 3);
         // the id value rides k[1] (it IS a sort column here), not the tiebreaker
         assert_eq!(params[2], "abc");
@@ -352,6 +361,9 @@ mod tests {
         let mut idx = 1usize;
         let (sql, _) = build_keyset_predicate(&p, &mut idx, &[Some("integer".into())], true);
         assert!(sql.starts_with("(seq < $1::integer)"), "{sql}");
-        assert!(sql.contains("(seq = $2::integer AND id < $3::uuid)"), "{sql}");
+        assert!(
+            sql.contains("(seq = $2::integer AND id < $3::uuid)"),
+            "{sql}"
+        );
     }
 }

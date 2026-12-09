@@ -1,8 +1,8 @@
 //! Entity traits and common entity implementations
 
-use serde::{Serialize, Deserialize};
-use uuid::Uuid;
 use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 /// Base trait for all entities in Backbone Framework
 pub trait Entity: Serialize + for<'de> Deserialize<'de> {

@@ -35,19 +35,34 @@ pub trait JobStorage: Send + Sync {
     async fn update_job_status(&self, job_id: &JobId, status: JobStatus) -> JobResult<()>;
 
     /// Update next run time for a job
-    async fn update_next_run_time(&self, job_id: &JobId, next_run: chrono::DateTime<chrono::Utc>) -> JobResult<()>;
+    async fn update_next_run_time(
+        &self,
+        job_id: &JobId,
+        next_run: chrono::DateTime<chrono::Utc>,
+    ) -> JobResult<()>;
 
     /// Record job execution attempt
-    async fn record_execution_attempt(&self, job_id: &JobId, attempt: &JobExecutionAttempt) -> JobResult<()>;
+    async fn record_execution_attempt(
+        &self,
+        job_id: &JobId,
+        attempt: &JobExecutionAttempt,
+    ) -> JobResult<()>;
 
     /// Get job execution history
-    async fn get_execution_history(&self, job_id: &JobId, limit: Option<u32>) -> JobResult<Vec<JobExecutionAttempt>>;
+    async fn get_execution_history(
+        &self,
+        job_id: &JobId,
+        limit: Option<u32>,
+    ) -> JobResult<Vec<JobExecutionAttempt>>;
 
     /// Get job statistics
     async fn get_statistics(&self) -> JobResult<JobStatistics>;
 
     /// Clean up old execution attempts
-    async fn cleanup_old_attempts(&self, older_than: chrono::DateTime<chrono::Utc>) -> JobResult<u64>;
+    async fn cleanup_old_attempts(
+        &self,
+        older_than: chrono::DateTime<chrono::Utc>,
+    ) -> JobResult<u64>;
 }
 
 // Re-export for convenience

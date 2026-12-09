@@ -3,9 +3,9 @@
 //! These tests require a running Redis instance and are marked `#[ignore]`.
 //! Run with: `cargo test -p backbone-cache -- --ignored`
 
-use backbone_cache::RedisCache;
 use backbone_cache::traits::Cache;
-use serde::{Serialize, Deserialize};
+use backbone_cache::RedisCache;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::time::Duration;
 use tokio::time::sleep;
@@ -125,13 +125,22 @@ async fn test_redis_exists() {
     let cache = setup_cache().await;
     let user = TestUser::new("5", "Eve", "eve@example.com", 22);
 
-    assert!(!cache.exists("exists_test").await.unwrap(), "Key should not exist initially");
+    assert!(
+        !cache.exists("exists_test").await.unwrap(),
+        "Key should not exist initially"
+    );
 
     cache.set("exists_test", &user, Some(300)).await.unwrap();
-    assert!(cache.exists("exists_test").await.unwrap(), "Key should exist after set");
+    assert!(
+        cache.exists("exists_test").await.unwrap(),
+        "Key should exist after set"
+    );
 
     cache.delete("exists_test").await.unwrap();
-    assert!(!cache.exists("exists_test").await.unwrap(), "Key should not exist after delete");
+    assert!(
+        !cache.exists("exists_test").await.unwrap(),
+        "Key should not exist after delete"
+    );
 }
 
 #[tokio::test]
@@ -151,7 +160,10 @@ async fn test_redis_expire_and_ttl() {
 
     let ttl = cache.ttl("ttl_ops").await.unwrap();
     assert!(ttl.is_some(), "Should now have a TTL");
-    assert!(ttl.unwrap() > 0 && ttl.unwrap() <= 60, "TTL should be between 1-60");
+    assert!(
+        ttl.unwrap() > 0 && ttl.unwrap() <= 60,
+        "TTL should be between 1-60"
+    );
 
     // TTL of nonexistent key
     let ttl = cache.ttl("nonexistent_ttl").await.unwrap();
@@ -177,7 +189,10 @@ async fn test_redis_clear_with_prefix() {
     let a: Option<String> = cache.get("clear_a").await.unwrap();
     let b: Option<String> = cache.get("clear_b").await.unwrap();
     let c: Option<String> = cache.get("clear_c").await.unwrap();
-    assert!(a.is_none() && b.is_none() && c.is_none(), "All keys should be cleared");
+    assert!(
+        a.is_none() && b.is_none() && c.is_none(),
+        "All keys should be cleared"
+    );
 }
 
 #[tokio::test]
@@ -190,7 +205,10 @@ async fn test_redis_clear_without_prefix_errors() {
 
     // clear() should fail without prefix (safety check)
     let result = cache.clear().await;
-    assert!(result.is_err(), "clear() without prefix should fail for safety");
+    assert!(
+        result.is_err(),
+        "clear() without prefix should fail for safety"
+    );
 }
 
 #[tokio::test]
@@ -217,16 +235,33 @@ async fn test_redis_mget_mset_mdelete() {
     let cache = setup_cache().await;
 
     let entries = vec![
-        ("mop_a".to_string(), TestUser::new("a", "A", "a@test.com", 20), Some(300u64)),
-        ("mop_b".to_string(), TestUser::new("b", "B", "b@test.com", 21), Some(300)),
-        ("mop_c".to_string(), TestUser::new("c", "C", "c@test.com", 22), None),
+        (
+            "mop_a".to_string(),
+            TestUser::new("a", "A", "a@test.com", 20),
+            Some(300u64),
+        ),
+        (
+            "mop_b".to_string(),
+            TestUser::new("b", "B", "b@test.com", 21),
+            Some(300),
+        ),
+        (
+            "mop_c".to_string(),
+            TestUser::new("c", "C", "c@test.com", 22),
+            None,
+        ),
     ];
 
     // mset
     cache.mset(entries).await.unwrap();
 
     // mget
-    let keys = vec!["mop_a".to_string(), "mop_b".to_string(), "mop_c".to_string(), "mop_missing".to_string()];
+    let keys = vec![
+        "mop_a".to_string(),
+        "mop_b".to_string(),
+        "mop_c".to_string(),
+        "mop_missing".to_string(),
+    ];
     let results: Vec<(String, Option<TestUser>)> = cache.mget(keys).await.unwrap();
 
     assert_eq!(results.len(), 4);
@@ -237,7 +272,10 @@ async fn test_redis_mget_mset_mdelete() {
     assert!(results[3].1.is_none(), "mop_missing should not exist");
 
     // mdelete
-    let deleted = cache.mdelete(vec!["mop_a".to_string(), "mop_b".to_string()]).await.unwrap();
+    let deleted = cache
+        .mdelete(vec!["mop_a".to_string(), "mop_b".to_string()])
+        .await
+        .unwrap();
     assert_eq!(deleted, 2, "Should delete 2 keys");
 
     // Verify deletion
@@ -263,8 +301,14 @@ async fn test_redis_key_prefix_isolation() {
     cache_b.clear().await.ok();
 
     // Set same key in both
-    cache_a.set("shared_key", &"value_a", Some(300)).await.unwrap();
-    cache_b.set("shared_key", &"value_b", Some(300)).await.unwrap();
+    cache_a
+        .set("shared_key", &"value_a", Some(300))
+        .await
+        .unwrap();
+    cache_b
+        .set("shared_key", &"value_b", Some(300))
+        .await
+        .unwrap();
 
     // Each should see its own value
     let a: Option<String> = cache_a.get("shared_key").await.unwrap();

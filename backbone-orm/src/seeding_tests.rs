@@ -2,9 +2,7 @@
 
 #[cfg(test)]
 mod tests {
-    use super::super::seeding::{
-        SeedManager, Seed, SeedRecord, SeedStatus, SeedType
-    };
+    use super::super::seeding::{Seed, SeedManager, SeedRecord, SeedStatus, SeedType};
     use chrono::{DateTime, Utc};
     use regex::Regex;
 
@@ -48,7 +46,10 @@ mod tests {
             SeedType::Test => assert!(true),
             _ => assert!(false),
         }
-        assert_eq!(seed.up(), "INSERT INTO users (id, name) VALUES ('1', 'test');");
+        assert_eq!(
+            seed.up(),
+            "INSERT INTO users (id, name) VALUES ('1', 'test');"
+        );
         assert_eq!(seed.down(), "DELETE FROM users WHERE id = '1';");
     }
 
@@ -169,11 +170,7 @@ mod tests {
     #[test]
     fn test_seed_type_serialization() {
         // Test that SeedType can be serialized and deserialized
-        let seed_types = vec![
-            SeedType::Data,
-            SeedType::Test,
-            SeedType::Reference,
-        ];
+        let seed_types = vec![SeedType::Data, SeedType::Test, SeedType::Reference];
 
         for seed_type in &seed_types {
             let serialized = serde_json::to_string(seed_type).unwrap();
@@ -321,7 +318,10 @@ mod tests {
             assert_eq!(status.pending_seeds.len(), pending_count);
 
             if applied_count > 0 {
-                assert_eq!(status.last_seed, applied_names.last().map(|s| s.to_string()));
+                assert_eq!(
+                    status.last_seed,
+                    applied_names.last().map(|s| s.to_string())
+                );
             } else {
                 assert!(status.last_seed.is_none());
             }
@@ -409,7 +409,7 @@ mod tests {
             "20231201_100000_create_admin_user.sql",
             "20231201_110000_test_data_seed.sql",
             "20231201_120000_reference_countries.sql",
-            "20231201_100000_create_admin_user_revert.sql",  // This should be excluded
+            "20231201_100000_create_admin_user_revert.sql", // This should be excluded
         ];
 
         let mut regular_seeds = Vec::new();

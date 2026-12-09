@@ -351,7 +351,14 @@ impl OrgIssuer {
         legacy_company: Option<Uuid>,
         ttl: Duration,
     ) -> Result<String, jsonwebtoken::errors::Error> {
-        self.issue(user_id, acting_unit, entitled_units, legacy_company, ttl, TOKEN_TYPE_ACCESS)
+        self.issue(
+            user_id,
+            acting_unit,
+            entitled_units,
+            legacy_company,
+            ttl,
+            TOKEN_TYPE_ACCESS,
+        )
     }
 
     /// Mint a refresh token: a rotation credential only. [`OrgVerifier::verify`] refuses it;
@@ -367,7 +374,14 @@ impl OrgIssuer {
         legacy_company: Option<Uuid>,
         ttl: Duration,
     ) -> Result<String, jsonwebtoken::errors::Error> {
-        self.issue(user_id, acting_unit, entitled_units, legacy_company, ttl, TOKEN_TYPE_REFRESH)
+        self.issue(
+            user_id,
+            acting_unit,
+            entitled_units,
+            legacy_company,
+            ttl,
+            TOKEN_TYPE_REFRESH,
+        )
     }
 
     fn issue(
@@ -382,7 +396,9 @@ impl OrgIssuer {
         // A clock before the Unix epoch cannot happen on a real host; if it somehow does, the
         // zero `now` makes the token already-expired at verification — fail-closed, never a
         // token valid from the epoch.
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default();
         let claims = IssuedSessionClaims {
             sub: user_id.to_string(),
             exp: now.saturating_add(ttl).as_secs() as usize,
@@ -435,7 +451,10 @@ const MAX_RESOURCE_PATH_LEN: usize = 256;
 /// Visible ASCII only, capped at `max` — the normalization every client-supplied audit fact
 /// passes before it is bound, so the audit channel carries bounded, printable values.
 fn normalize_fact(raw: &str, max: usize) -> String {
-    raw.chars().filter(|c| c.is_ascii_graphic()).take(max).collect()
+    raw.chars()
+        .filter(|c| c.is_ascii_graphic())
+        .take(max)
+        .collect()
 }
 
 /// The request's correlation id: the caller's `X-Correlation-ID` when it normalizes to
@@ -555,9 +574,7 @@ pub async fn org_auth(
                 ))
             }
             Err(backbone_orm::org_scope::OrgScopeError::MissingSpineHelpers) => {
-                return internal_error(
-                    "the org spine is not migrated in this tenant's database",
-                )
+                return internal_error("the org spine is not migrated in this tenant's database")
             }
             Err(e) => {
                 tracing::error!(target: "backbone_auth::org", error = %e, "org scope resolution failed");

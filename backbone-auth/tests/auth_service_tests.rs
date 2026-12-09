@@ -2,16 +2,22 @@
 //!
 //! These tests verify the backbone-auth generic authentication system.
 
-use backbone_auth::{
-    AuthService, AuthServiceConfig,
-    // Generic types
-    SimpleUser, SimplePermission, SimpleRole,
-    // Backwards compatibility aliases
-    User, Role, Permission,
-    // Traits
-    PermissionLike, RoleLike,
-};
 use anyhow::Result;
+use backbone_auth::{
+    AuthService,
+    AuthServiceConfig,
+    Permission,
+    // Traits
+    PermissionLike,
+    Role,
+    RoleLike,
+    SimplePermission,
+    SimpleRole,
+    // Generic types
+    SimpleUser,
+    // Backwards compatibility aliases
+    User,
+};
 use chrono::Utc;
 use uuid::Uuid;
 
@@ -55,7 +61,10 @@ async fn test_password_hashing() -> Result<()> {
 
     // Password should be hashed (not the same as original)
     assert_ne!(password, hashed, "Password should be hashed");
-    assert!(hashed.len() > 50, "Hash should be significantly longer than original");
+    assert!(
+        hashed.len() > 50,
+        "Hash should be significantly longer than original"
+    );
 
     // Verify password
     let is_valid = password_service.verify_password(password, &hashed)?;
@@ -75,7 +84,10 @@ async fn test_jwt_validation() -> Result<()> {
 
     let jwt_service = JwtService::new("test_secret_key");
 
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs() as usize;
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as usize;
     let claims = backbone_auth::jwt::Claims {
         sub: "user_id".to_string(),
         exp: now + 3600, // 1 hour from now
@@ -92,7 +104,10 @@ async fn test_jwt_validation() -> Result<()> {
     // Test invalid token
     let invalid_token = "invalid.jwt.token";
     let validation_result = jwt_service.validate_token(invalid_token);
-    assert!(validation_result.is_err(), "Invalid token should fail validation");
+    assert!(
+        validation_result.is_err(),
+        "Invalid token should fail validation"
+    );
 
     Ok(())
 }
@@ -166,7 +181,7 @@ fn test_simple_permission_model() {
 
 #[test]
 fn test_permission_service_default_roles() {
-    use backbone_auth::{PermissionService, PermissionChecker};
+    use backbone_auth::{PermissionChecker, PermissionService};
 
     let service = PermissionService::default();
 
@@ -184,7 +199,7 @@ fn test_permission_service_default_roles() {
 
 #[test]
 fn test_permission_checker_trait() {
-    use backbone_auth::{PermissionService, PermissionChecker};
+    use backbone_auth::{PermissionChecker, PermissionService};
 
     let mut service = PermissionService::default();
 
@@ -202,7 +217,10 @@ fn test_permission_checker_trait() {
 
     // Get user roles using trait method
     let roles = service.get_user_roles(user_id);
-    assert!(roles.contains(&"admin".to_string()), "Roles should include admin");
+    assert!(
+        roles.contains(&"admin".to_string()),
+        "Roles should include admin"
+    );
 }
 
 #[test]
@@ -263,14 +281,12 @@ fn test_role_like_trait() {
     let role = SimpleRole {
         name: "admin".to_string(),
         description: Some("Administrator".to_string()),
-        permissions: vec![
-            SimplePermission {
-                name: "admin:all".to_string(),
-                resource: "*".to_string(),
-                action: "*".to_string(),
-                description: None,
-            },
-        ],
+        permissions: vec![SimplePermission {
+            name: "admin:all".to_string(),
+            resource: "*".to_string(),
+            action: "*".to_string(),
+            description: None,
+        }],
     };
 
     // Test trait methods
@@ -302,7 +318,7 @@ mod integration_tests {
 
     #[test]
     fn test_permission_service_flow() -> Result<()> {
-        use backbone_auth::{PermissionService, PermissionChecker};
+        use backbone_auth::{PermissionChecker, PermissionService};
 
         let mut service = PermissionService::default();
         let user_id = "test-user";

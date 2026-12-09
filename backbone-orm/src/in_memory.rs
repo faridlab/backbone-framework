@@ -181,7 +181,12 @@ impl<T: Clone + Send + Sync> InMemoryStore<T> {
         let items = self.items.read().await;
         let total = items.len() as u64;
         let skip = ((page.saturating_sub(1)) * limit) as usize;
-        let items: Vec<T> = items.values().skip(skip).take(limit as usize).cloned().collect();
+        let items: Vec<T> = items
+            .values()
+            .skip(skip)
+            .take(limit as usize)
+            .cloned()
+            .collect();
         (items, total)
     }
 
@@ -190,7 +195,12 @@ impl<T: Clone + Send + Sync> InMemoryStore<T> {
         let deleted = self.deleted.read().await;
         let total = deleted.len() as u64;
         let skip = ((page.saturating_sub(1)) * limit) as usize;
-        let items: Vec<T> = deleted.values().skip(skip).take(limit as usize).cloned().collect();
+        let items: Vec<T> = deleted
+            .values()
+            .skip(skip)
+            .take(limit as usize)
+            .cloned()
+            .collect();
         (items, total)
     }
 

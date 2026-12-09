@@ -1,13 +1,12 @@
 //! Backbone ORM Module Tests
 
 use backbone_orm::{
-    Entity, PaginationParams, SortParams, SortDirection, FilterParams, FilterCondition,
-    PaginatedResult, PaginationInfo, PostgresRepository, DatabaseOperations,
-    VERSION,
+    DatabaseOperations, Entity, FilterCondition, FilterParams, PaginatedResult, PaginationInfo,
+    PaginationParams, PostgresRepository, SortDirection, SortParams, VERSION,
 };
-use sqlx::{PgPool, FromRow, postgres::PgRow};
-use serde::{Serialize, Deserialize};
 use chrono::NaiveDateTime;
+use serde::{Deserialize, Serialize};
+use sqlx::{postgres::PgRow, FromRow, PgPool};
 use uuid::Uuid;
 
 // Test entity that implements FromRow
@@ -27,7 +26,10 @@ impl Entity for TestUser {
         Some("test_id")
     }
 
-    fn table_name() -> &'static str where Self: Sized {
+    fn table_name() -> &'static str
+    where
+        Self: Sized,
+    {
         "test_users"
     }
 
@@ -117,17 +119,17 @@ fn test_filter_params() {
     // Test adding filter conditions
     filters.conditions.insert(
         "name".to_string(),
-        FilterCondition::Equals("John".to_string())
+        FilterCondition::Equals("John".to_string()),
     );
 
     filters.conditions.insert(
         "age".to_string(),
-        FilterCondition::GreaterThan("25".to_string())
+        FilterCondition::GreaterThan("25".to_string()),
     );
 
     filters.conditions.insert(
         "status".to_string(),
-        FilterCondition::In(vec!["active".to_string(), "pending".to_string()])
+        FilterCondition::In(vec!["active".to_string(), "pending".to_string()]),
     );
 
     // Test different condition types
@@ -373,11 +375,25 @@ mod integration_test_setup {
         let mut filters = FilterParams::default();
 
         // Multiple conditions for complex search
-        filters.conditions.insert("status".to_string(), FilterCondition::In(vec!["active".to_string(), "pending".to_string()]));
-        filters.conditions.insert("age".to_string(), FilterCondition::GreaterThan("18".to_string()));
-        filters.conditions.insert("name".to_string(), FilterCondition::Like("%john%".to_string()));
-        filters.conditions.insert("deleted_at".to_string(), FilterCondition::IsNull);
-        filters.conditions.insert("email_verified".to_string(), FilterCondition::Equals("true".to_string()));
+        filters.conditions.insert(
+            "status".to_string(),
+            FilterCondition::In(vec!["active".to_string(), "pending".to_string()]),
+        );
+        filters.conditions.insert(
+            "age".to_string(),
+            FilterCondition::GreaterThan("18".to_string()),
+        );
+        filters.conditions.insert(
+            "name".to_string(),
+            FilterCondition::Like("%john%".to_string()),
+        );
+        filters
+            .conditions
+            .insert("deleted_at".to_string(), FilterCondition::IsNull);
+        filters.conditions.insert(
+            "email_verified".to_string(),
+            FilterCondition::Equals("true".to_string()),
+        );
 
         // Verify all conditions are stored correctly
         assert_eq!(filters.conditions.len(), 5);
@@ -449,17 +465,29 @@ mod integration_test_setup {
     fn test_pagination_edge_cases() {
         // Test various pagination edge cases
         let test_cases = vec![
-            (1, 10, 0, 10),    // First page
-            (5, 20, 80, 20),   // Middle page
-            (10, 5, 45, 5),    // Later page
-            (1, 1, 0, 1),      // Single item per page
+            (1, 10, 0, 10),        // First page
+            (5, 20, 80, 20),       // Middle page
+            (10, 5, 45, 5),        // Later page
+            (1, 1, 0, 1),          // Single item per page
             (100, 100, 9900, 100), // Large page numbers
         ];
 
         for (page, per_page, expected_offset, expected_limit) in test_cases {
             let params = PaginationParams::new(page, per_page);
-            assert_eq!(params.offset(), expected_offset, "Offset mismatch for page {}, per_page {}", page, per_page);
-            assert_eq!(params.limit(), expected_limit, "Limit mismatch for page {}, per_page {}", page, per_page);
+            assert_eq!(
+                params.offset(),
+                expected_offset,
+                "Offset mismatch for page {}, per_page {}",
+                page,
+                per_page
+            );
+            assert_eq!(
+                params.limit(),
+                expected_limit,
+                "Limit mismatch for page {}, per_page {}",
+                page,
+                per_page
+            );
         }
     }
 
@@ -477,8 +505,16 @@ mod integration_test_setup {
         for (page, per_page, expected_page, expected_per_page) in test_cases {
             let page = if page < 0 { 1 } else { page as u32 }; // Handle negative pages
             let params = PaginationParams::new(page, per_page);
-            assert_eq!(params.page, expected_page, "Page normalization failed for ({}, {})", page, per_page);
-            assert_eq!(params.per_page, expected_per_page, "Per_page normalization failed for ({}, {})", page, per_page);
+            assert_eq!(
+                params.page, expected_page,
+                "Page normalization failed for ({}, {})",
+                page, per_page
+            );
+            assert_eq!(
+                params.per_page, expected_per_page,
+                "Per_page normalization failed for ({}, {})",
+                page, per_page
+            );
         }
     }
 
@@ -505,10 +541,22 @@ mod integration_test_setup {
 
         // Verify all data is preserved
         assert_eq!(deserialized.data.len(), original_result.data.len());
-        assert_eq!(deserialized.pagination.page, original_result.pagination.page);
-        assert_eq!(deserialized.pagination.per_page, original_result.pagination.per_page);
-        assert_eq!(deserialized.pagination.total, original_result.pagination.total);
-        assert_eq!(deserialized.pagination.total_pages, original_result.pagination.total_pages);
+        assert_eq!(
+            deserialized.pagination.page,
+            original_result.pagination.page
+        );
+        assert_eq!(
+            deserialized.pagination.per_page,
+            original_result.pagination.per_page
+        );
+        assert_eq!(
+            deserialized.pagination.total,
+            original_result.pagination.total
+        );
+        assert_eq!(
+            deserialized.pagination.total_pages,
+            original_result.pagination.total_pages
+        );
 
         // Verify individual user data
         for (original, deserialized) in original_result.data.iter().zip(deserialized.data.iter()) {

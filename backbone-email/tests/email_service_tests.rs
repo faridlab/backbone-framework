@@ -116,7 +116,10 @@ async fn test_email_message_builder() -> Result<()> {
     assert_eq!(message.from.name.as_ref().unwrap(), "Sender");
     assert_eq!(message.recipients.to.len(), 2);
     assert_eq!(message.recipients.cc.len(), 1);
-    assert_eq!(message.reply_to.as_ref().unwrap().email, "reply@example.com");
+    assert_eq!(
+        message.reply_to.as_ref().unwrap().email,
+        "reply@example.com"
+    );
     assert_eq!(message.subject, "Complex Test Email");
     assert_eq!(message.text.as_ref().unwrap(), "Plain text content");
     assert_eq!(message.html.as_ref().unwrap(), "<h1>HTML content</h1>");

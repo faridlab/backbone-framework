@@ -128,7 +128,11 @@ impl MonitoringService {
     }
 
     /// Record metrics
-    pub async fn record_metrics(&self, job_statistics: JobStatistics, custom_metrics: HashMap<String, f64>) {
+    pub async fn record_metrics(
+        &self,
+        job_statistics: JobStatistics,
+        custom_metrics: HashMap<String, f64>,
+    ) {
         let metrics = Metrics {
             timestamp: Utc::now(),
             job_statistics,
@@ -186,12 +190,7 @@ impl MonitoringService {
     pub async fn get_metrics_history(&self, limit: Option<usize>) -> Vec<Metrics> {
         let metrics_history = self.metrics_history.read().await;
         match limit {
-            Some(limit) => metrics_history
-                .iter()
-                .rev()
-                .take(limit)
-                .cloned()
-                .collect(),
+            Some(limit) => metrics_history.iter().rev().take(limit).cloned().collect(),
             None => metrics_history.clone(),
         }
     }

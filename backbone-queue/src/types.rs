@@ -1,13 +1,12 @@
 //! Queue types and structures
 
-use serde::{Serialize, Deserialize};
+use chrono::{DateTime, Duration, Utc};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use chrono::{DateTime, Utc, Duration};
 use uuid::Uuid;
 
 /// Queue message priority levels
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[derive(Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Default)]
 pub enum QueuePriority {
     /// Low priority (value: 1)
     Low = 1,
@@ -22,7 +21,6 @@ pub enum QueuePriority {
     /// Critical priority (value: 20)
     Critical = 20,
 }
-
 
 impl std::fmt::Display for QueuePriority {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -393,11 +391,7 @@ pub enum QueueHealth {
 
 impl QueueHealth {
     /// Determine health status based on metrics
-    pub fn from_metrics(
-        avg_processing_time_ms: f64,
-        backlog_size: u64,
-        error_rate: f64,
-    ) -> Self {
+    pub fn from_metrics(avg_processing_time_ms: f64, backlog_size: u64, error_rate: f64) -> Self {
         let processing_ok = avg_processing_time_ms < 5000.0; // 5 seconds
         let backlog_ok = backlog_size < 1000;
         let error_ok = error_rate < 0.05; // 5% error rate

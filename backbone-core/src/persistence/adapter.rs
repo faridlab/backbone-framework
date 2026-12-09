@@ -230,7 +230,12 @@ where
         Ok(self.repository.hard_delete(id).await?)
     }
 
-    async fn list_deleted_filtered(&self, page: u32, limit: u32, filters: std::collections::HashMap<String, String>) -> Result<(Vec<E>, u64), Self::Error> {
+    async fn list_deleted_filtered(
+        &self,
+        page: u32,
+        limit: u32,
+        filters: std::collections::HashMap<String, String>,
+    ) -> Result<(Vec<E>, u64), Self::Error> {
         // Default implementation: ignore filters and use regular list_deleted
         let _ = filters;
         Ok(self.repository.list_deleted(page, limit).await?)
@@ -371,7 +376,12 @@ where
         Ok(self.repository.hard_delete(id).await?)
     }
 
-    async fn list_deleted_filtered(&self, page: u32, limit: u32, filters: std::collections::HashMap<String, String>) -> Result<(Vec<E>, u64), Self::Error> {
+    async fn list_deleted_filtered(
+        &self,
+        page: u32,
+        limit: u32,
+        filters: std::collections::HashMap<String, String>,
+    ) -> Result<(Vec<E>, u64), Self::Error> {
         // Default implementation: ignore filters and use regular list_deleted
         let _ = filters;
         Ok(self.repository.list_deleted(page, limit).await?)
@@ -564,7 +574,12 @@ where
         Ok(self.repository.hard_delete(id).await?)
     }
 
-    async fn list_deleted_filtered(&self, page: u32, limit: u32, filters: std::collections::HashMap<String, String>) -> Result<(Vec<E>, u64), Self::Error> {
+    async fn list_deleted_filtered(
+        &self,
+        page: u32,
+        limit: u32,
+        filters: std::collections::HashMap<String, String>,
+    ) -> Result<(Vec<E>, u64), Self::Error> {
         // Default implementation: ignore filters and use regular list_deleted
         let _ = filters;
         Ok(self.repository.list_deleted(page, limit).await?)

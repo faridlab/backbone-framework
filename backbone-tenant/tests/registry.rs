@@ -24,8 +24,8 @@ struct StubError(String);
 /// Counts builds per call and can be told to fail (once) or to block (to force a race).
 struct StubFactory {
     builds: AtomicUsize,
-    fail_until: AtomicUsize,     // fail the first N builds, then succeed
-    build_delay: Duration,       // held across the await to widen the race window
+    fail_until: AtomicUsize, // fail the first N builds, then succeed
+    build_delay: Duration,   // held across the await to widen the race window
 }
 
 impl StubFactory {
@@ -37,7 +37,10 @@ impl StubFactory {
         }
     }
     fn with_delay(delay: Duration) -> Self {
-        Self { build_delay: delay, ..Self::new() }
+        Self {
+            build_delay: delay,
+            ..Self::new()
+        }
     }
     fn fail_first(n: usize) -> Self {
         let f = Self::new();
@@ -64,7 +67,10 @@ impl TenantRuntimeFactory for StubFactory {
             self.fail_until.fetch_sub(1, Ordering::SeqCst);
             return Err(StubError(tenant.0.clone()));
         }
-        Ok(FakeRuntime { tenant: tenant.0.clone(), serial })
+        Ok(FakeRuntime {
+            tenant: tenant.0.clone(),
+            serial,
+        })
     }
 }
 
@@ -77,7 +83,10 @@ async fn builds_once_then_serves_from_cache() {
     let b = reg.get_or_build(&t).await.unwrap();
 
     assert_eq!(a.tenant, "acme");
-    assert_eq!(a.serial, b.serial, "second call must return the cached runtime, not a rebuild");
+    assert_eq!(
+        a.serial, b.serial,
+        "second call must return the cached runtime, not a rebuild"
+    );
     // The factory ran exactly once despite two resolves.
     assert_eq!(reg.len().await, 1);
 }
@@ -105,11 +114,16 @@ async fn concurrent_first_requests_build_once() {
     for _ in 0..50 {
         let reg = Arc::clone(&reg);
         let t = t.clone();
-        handles.push(tokio::spawn(async move { reg.get_or_build(&t).await.unwrap().serial }));
+        handles.push(tokio::spawn(async move {
+            reg.get_or_build(&t).await.unwrap().serial
+        }));
     }
     let serials: Vec<usize> = futures_join(handles).await;
 
-    assert!(serials.iter().all(|&s| s == serials[0]), "all callers must share one build");
+    assert!(
+        serials.iter().all(|&s| s == serials[0]),
+        "all callers must share one build"
+    );
     assert_eq!(reg.len().await, 1);
 }
 
@@ -120,10 +134,16 @@ async fn a_failed_build_does_not_poison_the_slot() {
     let t = TenantId::from("flaky");
 
     let first = reg.get_or_build(&t).await;
-    assert!(matches!(first, Err(RegistryError::Build { .. })), "first build should fail");
+    assert!(
+        matches!(first, Err(RegistryError::Build { .. })),
+        "first build should fail"
+    );
 
     let second = reg.get_or_build(&t).await;
-    assert!(second.is_ok(), "a later request must retry, not inherit the failure");
+    assert!(
+        second.is_ok(),
+        "a later request must retry, not inherit the failure"
+    );
     assert_eq!(second.unwrap().tenant, "flaky");
 }
 
@@ -142,7 +162,10 @@ async fn capacity_evicts_the_least_recently_used() {
     assert!(reg.evict(&"a".into()).await, "a should still be resident");
     assert!(reg.evict(&"c".into()).await, "c should still be resident");
     // b is gone.
-    assert!(!reg.evict(&"b".into()).await, "b should have been evicted as LRU");
+    assert!(
+        !reg.evict(&"b".into()).await,
+        "b should have been evicted as LRU"
+    );
 }
 
 #[tokio::test]
@@ -173,7 +196,10 @@ async fn evict_idle_drops_only_stale_tenants() {
     // `old` (1). cutoff = 3 - 1 = 2, retain last > 2.
     let evicted = reg.evict_idle(1).await;
     assert_eq!(evicted, 1);
-    assert!(!reg.evict(&"old".into()).await, "old was idle and should be gone");
+    assert!(
+        !reg.evict(&"old".into()).await,
+        "old was idle and should be gone"
+    );
     assert!(reg.evict(&"mid".into()).await);
     assert!(reg.evict(&"new".into()).await);
 }
@@ -194,7 +220,10 @@ impl TenantRuntimeFactory for GhostFactory {
             return Err(StubError(tenant.0.clone()));
         }
         let serial = self.builds.fetch_add(1, Ordering::SeqCst);
-        Ok(FakeRuntime { tenant: tenant.0.clone(), serial })
+        Ok(FakeRuntime {
+            tenant: tenant.0.clone(),
+            serial,
+        })
     }
 }
 
@@ -202,7 +231,11 @@ impl TenantRuntimeFactory for GhostFactory {
 async fn a_failed_build_leaves_nothing_resident() {
     let reg = TenantRegistry::new(StubFactory::fail_first(1), 8);
     assert!(reg.get_or_build(&"ghost".into()).await.is_err());
-    assert_eq!(reg.len().await, 0, "a tenant that failed to build must not hold a slot");
+    assert_eq!(
+        reg.len().await,
+        0,
+        "a tenant that failed to build must not hold a slot"
+    );
 }
 
 #[tokio::test]
@@ -210,7 +243,12 @@ async fn unknown_slugs_never_evict_established_tenants() {
     // Valid-looking slugs that fail to build must not take capacity from real tenants: before,
     // each failure left an entry behind and the next successful request evicted a real tenant
     // to make room for them.
-    let reg = TenantRegistry::new(GhostFactory { builds: AtomicUsize::new(0) }, 2);
+    let reg = TenantRegistry::new(
+        GhostFactory {
+            builds: AtomicUsize::new(0),
+        },
+        2,
+    );
     let a = reg.get_or_build(&"a".into()).await.unwrap();
     let b = reg.get_or_build(&"b".into()).await.unwrap();
 

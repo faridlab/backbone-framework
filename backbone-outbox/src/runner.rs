@@ -27,7 +27,11 @@ pub struct RelayConfig {
 impl RelayConfig {
     /// A sane default: drain 100 at a time, poll every second.
     pub fn new(schema: impl Into<String>) -> Self {
-        Self { schema: schema.into(), batch: 100, poll_interval: Duration::from_secs(1) }
+        Self {
+            schema: schema.into(),
+            batch: 100,
+            poll_interval: Duration::from_secs(1),
+        }
     }
 }
 
@@ -83,7 +87,14 @@ where
     let schema = cfg.schema.clone();
     restart_loop(
         &schema,
-        || run(pool.clone(), cfg.clone(), publish.clone(), std::future::pending::<()>()),
+        || {
+            run(
+                pool.clone(),
+                cfg.clone(),
+                publish.clone(),
+                std::future::pending::<()>(),
+            )
+        },
         shutdown,
     )
     .await
@@ -139,12 +150,22 @@ mod supervise_tests {
             "payment",
             move || {
                 let n = seen.fetch_add(1, Ordering::SeqCst);
-                async move { if n < 3 { Err(OutboxError::Publish("db down".into())) } else { Ok(()) } }
+                async move {
+                    if n < 3 {
+                        Err(OutboxError::Publish("db down".into()))
+                    } else {
+                        Ok(())
+                    }
+                }
             },
             std::future::pending::<()>(),
         )
         .await;
-        assert_eq!(calls.load(Ordering::SeqCst), 4, "three failures, then a clean run");
+        assert_eq!(
+            calls.load(Ordering::SeqCst),
+            4,
+            "three failures, then a clean run"
+        );
         // Waits of 1 + 2 + 4 seconds between the four attempts.
         assert_eq!(started.elapsed().as_secs(), 7);
     }
@@ -163,6 +184,10 @@ mod supervise_tests {
             tokio::time::sleep(Duration::from_millis(1500)),
         )
         .await;
-        assert_eq!(calls.load(Ordering::SeqCst), 2, "the first wait ends, the second is cut short");
+        assert_eq!(
+            calls.load(Ordering::SeqCst),
+            2,
+            "the first wait ends, the second is cut short"
+        );
     }
 }

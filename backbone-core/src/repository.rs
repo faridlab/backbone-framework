@@ -1,9 +1,9 @@
 //! Repository traits and common implementations
 
-use async_trait::async_trait;
 use anyhow::Result;
-use uuid::Uuid;
+use async_trait::async_trait;
 use std::collections::HashMap;
+use uuid::Uuid;
 
 // ─── Domain repository pagination types ──────────────────────────────────────
 
@@ -56,7 +56,12 @@ pub trait Repository<T> {
 /// Searchable repository trait
 #[async_trait]
 pub trait SearchableRepository<T>: Repository<T> {
-    async fn search(&self, criteria: HashMap<String, String>, page: u32, limit: u32) -> Result<Vec<T>>;
+    async fn search(
+        &self,
+        criteria: HashMap<String, String>,
+        page: u32,
+        limit: u32,
+    ) -> Result<Vec<T>>;
     async fn count(&self, criteria: HashMap<String, String>) -> Result<u64>;
 }
 
@@ -86,11 +91,12 @@ pub trait BulkRepository<T>: Repository<T> {
 /// Combination trait for full CRUD functionality
 #[async_trait]
 pub trait CrudRepository<T>:
-    Repository<T> +
-    SearchableRepository<T> +
-    SoftDeletableRepository<T> +
-    PaginatedRepository<T> +
-    BulkRepository<T> +
-    Send + Sync
+    Repository<T>
+    + SearchableRepository<T>
+    + SoftDeletableRepository<T>
+    + PaginatedRepository<T>
+    + BulkRepository<T>
+    + Send
+    + Sync
 {
 }

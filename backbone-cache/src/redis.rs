@@ -1,9 +1,9 @@
 //! Redis cache implementation
 
-use redis::{Client, AsyncCommands, aio::ConnectionManager};
+use crate::{Cache, CacheError, CacheResult, CacheStats};
 use async_trait::async_trait;
-use serde::{Serialize, Deserialize};
-use crate::{CacheResult, CacheError, CacheStats, Cache};
+use redis::{aio::ConnectionManager, AsyncCommands, Client};
+use serde::{Deserialize, Serialize};
 
 /// Redis cache implementation
 pub struct RedisCache {
@@ -16,10 +16,11 @@ pub struct RedisCache {
 impl RedisCache {
     /// Create new Redis cache
     pub async fn new(redis_url: &str) -> CacheResult<Self> {
-        let client = Client::open(redis_url)
-            .map_err(|e| CacheError::RedisConnection(e.to_string()))?;
+        let client =
+            Client::open(redis_url).map_err(|e| CacheError::RedisConnection(e.to_string()))?;
 
-        let connection = client.get_connection_manager()
+        let connection = client
+            .get_connection_manager()
             .await
             .map_err(|e| CacheError::RedisConnection(e.to_string()))?;
 
@@ -47,14 +48,12 @@ impl RedisCache {
 
     /// Serialize value to JSON
     fn serialize<T: Serialize>(value: &T) -> CacheResult<String> {
-        serde_json::to_string(value)
-            .map_err(|e| CacheError::Serialization(e.to_string()))
+        serde_json::to_string(value).map_err(|e| CacheError::Serialization(e.to_string()))
     }
 
     /// Deserialize value from JSON
     fn deserialize<T: for<'de> Deserialize<'de>>(value: &str) -> CacheResult<T> {
-        serde_json::from_str(value)
-            .map_err(|e| CacheError::Deserialization(e.to_string()))
+        serde_json::from_str(value).map_err(|e| CacheError::Deserialization(e.to_string()))
     }
 }
 
@@ -83,7 +82,9 @@ impl Cache for RedisCache {
         let full_key = self.build_key(key);
         let mut conn = self.connection.clone();
 
-        let result: Option<String> = conn.get(&full_key).await
+        let result: Option<String> = conn
+            .get(&full_key)
+            .await
             .map_err(|e| CacheError::RedisOperation(e.to_string()))?;
 
         let Some(value) = result else {
@@ -98,7 +99,9 @@ impl Cache for RedisCache {
         let full_key = self.build_key(key);
         let mut conn = self.connection.clone();
 
-        let count: i32 = conn.del(&full_key).await
+        let count: i32 = conn
+            .del(&full_key)
+            .await
             .map_err(|e| CacheError::RedisOperation(e.to_string()))?;
 
         Ok(count > 0)
@@ -126,11 +129,13 @@ impl Cache for RedisCache {
         let full_key = self.build_key(key);
         let mut conn = self.connection.clone();
 
-        let ttl: i64 = conn.ttl(&full_key).await
+        let ttl: i64 = conn
+            .ttl(&full_key)
+            .await
             .map_err(|e| CacheError::RedisOperation(e.to_string()))?;
 
         match ttl {
-            -1 => Ok(None), // No expiration
+            -1 => Ok(None),    // No expiration
             -2 => Ok(Some(0)), // Key doesn't exist
             ttl if ttl >= 0 => Ok(Some(ttl as u64)),
             _ => Err(CacheError::RedisOperation(format!("Invalid TTL: {}", ttl))),
@@ -143,7 +148,7 @@ impl Cache for RedisCache {
         // Only delete keys with our prefix to avoid clearing entire Redis database
         let Some(prefix) = &self.key_prefix else {
             return Err(CacheError::Other(
-                "Cannot clear Redis cache without key prefix for safety".to_string()
+                "Cannot clear Redis cache without key prefix for safety".to_string(),
             ));
         };
 
@@ -209,23 +214,19 @@ impl Cache for RedisCache {
     where
         T: for<'de> Deserialize<'de> + Send + Sync,
     {
-        let full_keys: Vec<String> = keys.iter()
-            .map(|key| self.build_key(key))
-            .collect();
+        let full_keys: Vec<String> = keys.iter().map(|key| self.build_key(key)).collect();
 
         let mut conn = self.connection.clone();
-        let values: Vec<Option<String>> = conn.mget(&full_keys).await
+        let values: Vec<Option<String>> = conn
+            .mget(&full_keys)
+            .await
             .map_err(|e| CacheError::RedisOperation(e.to_string()))?;
 
         let mut results = Vec::with_capacity(keys.len());
 
         for (i, key) in keys.into_iter().enumerate() {
             let result = match &values[i] {
-                Some(value) => {
-                    Self::deserialize::<T>(value)
-                        .map(Some)
-                        .unwrap_or(None)
-                }
+                Some(value) => Self::deserialize::<T>(value).map(Some).unwrap_or(None),
                 None => None,
             };
             results.push((key, result));
@@ -265,13 +266,16 @@ impl Cache for RedisCache {
                 pipeline.set(&key, value);
             }
 
-            pipeline.query_async::<_, ()>(&mut conn).await
+            pipeline
+                .query_async::<_, ()>(&mut conn)
+                .await
                 .map_err(|e| CacheError::RedisOperation(e.to_string()))?;
         }
 
         // Set entries with TTL individually (Redis doesn't support MSET with TTL)
         for (key, value, ttl_seconds) in with_ttl {
-            conn.set_ex::<_, _, ()>(&key, value, ttl_seconds).await
+            conn.set_ex::<_, _, ()>(&key, value, ttl_seconds)
+                .await
                 .map_err(|e| CacheError::RedisOperation(e.to_string()))?;
         }
 
@@ -283,12 +287,12 @@ impl Cache for RedisCache {
             return Ok(0);
         }
 
-        let full_keys: Vec<String> = keys.iter()
-            .map(|key| self.build_key(key))
-            .collect();
+        let full_keys: Vec<String> = keys.iter().map(|key| self.build_key(key)).collect();
 
         let mut conn = self.connection.clone();
-        let count: i32 = conn.del(&full_keys).await
+        let count: i32 = conn
+            .del(&full_keys)
+            .await
             .map_err(|e| CacheError::RedisOperation(e.to_string()))?;
 
         Ok(count as u64)

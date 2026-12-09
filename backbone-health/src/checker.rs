@@ -28,7 +28,11 @@ impl HealthChecker {
     }
 
     /// Add a health check component
-    pub async fn add_component(&self, name: String, component: Box<dyn HealthCheck>) -> HealthResult<()> {
+    pub async fn add_component(
+        &self,
+        name: String,
+        component: Box<dyn HealthCheck>,
+    ) -> HealthResult<()> {
         let mut components = self.components.write().await;
         components.insert(name.clone(), component);
 
@@ -42,7 +46,9 @@ impl HealthChecker {
     /// Remove a health check component
     pub async fn remove_component(&self, name: &str) -> HealthResult<()> {
         let mut components = self.components.write().await;
-        components.remove(name).ok_or(HealthError::ComponentNotFound(name.to_string()))?;
+        components
+            .remove(name)
+            .ok_or(HealthError::ComponentNotFound(name.to_string()))?;
 
         let mut statuses = self.statuses.write().await;
         statuses.remove(name);
@@ -54,7 +60,9 @@ impl HealthChecker {
     pub async fn start(&self) -> HealthResult<()> {
         let mut is_running = self.is_running.write().await;
         if *is_running {
-            return Err(HealthError::Internal("Health checker is already running".to_string()));
+            return Err(HealthError::Internal(
+                "Health checker is already running".to_string(),
+            ));
         }
 
         *is_running = true;
@@ -81,7 +89,10 @@ impl HealthChecker {
         let components = statuses.clone();
 
         HealthReport::new(
-            self.config.app_version.clone().unwrap_or_else(|| "unknown".to_string()),
+            self.config
+                .app_version
+                .clone()
+                .unwrap_or_else(|| "unknown".to_string()),
             self.config.app_name.clone(),
             self.start_time.elapsed(),
             components,
@@ -123,7 +134,6 @@ impl HealthChecker {
         }
     }
 
-    
     /// Run a single health check for all components
     pub async fn run_single_check(&self) -> HealthResult<HealthReport> {
         let components = self.components.read().await;
@@ -170,8 +180,7 @@ impl HealthChecker {
                     component_status.record_failure(format!("Health check error: {}", e), timeout);
                 }
                 Err(_) => {
-                    component_status
-                        .record_failure("Health check timed out".to_string(), timeout);
+                    component_status.record_failure("Health check timed out".to_string(), timeout);
                 }
             }
 

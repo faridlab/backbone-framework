@@ -53,7 +53,10 @@ mod tests {
         };
         assert!(!config.tracing_enabled);
         assert_eq!(config.log_level, "debug");
-        assert_eq!(config.otlp_endpoint, Some("http://localhost:4317".to_string()));
+        assert_eq!(
+            config.otlp_endpoint,
+            Some("http://localhost:4317".to_string())
+        );
         assert_eq!(config.service_name, "test-service");
     }
 
@@ -77,9 +80,15 @@ mod tests {
         use crate::metrics::common;
 
         assert_eq!(common::HTTP_REQUESTS_TOTAL, "http_requests_total");
-        assert_eq!(common::HTTP_REQUEST_DURATION_SECONDS, "http_request_duration_seconds");
+        assert_eq!(
+            common::HTTP_REQUEST_DURATION_SECONDS,
+            "http_request_duration_seconds"
+        );
         assert_eq!(common::DB_QUERIES_TOTAL, "db_queries_total");
-        assert_eq!(common::DB_QUERY_DURATION_SECONDS, "db_query_duration_seconds");
+        assert_eq!(
+            common::DB_QUERY_DURATION_SECONDS,
+            "db_query_duration_seconds"
+        );
         assert_eq!(common::HTTP_ACTIVE_CONNECTIONS, "http_active_connections");
         assert_eq!(common::LABEL_METHOD, "method");
         assert_eq!(common::LABEL_PATH, "path");
@@ -93,8 +102,14 @@ mod tests {
     fn test_pool_metrics_constants() {
         use crate::metrics::common;
 
-        assert_eq!(common::DB_POOL_CONNECTIONS_TOTAL, "db_pool_connections_total");
-        assert_eq!(common::DB_POOL_CONNECTIONS_ACTIVE, "db_pool_connections_active");
+        assert_eq!(
+            common::DB_POOL_CONNECTIONS_TOTAL,
+            "db_pool_connections_total"
+        );
+        assert_eq!(
+            common::DB_POOL_CONNECTIONS_ACTIVE,
+            "db_pool_connections_active"
+        );
         assert_eq!(common::DB_POOL_CONNECTIONS_IDLE, "db_pool_connections_idle");
         assert_eq!(common::DB_POOL_MAX_CONNECTIONS, "db_pool_max_connections");
         assert_eq!(common::LABEL_POOL, "pool");
@@ -122,7 +137,7 @@ mod tests {
 
     #[test]
     fn test_record_pool_metrics_no_panic() {
-        use crate::metrics::{PoolStats, record_pool_metrics, record_pool_metrics_named};
+        use crate::metrics::{record_pool_metrics, record_pool_metrics_named, PoolStats};
 
         let stats = PoolStats {
             total: 5,
@@ -152,7 +167,7 @@ mod tests {
 
     #[test]
     fn test_http_status_trait() {
-        use http::{StatusCode, Response};
+        use http::{Response, StatusCode};
 
         let response = Response::builder()
             .status(StatusCode::OK)
@@ -185,7 +200,10 @@ mod tests {
         assert_eq!(error.to_string(), "Metrics setup error: setup failed");
 
         let error = MetricsError::ExporterFailed("exporter error".to_string());
-        assert_eq!(error.to_string(), "Failed to create exporter: exporter error");
+        assert_eq!(
+            error.to_string(),
+            "Failed to create exporter: exporter error"
+        );
     }
 
     #[test]

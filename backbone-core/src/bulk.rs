@@ -396,9 +396,7 @@ mod tests {
         let bulk = GenericBulkService::with_config(service, config);
 
         let dtos: Vec<_> = (0..3)
-            .map(|i| CreateItemDto {
-                id: i.to_string(),
-            })
+            .map(|i| CreateItemDto { id: i.to_string() })
             .collect();
 
         assert!(bulk.bulk_create(dtos).await.is_err()); // batch size exceeded

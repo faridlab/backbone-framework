@@ -82,12 +82,18 @@ impl std::fmt::Debug for DeduplicationConfig {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("DeduplicationConfig")
             .field("strategy", &self.strategy)
-            .field("deduplication_window_seconds", &self.deduplication_window_seconds)
+            .field(
+                "deduplication_window_seconds",
+                &self.deduplication_window_seconds,
+            )
             .field("cache_backend", &self.cache_backend)
             .field("max_cache_entries", &self.max_cache_entries)
             .field("cleanup_interval_seconds", &self.cleanup_interval_seconds)
             .field("enable_exactly_once", &self.enable_exactly_once)
-            .field("exactly_once_window_seconds", &self.exactly_once_window_seconds)
+            .field(
+                "exactly_once_window_seconds",
+                &self.exactly_once_window_seconds,
+            )
             .field("enable_persistence", &self.enable_persistence)
             .field("exactly_once_storage", &self.exactly_once_storage.is_some())
             .finish()
@@ -301,13 +307,20 @@ pub trait ExactlyOnceStorage {
     async fn is_processing(&self, deduplication_key: &str) -> QueueResult<bool>;
 
     /// Mark processing as completed
-    async fn mark_completed(&self, processing_id: &str, result: ProcessingResult) -> QueueResult<()>;
+    async fn mark_completed(
+        &self,
+        processing_id: &str,
+        result: ProcessingResult,
+    ) -> QueueResult<()>;
 
     /// Clean up old records
     async fn cleanup_old_records(&self, older_than: DateTime<Utc>) -> QueueResult<u64>;
 
     /// Get records for a deduplication key
-    async fn get_records_for_key(&self, deduplication_key: &str) -> QueueResult<Vec<ExactlyOnceRecord>>;
+    async fn get_records_for_key(
+        &self,
+        deduplication_key: &str,
+    ) -> QueueResult<Vec<ExactlyOnceRecord>>;
 }
 
 /// In-memory deduplication cache implementation
@@ -456,7 +469,11 @@ impl ExactlyOnceStorage for MemoryExactlyOnceStorage {
         Ok(false)
     }
 
-    async fn mark_completed(&self, processing_id: &str, result: ProcessingResult) -> QueueResult<()> {
+    async fn mark_completed(
+        &self,
+        processing_id: &str,
+        result: ProcessingResult,
+    ) -> QueueResult<()> {
         let mut records = self.records.write().await;
         if let Some(record) = records.get_mut(processing_id) {
             record.result = result.clone();
@@ -486,7 +503,10 @@ impl ExactlyOnceStorage for MemoryExactlyOnceStorage {
         Ok((initial_count - records.len()) as u64)
     }
 
-    async fn get_records_for_key(&self, deduplication_key: &str) -> QueueResult<Vec<ExactlyOnceRecord>> {
+    async fn get_records_for_key(
+        &self,
+        deduplication_key: &str,
+    ) -> QueueResult<Vec<ExactlyOnceRecord>> {
         let key_index = self.key_index.read().await;
         let records = self.records.read().await;
 
@@ -516,10 +536,12 @@ impl MessageDeduplicator {
     /// Create new message deduplicator
     pub fn new(config: DeduplicationConfig) -> QueueResult<Self> {
         let cache: Arc<dyn DeduplicationCacheBackend + Send + Sync> = match &config.cache_backend {
-            DeduplicationCache::Memory => Arc::new(MemoryDeduplicationCache::new(config.max_cache_entries)),
+            DeduplicationCache::Memory => {
+                Arc::new(MemoryDeduplicationCache::new(config.max_cache_entries))
+            }
             DeduplicationCache::Redis(_) => {
                 return Err(QueueError::ConfigError(
-                    "Redis deduplication cache not yet implemented".to_string()
+                    "Redis deduplication cache not yet implemented".to_string(),
                 ));
             }
             DeduplicationCache::Custom(cache) => cache.clone(),
@@ -527,7 +549,8 @@ impl MessageDeduplicator {
 
         let exactly_once_storage = if config.enable_exactly_once {
             Some(config.exactly_once_storage.clone().unwrap_or_else(|| {
-                Arc::new(MemoryExactlyOnceStorage::new()) as Arc<dyn ExactlyOnceStorage + Send + Sync>
+                Arc::new(MemoryExactlyOnceStorage::new())
+                    as Arc<dyn ExactlyOnceStorage + Send + Sync>
             }))
         } else {
             None
@@ -598,7 +621,10 @@ impl MessageDeduplicator {
     /// Record message for deduplication
     pub async fn record_message(&self, message: &QueueMessage) -> QueueResult<String> {
         let deduplication_key = self.get_deduplication_key(message)?;
-        let content_hash = if matches!(self.config.strategy, DeduplicationStrategy::Content | DeduplicationStrategy::Both) {
+        let content_hash = if matches!(
+            self.config.strategy,
+            DeduplicationStrategy::Content | DeduplicationStrategy::Both
+        ) {
             Some(self.generate_content_hash(&message.payload))
         } else {
             None
@@ -609,7 +635,8 @@ impl MessageDeduplicator {
             message_id: message.id.clone(),
             content_hash,
             created_at: Utc::now(),
-            expires_at: Utc::now() + chrono::Duration::seconds(self.config.deduplication_window_seconds as i64),
+            expires_at: Utc::now()
+                + chrono::Duration::seconds(self.config.deduplication_window_seconds as i64),
             status: ProcessingStatus::Pending,
             attempt_count: 1,
             last_attempted_at: Some(Utc::now()),
@@ -621,16 +648,23 @@ impl MessageDeduplicator {
     }
 
     /// Start exactly-once processing
-    pub async fn start_processing(&self, message: &QueueMessage, processor_id: &str) -> QueueResult<String> {
+    pub async fn start_processing(
+        &self,
+        message: &QueueMessage,
+        processor_id: &str,
+    ) -> QueueResult<String> {
         if !self.config.enable_exactly_once {
             return Err(QueueError::ConfigError(
-                "Exactly-once processing is not enabled".to_string()
+                "Exactly-once processing is not enabled".to_string(),
             ));
         }
 
-        let storage = self.exactly_once_storage.as_ref().ok_or(QueueError::ConfigError(
-            "Exactly-once storage not configured".to_string()
-        ))?;
+        let storage = self
+            .exactly_once_storage
+            .as_ref()
+            .ok_or(QueueError::ConfigError(
+                "Exactly-once storage not configured".to_string(),
+            ))?;
 
         let deduplication_key = self.get_deduplication_key(message)?;
         let processing_id = Uuid::new_v4().to_string();
@@ -641,7 +675,7 @@ impl MessageDeduplicator {
             stats.exactly_once_violations_prevented += 1;
             stats.update_timestamp();
             return Err(QueueError::Other(
-                "Message is already being processed".to_string()
+                "Message is already being processed".to_string(),
             ));
         }
 
@@ -673,9 +707,12 @@ impl MessageDeduplicator {
             return Ok(());
         }
 
-        let storage = self.exactly_once_storage.as_ref().ok_or(QueueError::ConfigError(
-            "Exactly-once storage not configured".to_string()
-        ))?;
+        let storage = self
+            .exactly_once_storage
+            .as_ref()
+            .ok_or(QueueError::ConfigError(
+                "Exactly-once storage not configured".to_string(),
+            ))?;
 
         // Update record
         if let Some(mut record) = storage.get_record(processing_id).await? {
@@ -686,7 +723,9 @@ impl MessageDeduplicator {
             storage.update_record(record).await?;
         }
 
-        storage.mark_completed(processing_id, result.clone()).await?;
+        storage
+            .mark_completed(processing_id, result.clone())
+            .await?;
 
         // Update stats
         let mut stats = self.stats.write().await;
@@ -731,7 +770,8 @@ impl MessageDeduplicator {
 
         // Clean exactly-once records
         if let Some(storage) = &self.exactly_once_storage {
-            let cutoff = Utc::now() - chrono::Duration::seconds(self.config.exactly_once_window_seconds as i64);
+            let cutoff = Utc::now()
+                - chrono::Duration::seconds(self.config.exactly_once_window_seconds as i64);
             let storage_cleaned = storage.cleanup_old_records(cutoff).await?;
             total_cleaned += storage_cleaned;
         }
@@ -752,7 +792,7 @@ impl MessageDeduplicator {
                     Ok(dedup_id.clone())
                 } else {
                     Err(QueueError::ConfigError(
-                        "Message deduplication ID required for this strategy".to_string()
+                        "Message deduplication ID required for this strategy".to_string(),
                     ))
                 }
             }
@@ -760,11 +800,9 @@ impl MessageDeduplicator {
                 let content_hash = self.generate_content_hash(&message.payload);
                 Ok(content_hash)
             }
-            DeduplicationStrategy::None => {
-                Err(QueueError::ConfigError(
-                    "Cannot generate deduplication key for None strategy".to_string()
-                ))
-            }
+            DeduplicationStrategy::None => Err(QueueError::ConfigError(
+                "Cannot generate deduplication key for None strategy".to_string(),
+            )),
         }
     }
 
@@ -778,4 +816,3 @@ impl MessageDeduplicator {
         format!("{:x}", hasher.finish())
     }
 }
-

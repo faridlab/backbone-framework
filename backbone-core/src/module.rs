@@ -188,6 +188,9 @@ mod tests {
         assert!(info.is_some());
         let info = info.unwrap();
         assert_eq!(info.module, "test");
-        assert_eq!(info.path, PathBuf::from("libs/modules/test/migrations/seeds"));
+        assert_eq!(
+            info.path,
+            PathBuf::from("libs/modules/test/migrations/seeds")
+        );
     }
 }

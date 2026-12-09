@@ -153,12 +153,18 @@ pub trait DomainPolicy<E: Send + Sync + 'static>: Send + Sync {
 
     /// Convenience: enforce `can_create` and map to `Ok(())` or `Err(reason)`.
     async fn enforce_create(&self, entity: &E) -> Result<(), String> {
-        self.can_create(entity).await?.then_some(()).ok_or_else(|| "create denied".into())
+        self.can_create(entity)
+            .await?
+            .then_some(())
+            .ok_or_else(|| "create denied".into())
     }
 
     /// Convenience: enforce `can_delete` and map to `Ok(())` or `Err(reason)`.
     async fn enforce_delete(&self, entity: &E) -> Result<(), String> {
-        self.can_delete(entity).await?.then_some(()).ok_or_else(|| "delete denied".into())
+        self.can_delete(entity)
+            .await?
+            .then_some(())
+            .ok_or_else(|| "delete denied".into())
     }
 }
 
@@ -455,10 +461,8 @@ mod tests {
             owner_id: "u1".into(),
             is_locked: false,
         };
-        let policy: AnyOfPolicy<FakeEntity> = AnyOfPolicy::new(
-            vec![Arc::new(LockedPolicy)],
-            "all policies denied",
-        );
+        let policy: AnyOfPolicy<FakeEntity> =
+            AnyOfPolicy::new(vec![Arc::new(LockedPolicy)], "all policies denied");
         assert!(matches!(policy.can_delete(&entity).await, Ok(true)));
     }
 }

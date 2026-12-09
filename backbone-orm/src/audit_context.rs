@@ -257,7 +257,9 @@ mod tests {
             // An org scope.
             let scope = crate::org_scope::OrgScope::for_company_unit(uuid::Uuid::nil());
             let mut tx = pool.begin().await.expect("begin");
-            crate::org_scope::bind_org_scope_on(&mut tx, &scope).await.expect("bind org scope");
+            crate::org_scope::bind_org_scope_on(&mut tx, &scope)
+                .await
+                .expect("bind org scope");
             assert_eq!(actor_on(&mut tx).await, "binder-probe");
             tx.rollback().await.expect("rollback");
         })

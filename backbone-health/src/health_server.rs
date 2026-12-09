@@ -2,7 +2,7 @@
 
 use super::*;
 use serde_json;
-use std::io::{Write, BufReader, BufWriter, BufRead};
+use std::io::{BufRead, BufReader, BufWriter, Write};
 use std::net::TcpStream;
 use std::sync::Arc;
 use std::time::Duration;
@@ -58,10 +58,10 @@ impl SimpleHealthServer {
     /// Start a basic HTTP server using std::net
     pub async fn start_basic_server(&self) -> HealthResult<()> {
         use std::net::TcpListener;
-        
 
-        let listener = TcpListener::bind(format!("{}:{}", self.host, self.port))
-            .map_err(|e| HealthError::Internal(format!("Failed to bind to port {}: {}", self.port, e)))?;
+        let listener = TcpListener::bind(format!("{}:{}", self.host, self.port)).map_err(|e| {
+            HealthError::Internal(format!("Failed to bind to port {}: {}", self.port, e))
+        })?;
 
         println!("Health server listening on {}:{}", self.host, self.port);
 
@@ -92,9 +92,9 @@ impl SimpleHealthServer {
 
         // Read request line
         let mut request_line = String::new();
-        reader.read_line(&mut request_line).map_err(|e| {
-            HealthError::Internal(format!("Failed to read request: {}", e))
-        })?;
+        reader
+            .read_line(&mut request_line)
+            .map_err(|e| HealthError::Internal(format!("Failed to read request: {}", e)))?;
 
         let request_line = request_line.trim();
         if request_line.is_empty() {
@@ -112,7 +112,11 @@ impl SimpleHealthServer {
 
         // Only handle GET requests
         if method != "GET" {
-            Self::send_response(&mut writer, StatusCode::MethodNotAllowed, "Method Not Allowed");
+            Self::send_response(
+                &mut writer,
+                StatusCode::MethodNotAllowed,
+                "Method Not Allowed",
+            );
             return Ok(());
         }
 
@@ -133,10 +137,13 @@ impl SimpleHealthServer {
                 let response = serde_json::to_string(&readiness_json).unwrap_or_default();
                 let status_code = match serde_json::from_str::<SimpleHealthResponse>(&response)
                     .map(|r| r.status)
-                    .unwrap_or(HealthStatus::Unhealthy) {
-                        HealthStatus::Healthy => StatusCode::Ok,
-                        HealthStatus::Degraded | HealthStatus::Unhealthy => StatusCode::ServiceUnavailable,
-                    };
+                    .unwrap_or(HealthStatus::Unhealthy)
+                {
+                    HealthStatus::Healthy => StatusCode::Ok,
+                    HealthStatus::Degraded | HealthStatus::Unhealthy => {
+                        StatusCode::ServiceUnavailable
+                    }
+                };
                 Self::send_response(&mut writer, status_code, &response);
             }
             "/live" => {
@@ -186,21 +193,24 @@ impl SimpleHealthServer {
 
         // Add mock components
         let db_check = MockHealthCheck::healthy("database".to_string());
-        checker.add_component("database".to_string(), Box::new(db_check)).await?;
+        checker
+            .add_component("database".to_string(), Box::new(db_check))
+            .await?;
 
         let cache_check = MockHealthCheck::healthy("cache".to_string());
-        checker.add_component("cache".to_string(), Box::new(cache_check)).await?;
+        checker
+            .add_component("cache".to_string(), Box::new(cache_check))
+            .await?;
 
-        let api_check = CustomHealthCheck::new(
-            "api".to_string(),
-            || async {
-                let mut status = ComponentStatus::new("api".to_string());
-                status.record_success(Duration::from_millis(15));
-                status.add_metadata("version".to_string(), "1.0.0".to_string());
-                Ok(status)
-            }
-        );
-        checker.add_component("api".to_string(), Box::new(api_check)).await?;
+        let api_check = CustomHealthCheck::new("api".to_string(), || async {
+            let mut status = ComponentStatus::new("api".to_string());
+            status.record_success(Duration::from_millis(15));
+            status.add_metadata("version".to_string(), "1.0.0".to_string());
+            Ok(status)
+        });
+        checker
+            .add_component("api".to_string(), Box::new(api_check))
+            .await?;
 
         // Start the health checker
         checker.start().await?;

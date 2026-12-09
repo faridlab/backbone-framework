@@ -396,7 +396,13 @@ impl JobBuilder {
     pub fn build(self) -> JobResult<Job> {
         let id = self.id.unwrap_or_default();
 
-        let mut job = Job::new(id, self.name, self.cron_expression, self.queue, self.payload);
+        let mut job = Job::new(
+            id,
+            self.name,
+            self.cron_expression,
+            self.queue,
+            self.payload,
+        );
         job.description = self.description;
         job.timezone = self.timezone;
         job.priority = self.priority;

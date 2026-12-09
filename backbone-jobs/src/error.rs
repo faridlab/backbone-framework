@@ -54,16 +54,10 @@ pub enum JobError {
     },
 
     #[error("Job retry limit exceeded: {job_id} after {attempts} attempts")]
-    RetryLimitExceeded {
-        job_id: String,
-        attempts: u32,
-    },
+    RetryLimitExceeded { job_id: String, attempts: u32 },
 
     #[error("Invalid job status transition: {from} -> {to}")]
-    InvalidStatusTransition {
-        from: String,
-        to: String,
-    },
+    InvalidStatusTransition { from: String, to: String },
 
     #[error("pg_cron error: {0}")]
     PgCron(String),
@@ -96,10 +90,7 @@ pub enum JobError {
 impl JobError {
     /// Create a new database error
     pub fn database(msg: &str) -> Self {
-        Self::Database(sqlx::Error::Protocol(format!(
-            "Database error: {}",
-            msg
-        )))
+        Self::Database(sqlx::Error::Protocol(format!("Database error: {}", msg)))
     }
 
     /// Create a new cron parsing error
@@ -270,8 +261,14 @@ impl JobError {
             JobError::SchedulerNotRunning => "Job scheduler is not running".to_string(),
             JobError::SchedulerAlreadyRunning => "Job scheduler is already running".to_string(),
             JobError::SchedulerShutdown(_) => "Scheduler shutdown failed".to_string(),
-            JobError::JobTimeout { job_id, timeout_seconds } => {
-                format!("Job '{}' timed out after {} seconds", job_id, timeout_seconds)
+            JobError::JobTimeout {
+                job_id,
+                timeout_seconds,
+            } => {
+                format!(
+                    "Job '{}' timed out after {} seconds",
+                    job_id, timeout_seconds
+                )
             }
             JobError::RetryLimitExceeded { job_id, attempts } => {
                 format!("Job '{}' failed after {} retry attempts", job_id, attempts)

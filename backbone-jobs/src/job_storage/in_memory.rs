@@ -88,8 +88,7 @@ impl JobStorage for InMemoryJobStorage {
         Ok(jobs
             .values()
             .filter(|job| {
-                job.is_scheduled()
-                    && job.next_run_time.is_some_and(|next| next <= before)
+                job.is_scheduled() && job.next_run_time.is_some_and(|next| next <= before)
             })
             .cloned()
             .collect())
@@ -119,14 +118,22 @@ impl JobStorage for InMemoryJobStorage {
         }
     }
 
-    async fn record_execution_attempt(&self, job_id: &JobId, attempt: &JobExecutionAttempt) -> JobResult<()> {
+    async fn record_execution_attempt(
+        &self,
+        job_id: &JobId,
+        attempt: &JobExecutionAttempt,
+    ) -> JobResult<()> {
         let mut history = self.execution_history.write().await;
         let attempts = history.entry(job_id.clone()).or_insert_with(Vec::new);
         attempts.push(attempt.clone());
         Ok(())
     }
 
-    async fn get_execution_history(&self, job_id: &JobId, limit: Option<u32>) -> JobResult<Vec<JobExecutionAttempt>> {
+    async fn get_execution_history(
+        &self,
+        job_id: &JobId,
+        limit: Option<u32>,
+    ) -> JobResult<Vec<JobExecutionAttempt>> {
         let history = self.execution_history.read().await;
         let attempts = history.get(job_id).cloned().unwrap_or_default();
         match limit {
@@ -180,7 +187,8 @@ impl JobStorage for InMemoryJobStorage {
         }
 
         if !execution_times.is_empty() {
-            stats.avg_execution_time = execution_times.iter().sum::<f64>() / execution_times.len() as f64;
+            stats.avg_execution_time =
+                execution_times.iter().sum::<f64>() / execution_times.len() as f64;
         }
 
         Ok(stats)

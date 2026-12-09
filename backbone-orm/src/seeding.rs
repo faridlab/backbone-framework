@@ -1,12 +1,12 @@
 //! Database seeding system for test data and initial data setup
 
 use anyhow::Result;
+use chrono::{DateTime, Utc};
+use colored::*;
+use serde::{Deserialize, Serialize};
 use sqlx::{PgPool, Row};
 use std::fs;
 use std::path::Path;
-use colored::*;
-use serde::{Deserialize, Serialize};
-use chrono::{DateTime, Utc};
 
 /// Seed manager for handling database seeding operations
 pub struct SeedManager {
@@ -128,7 +128,10 @@ impl SeedManager {
         let seed_path = Path::new(seeds_dir).join(&seed_name);
         fs::write(&seed_path, content)?;
 
-        println!("  ✓ Created: {}", seed_path.display().to_string().bright_green());
+        println!(
+            "  ✓ Created: {}",
+            seed_path.display().to_string().bright_green()
+        );
 
         // Also create revert file
         let revert_name = format!("{}_{}_revert.sql", timestamp, name);
@@ -149,7 +152,10 @@ impl SeedManager {
         let revert_path = Path::new(seeds_dir).join(&revert_name);
         fs::write(&revert_path, revert_content)?;
 
-        println!("  ✓ Created: {}", revert_path.display().to_string().bright_green());
+        println!(
+            "  ✓ Created: {}",
+            revert_path.display().to_string().bright_green()
+        );
 
         Ok(())
     }
@@ -159,11 +165,14 @@ impl SeedManager {
         // Create seeds table if it doesn't exist
         self.create_seeds_table().await?;
 
-        let rows = sqlx::query("SELECT id, name, seed_type, applied_at FROM schema_seeds ORDER BY applied_at DESC")
-            .fetch_all(&self.pool)
-            .await?;
+        let rows = sqlx::query(
+            "SELECT id, name, seed_type, applied_at FROM schema_seeds ORDER BY applied_at DESC",
+        )
+        .fetch_all(&self.pool)
+        .await?;
 
-        let records: Result<Vec<SeedRecord>, sqlx::Error> = rows.into_iter()
+        let records: Result<Vec<SeedRecord>, sqlx::Error> = rows
+            .into_iter()
             .map(|row| {
                 Ok(SeedRecord {
                     id: row.get("id"),
@@ -186,7 +195,8 @@ impl SeedManager {
                         } else {
                             "  ".to_string()
                         };
-                        println!("  {} {} [{}] - Applied at {}",
+                        println!(
+                            "  {} {} [{}] - Applied at {}",
                             status,
                             record.name.bright_cyan(),
                             record.seed_type.bright_yellow(),
@@ -196,7 +206,7 @@ impl SeedManager {
                 }
                 Ok(history)
             }
-            Err(e) => Err(anyhow::anyhow!("Failed to load seed history: {}", e))
+            Err(e) => Err(anyhow::anyhow!("Failed to load seed history: {}", e)),
         }
     }
 
@@ -268,14 +278,16 @@ impl SeedManager {
         let chunk_size = 1000;
         for chunk in data.chunks(chunk_size) {
             let sample_value = &chunk[0];
-            let fields: Vec<String> = sample_value.as_object()
+            let fields: Vec<String> = sample_value
+                .as_object()
                 .ok_or_else(|| anyhow::anyhow!("Data must be objects"))?
                 .keys()
                 .cloned()
                 .collect();
 
             // Generate bulk insert SQL
-            let placeholders: Vec<String> = chunk.iter()
+            let placeholders: Vec<String> = chunk
+                .iter()
                 .enumerate()
                 .map(|(i, _)| {
                     let value_placeholders: Vec<String> = (0..fields.len())
@@ -332,7 +344,7 @@ impl SeedManager {
                 seed_type VARCHAR(50) NOT NULL,
                 applied_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
             )
-            "#
+            "#,
         )
         .execute(&self.pool)
         .await?;
@@ -350,14 +362,15 @@ impl SeedManager {
                 let entry = entry?;
                 let path = entry.path();
 
-                if path.extension().and_then(|s| s.to_str()) == Some("sql") &&
-                   !path.file_name().unwrap().to_string_lossy().contains("_revert") {
+                // A directory entry always has a file name; skip one that somehow does not.
+                let Some(stem) = path.file_stem() else {
+                    continue;
+                };
+                let name = stem.to_string_lossy().to_string();
 
-                    let name = path.file_stem()
-                        .unwrap()
-                        .to_string_lossy()
-                        .to_string();
-
+                if path.extension().and_then(|s| s.to_str()) == Some("sql")
+                    && !name.contains("_revert")
+                {
                     let content = fs::read_to_string(&path)?;
 
                     // Determine seed type from file content or naming
@@ -380,7 +393,9 @@ impl SeedManager {
     fn determine_seed_type(&self, name: &str, content: &str) -> String {
         if name.to_lowercase().contains("test") || content.to_lowercase().contains("test") {
             "test".to_string()
-        } else if name.to_lowercase().contains("ref") || content.to_lowercase().contains("reference") {
+        } else if name.to_lowercase().contains("ref")
+            || content.to_lowercase().contains("reference")
+        {
             "reference".to_string()
         } else {
             "data".to_string()
@@ -420,9 +435,7 @@ impl SeedManager {
         let mut tx = self.pool.begin().await?;
 
         // Execute seed SQL
-        sqlx::query(&seed.content)
-            .execute(&mut *tx)
-            .await?;
+        sqlx::query(&seed.content).execute(&mut *tx).await?;
 
         // Record seed as applied
         sqlx::query("INSERT INTO schema_seeds (name, seed_type) VALUES ($1, $2)")
@@ -449,10 +462,10 @@ impl SeedManager {
                 let path = entry.path();
 
                 if path.extension().and_then(|s| s.to_str()) == Some("sql") {
-                    let file_stem = path.file_stem()
-                        .unwrap()
-                        .to_string_lossy()
-                        .to_string();
+                    let Some(stem) = path.file_stem() else {
+                        continue;
+                    };
+                    let file_stem = stem.to_string_lossy().to_string();
 
                     if file_stem == revert_name {
                         let content = fs::read_to_string(&path)?;
@@ -470,9 +483,7 @@ impl SeedManager {
         let mut tx = self.pool.begin().await?;
 
         // Execute the revert seed SQL
-        sqlx::query(revert_content)
-            .execute(&mut *tx)
-            .await?;
+        sqlx::query(revert_content).execute(&mut *tx).await?;
 
         // Remove seed record from database
         sqlx::query("DELETE FROM schema_seeds WHERE name = $1")

@@ -1,11 +1,11 @@
 //! Cache Module Tests
 
-use backbone_cache::{MemoryCache, CacheConfig, CacheKey, CacheError, CacheResult};
 use backbone_cache::traits::{Cache, CacheEntry, CacheStats};
-use serde::{Serialize, Deserialize};
+use backbone_cache::{CacheConfig, CacheError, CacheKey, CacheResult, MemoryCache};
+use chrono::Utc;
+use serde::{Deserialize, Serialize};
 use std::time::Duration;
 use tokio::time::sleep;
-use chrono::Utc;
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 struct TestUser {
@@ -40,7 +40,11 @@ async fn test_memory_cache_basic_operations() -> CacheResult<()> {
     // Get operation
     let cached_user: Option<TestUser> = cache.get(key).await?;
     assert!(cached_user.is_some(), "User should be found in cache");
-    assert_eq!(cached_user.unwrap(), user, "Cached user should match original");
+    assert_eq!(
+        cached_user.unwrap(),
+        user,
+        "Cached user should match original"
+    );
 
     // Exists operation
     assert!(cache.exists(key).await?, "Key should exist");
@@ -52,7 +56,10 @@ async fn test_memory_cache_basic_operations() -> CacheResult<()> {
     // Verify deletion
     let cached_user: Option<TestUser> = cache.get(key).await?;
     assert!(cached_user.is_none(), "User should be deleted from cache");
-    assert!(!cache.exists(key).await?, "Key should not exist after deletion");
+    assert!(
+        !cache.exists(key).await?,
+        "Key should not exist after deletion"
+    );
 
     Ok(())
 }
@@ -70,15 +77,24 @@ async fn test_memory_cache_ttl_expiration() -> CacheResult<()> {
     // Should exist immediately
     assert!(cache.exists(key).await?, "Key should exist immediately");
     let cached_user: Option<TestUser> = cache.get(key).await?;
-    assert!(cached_user.is_some(), "User should be retrievable immediately");
+    assert!(
+        cached_user.is_some(),
+        "User should be retrievable immediately"
+    );
 
     // Wait for expiration
     sleep(Duration::from_secs(2)).await;
 
     // Should be expired now
-    assert!(!cache.exists(key).await?, "Key should not exist after TTL expiration");
+    assert!(
+        !cache.exists(key).await?,
+        "Key should not exist after TTL expiration"
+    );
     let cached_user: Option<TestUser> = cache.get(key).await?;
-    assert!(cached_user.is_none(), "User should not be retrievable after expiration");
+    assert!(
+        cached_user.is_none(),
+        "User should not be retrievable after expiration"
+    );
 
     Ok(())
 }
@@ -98,7 +114,10 @@ async fn test_memory_cache_no_expiration() -> CacheResult<()> {
 
     // Wait and verify it still exists
     sleep(Duration::from_millis(100)).await;
-    assert!(cache.exists(key).await?, "Key should still exist after delay");
+    assert!(
+        cache.exists(key).await?,
+        "Key should still exist after delay"
+    );
 
     Ok(())
 }
@@ -110,7 +129,12 @@ async fn test_memory_cache_max_entries_eviction() -> CacheResult<()> {
 
     // Fill cache to capacity
     for i in 1..=3 {
-        let user = TestUser::new(&i.to_string(), &format!("User {}", i), "user@example.com", i as u32);
+        let user = TestUser::new(
+            &i.to_string(),
+            &format!("User {}", i),
+            "user@example.com",
+            i as u32,
+        );
         cache.set(&format!("user:{}", i), &user, None).await?;
     }
 
@@ -159,7 +183,10 @@ async fn test_memory_cache_lru_eviction() -> CacheResult<()> {
     cache.set("user:3", &user3, None).await?;
 
     // User1 should still exist (recently accessed)
-    assert!(cache.exists("user:1").await?, "Recently accessed user should exist");
+    assert!(
+        cache.exists("user:1").await?,
+        "Recently accessed user should exist"
+    );
 
     // User2 should be evicted (least recently used)
     assert!(!cache.exists("user:2").await?, "LRU user should be evicted");
@@ -176,9 +203,18 @@ async fn test_memory_cache_multi_operations() -> CacheResult<()> {
 
     // Prepare test data
     let users = vec![
-        ("user:1", TestUser::new("1", "User 1", "user1@example.com", 1)),
-        ("user:2", TestUser::new("2", "User 2", "user2@example.com", 2)),
-        ("user:3", TestUser::new("3", "User 3", "user3@example.com", 3)),
+        (
+            "user:1",
+            TestUser::new("1", "User 1", "user1@example.com", 1),
+        ),
+        (
+            "user:2",
+            TestUser::new("2", "User 2", "user2@example.com", 2),
+        ),
+        (
+            "user:3",
+            TestUser::new("3", "User 3", "user3@example.com", 3),
+        ),
     ];
 
     // Test mset (multiple set)
@@ -189,7 +225,11 @@ async fn test_memory_cache_multi_operations() -> CacheResult<()> {
     cache.mset(mset_entries).await?;
 
     // Test mget (multiple get)
-    let keys = vec!["user:1".to_string(), "user:2".to_string(), "user:4".to_string()];
+    let keys = vec![
+        "user:1".to_string(),
+        "user:2".to_string(),
+        "user:4".to_string(),
+    ];
     let results = cache.mget::<TestUser>(keys).await?;
 
     assert_eq!(results.len(), 3);
@@ -310,7 +350,12 @@ async fn test_memory_cache_clear() -> CacheResult<()> {
 
     // Add some entries
     for i in 1..=5 {
-        let user = TestUser::new(&i.to_string(), &format!("User {}", i), "user@example.com", i as u32);
+        let user = TestUser::new(
+            &i.to_string(),
+            &format!("User {}", i),
+            "user@example.com",
+            i as u32,
+        );
         cache.set(&format!("user:{}", i), &user, None).await?;
     }
 
@@ -327,7 +372,11 @@ async fn test_memory_cache_clear() -> CacheResult<()> {
 
     for i in 1..=5 {
         let key = format!("user:{}", i);
-        assert!(!cache.exists(&key).await?, "Key {} should not exist after clear", i);
+        assert!(
+            !cache.exists(&key).await?,
+            "Key {} should not exist after clear",
+            i
+        );
     }
 
     Ok(())
@@ -342,7 +391,10 @@ fn test_cache_key_builder() {
     // Test specific key builders
     assert_eq!(CacheKey::user("123"), "user:123");
     assert_eq!(CacheKey::session("abc123"), "session:abc123");
-    assert_eq!(CacheKey::api_response("/users", "page=1"), "api:/users:page=1");
+    assert_eq!(
+        CacheKey::api_response("/users", "page=1"),
+        "api:/users:page=1"
+    );
 }
 
 #[test]

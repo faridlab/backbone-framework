@@ -73,7 +73,9 @@ impl LoggingHandler {
 
     /// Create a handler that logs all events
     pub fn all() -> Self {
-        Self { event_types: vec![] }
+        Self {
+            event_types: vec![],
+        }
     }
 }
 

@@ -51,54 +51,54 @@ pub use macros::log_include_hydration_failure;
 /// Number of standard CRUD endpoints generated per entity
 pub const STANDARD_ENDPOINT_COUNT: usize = 12;
 
+pub mod builder;
 pub mod config;
 pub mod crud;
 pub mod entity;
-pub mod repository;
 pub mod extractors;
+pub mod grpc;
 pub mod http;
 pub mod permission;
-pub mod grpc;
-pub mod builder;
-pub mod utils;
 pub mod persistence;
-pub mod specification;
 pub mod registry;
+pub mod repository;
+pub mod specification;
+pub mod utils;
 
 // Module system - Laravel-style service provider pattern
 pub mod module;
 pub mod module_registry;
 
 // DDD Pattern modules
-pub mod domain_service;
+pub mod aggregate;
 pub mod command;
+pub mod domain_service;
+pub mod error;
 pub mod query;
 pub mod value_object;
-pub mod aggregate;
-pub mod error;
 
 // Generic base layer — Phase 0 composition foundation
+pub mod actor_roles;
+pub mod bulk;
+pub mod cqrs;
+pub mod graphql;
+pub mod integration;
+pub mod notification;
+pub mod policy;
+pub mod row_rule;
 pub mod service;
+pub mod usecase;
+pub mod validation;
 pub mod violation;
 pub mod write_guard;
 pub mod write_hooks;
-pub mod notification;
-pub mod row_rule;
-pub mod actor_roles;
-pub mod usecase;
-pub mod validation;
-pub mod policy;
-pub mod bulk;
-pub mod integration;
-pub mod cqrs;
-pub mod graphql;
 
 // Category C generic base traits — Phase 0 extension for trigger/flow/projection
-pub mod trigger;
 pub mod flow;
-pub mod workflow;
 pub mod projection;
 pub mod state_machine;
+pub mod trigger;
+pub mod workflow;
 
 /// OpenAPI/Swagger schema generation (feature `openapi`).
 #[cfg(feature = "openapi")]
@@ -106,70 +106,89 @@ pub mod openapi;
 
 #[allow(deprecated)]
 pub use trigger::{
-    TriggerHandler, TriggerEvent, TriggerContext, TriggerContextMut,
-    ActionExecutor, TriggerRegistry,
+    ActionExecutor, TriggerContext, TriggerContextMut, TriggerEvent, TriggerHandler,
+    TriggerRegistry,
 };
 
 // Re-export core types for convenience
-pub use entity::*;
-pub use repository::*;
-pub use grpc::*;
 pub use builder::*;
+pub use entity::*;
+pub use grpc::*;
+pub use repository::*;
 
 // Configuration exports
 pub use config::{
-    BackboneConfig, ConfigError, ConfigResult, ConfigLoader,
     // App config
-    AppConfig, Environment,
-    // Server config
-    ServerConfig,
+    AppConfig,
+    BackboneConfig,
+    BucketConfig,
+    CacheConfig,
+    ConfigChangeEvent,
+    ConfigError,
+    ConfigLoader,
+    ConfigResult,
+    ConfigValue,
+    // Configuration Bus for cross-module config sharing
+    ConfigurationBus,
+    // Context config
+    ContextsConfig,
+    CsrfConfig,
     // Database config
-    DatabaseConfig, CacheConfig,
-    // Module configs
-    ModulesConfig, SapiensConfig, PostmanConfig, BucketConfig,
-    SapiensAuthConfig, PasswordHasherConfig, SapiensLockoutConfig,
-    SmtpConfig, TemplatesConfig, StorageConfig,
+    DatabaseConfig,
+    Environment,
+    // Features config
+    FeaturesConfig,
     // Logging config
-    LoggingConfig, LoggingFileConfig,
+    LoggingConfig,
+    LoggingFileConfig,
+    // Module configs
+    ModulesConfig,
     // Monitoring config
     MonitoringConfig,
-    // Context config
-    ContextsConfig, RedisEventBusConfig,
-    // Features config
-    FeaturesConfig, RateLimitingConfig,
+    PasswordHasherConfig,
+    PostmanConfig,
+    RateLimitingConfig,
+    RedisEventBusConfig,
+    SapiensAuthConfig,
+    SapiensConfig,
+    SapiensLockoutConfig,
     // Security config
-    SecurityConfig, CsrfConfig, SecurityHeadersConfig,
-    // Configuration Bus for cross-module config sharing
-    ConfigurationBus, ConfigValue, ConfigChangeEvent,
+    SecurityConfig,
+    SecurityHeadersConfig,
+    // Server config
+    ServerConfig,
+    SmtpConfig,
+    StorageConfig,
+    TemplatesConfig,
 };
 
 // HTTP module exports - primary API for generic CRUD
 pub use http::{
-    // Core generic CRUD components
-    CrudService,
-    BackboneCrudHandler,
-    BackboneHttpHandler,
     // Field-level security scope (injected by the app's auth middleware)
     AccessScope,
     // Response types
     ApiResponse,
-    PaginatedResponse,
-    PaginatedApiResponse,
-    PaginationResponse,
-    BulkResponse,
+    BackboneCrudHandler,
+    BackboneHttpHandler,
+    BatchIdsRequest,
     BulkCreateRequest,
+    BulkPatchItem,
+    BulkPatchRequest,
+    BulkResponse,
+    BulkUpdateItem,
+    // Core generic CRUD components
+    CrudService,
+    FilterOptions,
     // Request types
     ListQueryParams,
     ListRequest,
-    UpsertRequest,
-    FilterOptions,
-    SortOrder,
-    BatchIdsRequest,
-    BulkUpdateItem,
-    BulkPatchItem,
-    BulkPatchRequest,
+    PaginatedApiResponse,
+    PaginatedResponse,
     // Legacy
     PaginationRequest,
+    PaginationResponse,
+    SortOrder,
+    UpsertRequest,
 };
 
 // OpenAPI component template (feature `openapi`)
@@ -178,135 +197,146 @@ pub use openapi::BackboneComponents;
 
 // Utility exports
 pub use utils::{
-    BackboneError, PaginationParams, PaginationMeta as BackbonePaginationMeta,
-    now, days_ago, days_from_now, hours_ago, hours_from_now, minutes_from_now,
-    new_id, new_id_string, parse_id, is_valid_uuid,
-    is_valid_email, is_valid_username, normalize_string,
+    days_ago, days_from_now, hours_ago, hours_from_now, is_valid_email, is_valid_username,
+    is_valid_uuid, minutes_from_now, new_id, new_id_string, normalize_string, now, parse_id,
+    BackboneError, PaginationMeta as BackbonePaginationMeta, PaginationParams,
 };
 
 // Persistence layer exports - Generic repositories
 pub use persistence::{
+    AdapterError,
     // Core traits
-    CrudRepository, PersistentEntity, Reference, RepositoryError, PartialUpdatable, SearchableRepository, Versioned,
+    CrudRepository,
+    // Adapters for bridging Repository to CrudService
+    CrudServiceAdapter,
     // In-memory repository (always available)
     InMemoryRepository,
-    // Adapters for bridging Repository to CrudService
-    CrudServiceAdapter, SimpleCrudServiceAdapter, AdapterError,
+    PartialUpdatable,
+    PersistentEntity,
+    Reference,
+    RepositoryError,
+    SearchableRepository,
+    SimpleCrudServiceAdapter,
+    Versioned,
 };
 
 // Specification pattern exports - DDD business rules
 pub use specification::{
-    // Core trait
-    Specification,
-    // Composite specifications
-    AndSpecification, OrSpecification, NotSpecification,
-    // Result and evaluator
-    SpecificationResult, SpecificationEvaluator,
-    // Common specifications
-    AlwaysTrue, AlwaysFalse, PredicateSpecification,
     // Helper function
     predicate,
+    AlwaysFalse,
+    // Common specifications
+    AlwaysTrue,
+    // Composite specifications
+    AndSpecification,
+    NotSpecification,
+    OrSpecification,
+    PredicateSpecification,
+    // Core trait
+    Specification,
+    SpecificationEvaluator,
+    // Result and evaluator
+    SpecificationResult,
 };
 
 // PostgreSQL exports (requires "postgres" feature)
 #[cfg(feature = "postgres")]
-pub use persistence::{PostgresRepository, PostgresRepositoryBuilder, PostgresEntity};
+pub use persistence::{PostgresEntity, PostgresRepository, PostgresRepositoryBuilder};
 
 // Service Registry exports - Module service discovery
 pub use registry::{
+    HealthStatus,
     // Core trait
     ModuleService,
-    // Registry
-    ServiceRegistry,
-    // Health types
-    ServiceHealth, HealthStatus, RegistryHealth, RegistryStatistics,
+    RegistryHealth,
+    RegistryStatistics,
     // Metadata
     ServiceDescriptor,
+    // Health types
+    ServiceHealth,
+    // Registry
+    ServiceRegistry,
 };
 
 // Module System exports - Laravel-style service provider pattern
-pub use module::{
-    BackboneModule,
-    MigrationInfo,
-    SeedInfo,
-};
+pub use module::{BackboneModule, MigrationInfo, SeedInfo};
 
-pub use module_registry::{
-    ModuleRegistry,
-    ModuleRegistryError,
-    ModuleRegistryResult,
-};
+pub use module_registry::{ModuleRegistry, ModuleRegistryError, ModuleRegistryResult};
 
 // DDD Pattern exports - Domain-Driven Design traits
 pub use domain_service::{DomainService, TransactionalDomainService};
 
-pub use command::{Command, CommandHandler, CommandDispatcher, ValidatableCommand, ValidatingCommandHandler};
-
-pub use query::{
-    Query, QueryHandler, QueryDispatcher,
-    CacheableQuery, PaginatedQuery, PaginatedQueryResult,
+pub use command::{
+    Command, CommandDispatcher, CommandHandler, ValidatableCommand, ValidatingCommandHandler,
 };
 
-pub use value_object::{ValueObject, OptionalValueObject, ValueObjectError};
+pub use query::{
+    CacheableQuery, PaginatedQuery, PaginatedQueryResult, Query, QueryDispatcher, QueryHandler,
+};
 
-pub use aggregate::{AggregateRoot, EventSourcedAggregate, InvariantAggregate, AggregateMetadata};
+pub use value_object::{OptionalValueObject, ValueObject, ValueObjectError};
 
-pub use error::{ModuleError, ErrorCategory, ErrorResponse, CommonError};
+pub use aggregate::{AggregateMetadata, AggregateRoot, EventSourcedAggregate, InvariantAggregate};
+
+pub use error::{CommonError, ErrorCategory, ErrorResponse, ModuleError};
 
 // Generic base layer re-exports
 pub use violation::{code_from_constraint, Violation};
 pub use write_guard::{AllowAll, GuardOutcome, WriteCtx, WriteGuard, WriteKind};
 // The hooks' own context is `write_hooks::WriteCtx`: not re-exported here, where `WriteCtx` is
 // already the write guard's.
-pub use write_hooks::{Change, ChangeKind, DeclaredEvent, NoWriteHooks, WriteHooks};
 pub use service::{
-    GenericCrudService, ServiceError, ServiceResult,
-    FromCreateDto, ApplyUpdateDto, ServiceLifecycle, NoOpLifecycle,
+    ApplyUpdateDto, FromCreateDto, GenericCrudService, NoOpLifecycle, ServiceError,
+    ServiceLifecycle, ServiceResult,
 };
+pub use write_hooks::{Change, ChangeKind, DeclaredEvent, NoWriteHooks, WriteHooks};
 
 pub use usecase::{
-    UseCaseError, UseCaseResult,
-    UseCaseHooks, DefaultHooks,
-    UseCaseService, EntityFactory, EntityUpdater,
-    CreateUseCase, UpdateUseCase, GetUseCase, DeleteUseCase,
-    ListUseCase, ListParams, ListResult, ListService,
+    CreateUseCase, DefaultHooks, DeleteUseCase, EntityFactory, EntityUpdater, GetUseCase,
+    ListParams, ListResult, ListService, ListUseCase, UpdateUseCase, UseCaseError, UseCaseHooks,
+    UseCaseResult, UseCaseService,
 };
 
 pub use validation::{
-    ValidationError, ValidationErrors, FieldRule, EntityValidator,
-    RequiredString, MaxLength, NonNegative, OptionalNotBlank, Regex, RequiredUuid,
+    EntityValidator, FieldRule, MaxLength, NonNegative, OptionalNotBlank, Regex, RequiredString,
+    RequiredUuid, ValidationError, ValidationErrors,
 };
 
 pub use policy::{
-    PolicyContext, PolicyOutcome, PolicyDecision, DomainPolicy,
-    PermitAllPolicy, DenyAllPolicy,
-    AllOfPolicy, AnyOfPolicy, NotPolicy,
+    AllOfPolicy, AnyOfPolicy, DenyAllPolicy, DomainPolicy, NotPolicy, PermitAllPolicy,
+    PolicyContext, PolicyDecision, PolicyOutcome,
 };
 
 pub use bulk::{
-    BulkFailureMode, BulkOperationConfig, BulkItemResult, BulkOperationResult,
-    BulkOperationProgress, BulkCapableService, GenericBulkService,
+    BulkCapableService, BulkFailureMode, BulkItemResult, BulkOperationConfig,
+    BulkOperationProgress, BulkOperationResult, GenericBulkService,
 };
 
 pub use integration::{
-    ModuleAdapter, ProjectionAdapter, IntegrationError,
-    EventBridge, IdentityAdapter, identity_adapter,
+    identity_adapter, EventBridge, IdentityAdapter, IntegrationError, ModuleAdapter,
+    ProjectionAdapter,
 };
 
 pub use cqrs::{
-    // Commands
-    GenericCreateCommand, GenericUpdateCommand, GenericDeleteCommand, GenericRestoreCommand,
-    // Queries
-    GenericGetQuery, GenericListQuery, GenericListDeletedQuery,
-    // Handlers
-    GenericCommandHandler, GenericQueryHandler,
+    CqrsReadService,
     // Service contracts
-    CqrsService, CqrsReadService,
+    CqrsService,
+    // Handlers
+    GenericCommandHandler,
+    // Commands
+    GenericCreateCommand,
+    GenericDeleteCommand,
+    // Queries
+    GenericGetQuery,
+    GenericListDeletedQuery,
+    GenericListQuery,
+    GenericQueryHandler,
+    GenericRestoreCommand,
+    GenericUpdateCommand,
 };
 
 pub use graphql::{
-    GenericGraphQLResolver, GraphQLCapableService,
-    GraphQLListResult, GraphQLPaginationInput,
+    GenericGraphQLResolver, GraphQLCapableService, GraphQLListResult, GraphQLPaginationInput,
 };
 
 // grpc module already fully re-exported via `pub use grpc::*` above.

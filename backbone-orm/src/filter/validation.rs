@@ -1,8 +1,8 @@
 //! Field validation and sanitization for filter queries
 
-use std::collections::HashSet;
 use super::parser::to_snake_case;
 use anyhow::Result;
+use std::collections::HashSet;
 
 /// Trait for entities to declare which fields are allowed in filter queries.
 ///
@@ -79,11 +79,22 @@ pub fn sanitize_field_name(field: &str) -> Result<String> {
 
     // Prevent SQL injection by checking for dangerous patterns
     let lower = field.to_lowercase();
-    if lower.contains("--") || lower.contains("/*") || lower.contains(";")
-        || lower.contains("drop ") || lower.contains("delete ") || lower.contains("truncate ")
-        || lower.contains("update ") || lower.contains("insert ") || lower.contains("exec ")
-        || lower.contains("execute ") || lower.contains("script>") {
-        return Err(anyhow::anyhow!("Potentially dangerous field name: '{}'", field));
+    if lower.contains("--")
+        || lower.contains("/*")
+        || lower.contains(";")
+        || lower.contains("drop ")
+        || lower.contains("delete ")
+        || lower.contains("truncate ")
+        || lower.contains("update ")
+        || lower.contains("insert ")
+        || lower.contains("exec ")
+        || lower.contains("execute ")
+        || lower.contains("script>")
+    {
+        return Err(anyhow::anyhow!(
+            "Potentially dangerous field name: '{}'",
+            field
+        ));
     }
 
     // The wire speaks camelCase (the same convention the responses carry)
@@ -103,7 +114,10 @@ mod casing_tests {
         assert_eq!(sanitize_field_name("employeeId").unwrap(), "employee_id");
         assert_eq!(sanitize_field_name("date").unwrap(), "date");
         assert_eq!(sanitize_field_name("employee_id").unwrap(), "employee_id");
-        assert_eq!(sanitize_field_name("billableCost").unwrap(), "billable_cost");
+        assert_eq!(
+            sanitize_field_name("billableCost").unwrap(),
+            "billable_cost"
+        );
     }
 
     #[test]

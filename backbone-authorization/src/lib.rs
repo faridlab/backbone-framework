@@ -5,19 +5,19 @@
 #![warn(missing_docs)]
 #![warn(clippy::all)]
 
-pub mod types;
-pub mod traits;
 pub mod cache;
-pub mod service;
 pub mod middleware;
+pub mod service;
+pub mod traits;
+pub mod types;
 
 /// Redis-backed permission cache (requires `redis` feature)
 #[cfg(feature = "redis")]
 pub mod redis_cache;
 
 // Re-exports for convenience
-pub use types::*;
-pub use traits::*;
-pub use cache::{PermissionCacheBackend, InMemoryPermissionCache, CacheError};
-pub use service::*;
+pub use cache::{CacheError, InMemoryPermissionCache, PermissionCacheBackend};
 pub use middleware::*;
+pub use service::*;
+pub use traits::*;
+pub use types::*;

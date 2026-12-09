@@ -10,10 +10,10 @@
 
 use crate::{StorageError, StorageResult};
 use bytes::Bytes;
+use regex::Regex;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
-use tracing::{debug, info, warn, error};
-use regex::Regex;
+use tracing::{debug, error, info, warn};
 
 /// Security threat levels
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -190,11 +190,11 @@ pub struct SizeAnalysis {
 /// Size categories
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SizeCategory {
-    Tiny,      // < 1KB
-    Small,     // 1KB - 100KB
-    Medium,    // 100KB - 10MB
-    Large,     // 10MB - 100MB
-    Huge,      // > 100MB
+    Tiny,   // < 1KB
+    Small,  // 1KB - 100KB
+    Medium, // 100KB - 10MB
+    Large,  // 10MB - 100MB
+    Huge,   // > 100MB
 }
 
 /// Content analysis results
@@ -321,26 +321,33 @@ impl SecurityEngine {
         let content_analysis = self.analyze_content(data).await?;
 
         // Scan for threats
-        let threats = self.scan_for_threats(data, file_path, &file_category).await?;
+        let threats = self
+            .scan_for_threats(data, file_path, &file_category)
+            .await?;
 
         // Determine threat level
-        let threat_level = self.determine_threat_level(&threats, &file_category, &executable_metadata);
+        let threat_level =
+            self.determine_threat_level(&threats, &file_category, &executable_metadata);
 
         // Generate recommendations
-        let recommendations = self.generate_recommendations(&threat_level, &file_category, &threats);
+        let recommendations =
+            self.generate_recommendations(&threat_level, &file_category, &threats);
 
         let analysis = SecurityAnalysis {
             file_hash,
             threat_level,
             file_category,
             is_executable,
-            is_pe_executable: executable_metadata.as_ref()
+            is_pe_executable: executable_metadata
+                .as_ref()
                 .map(|m| m.format == "PE")
                 .unwrap_or(false),
-            is_elf_executable: executable_metadata.as_ref()
+            is_elf_executable: executable_metadata
+                .as_ref()
                 .map(|m| m.format == "ELF")
                 .unwrap_or(false),
-            is_macho_executable: executable_metadata.as_ref()
+            is_macho_executable: executable_metadata
+                .as_ref()
                 .map(|m| m.format == "Mach-O")
                 .unwrap_or(false),
             executable_metadata,
@@ -350,8 +357,12 @@ impl SecurityEngine {
             recommendations,
         };
 
-        info!("Security analysis completed for {}: {:?}, {} threats",
-              file_path, analysis.threat_level, analysis.threats.len());
+        info!(
+            "Security analysis completed for {}: {:?}, {} threats",
+            file_path,
+            analysis.threat_level,
+            analysis.threats.len()
+        );
 
         Ok(analysis)
     }
@@ -374,7 +385,12 @@ impl SecurityEngine {
     }
 
     /// Detect file category
-    fn detect_file_category(&self, data: &[u8], file_path: &str, content_type: Option<&str>) -> FileCategory {
+    fn detect_file_category(
+        &self,
+        data: &[u8],
+        file_path: &str,
+        content_type: Option<&str>,
+    ) -> FileCategory {
         // Check if it's an executable first
         if self.is_executable_data(data) {
             return FileCategory::Executable;
@@ -406,10 +422,10 @@ impl SecurityEngine {
         }
 
         match &data[0..4] {
-            b"\x7fELF" => true,           // ELF (Linux)
-            b"\xfe\xed\xfa\xce" => true,  // Mach-O (macOS, big-endian)
-            b"\xce\xfa\xed\xfe" => true,  // Mach-O (macOS, little-endian)
-            b"\xca\xfe\xba\xbe" => true,  // Java class file
+            b"\x7fELF" => true,          // ELF (Linux)
+            b"\xfe\xed\xfa\xce" => true, // Mach-O (macOS, big-endian)
+            b"\xce\xfa\xed\xfe" => true, // Mach-O (macOS, little-endian)
+            b"\xca\xfe\xba\xbe" => true, // Java class file
             _ => false,
         }
     }
@@ -455,7 +471,7 @@ impl SecurityEngine {
                 } else {
                     FileCategory::Text
                 }
-            },
+            }
             "application/json" | "application/xml" | "text/xml" => FileCategory::Text,
             ct if ct.starts_with("image/") => FileCategory::Image,
             ct if ct.starts_with("video/") => FileCategory::Video,
@@ -479,10 +495,14 @@ impl SecurityEngine {
             "exe" | "dll" | "sys" | "ocx" | "cpl" | "scr" => FileCategory::Executable,
 
             // Scripts
-            "sh" | "bash" | "py" | "pl" | "rb" | "php" | "js" | "bat" | "cmd" | "ps1" => FileCategory::Script,
+            "sh" | "bash" | "py" | "pl" | "rb" | "php" | "js" | "bat" | "cmd" | "ps1" => {
+                FileCategory::Script
+            }
 
             // Documents
-            "pdf" | "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "odt" | "ods" | "odp" => FileCategory::Document,
+            "pdf" | "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "odt" | "ods" | "odp" => {
+                FileCategory::Document
+            }
 
             // Archives
             "zip" | "rar" | "7z" | "tar" | "gz" | "bz2" => FileCategory::Archive,
@@ -504,7 +524,10 @@ impl SecurityEngine {
     }
 
     /// Analyze executable content
-    async fn analyze_executable_content(&self, data: &[u8]) -> StorageResult<(bool, Option<ExecutableMetadata>)> {
+    async fn analyze_executable_content(
+        &self,
+        data: &[u8],
+    ) -> StorageResult<(bool, Option<ExecutableMetadata>)> {
         if !self.is_executable_data(data) {
             return Ok((false, None));
         }
@@ -527,28 +550,34 @@ impl SecurityEngine {
             }
         }
 
-        Ok((true, Some(ExecutableMetadata {
-            format: "Unknown".to_string(),
-            architecture: "Unknown".to_string(),
-            entry_point: None,
-            imports: vec![],
-            exports: vec![],
-            sections: vec![],
-            file_size: data.len() as u64,
-            timestamp: None,
-            signature: None,
-        })))
+        Ok((
+            true,
+            Some(ExecutableMetadata {
+                format: "Unknown".to_string(),
+                architecture: "Unknown".to_string(),
+                entry_point: None,
+                imports: vec![],
+                exports: vec![],
+                sections: vec![],
+                file_size: data.len() as u64,
+                timestamp: None,
+                signature: None,
+            }),
+        ))
     }
 
     /// Parse PE (Windows executable) file
-    async fn parse_pe_executable(&self, data: &[u8]) -> StorageResult<(bool, Option<ExecutableMetadata>)> {
+    async fn parse_pe_executable(
+        &self,
+        data: &[u8],
+    ) -> StorageResult<(bool, Option<ExecutableMetadata>)> {
         // This is a simplified PE parser - in production, you'd want a more robust implementation
         debug!("Parsing PE executable");
 
         let metadata = ExecutableMetadata {
             format: "PE".to_string(),
-            architecture: "x86".to_string(), // Simplified
-            entry_point: None, // Would parse PE header
+            architecture: "x86".to_string(),           // Simplified
+            entry_point: None,                         // Would parse PE header
             imports: vec!["kernel32.dll".to_string()], // Simplified
             exports: vec![],
             sections: vec![".text".to_string(), ".data".to_string()],
@@ -566,13 +595,16 @@ impl SecurityEngine {
     }
 
     /// Parse ELF (Linux/Unix executable) file
-    async fn parse_elf_executable(&self, data: &[u8]) -> StorageResult<(bool, Option<ExecutableMetadata>)> {
+    async fn parse_elf_executable(
+        &self,
+        data: &[u8],
+    ) -> StorageResult<(bool, Option<ExecutableMetadata>)> {
         debug!("Parsing ELF executable");
 
         let metadata = ExecutableMetadata {
             format: "ELF".to_string(),
-            architecture: "x86_64".to_string(), // Simplified
-            entry_point: None, // Would parse ELF header
+            architecture: "x86_64".to_string(),     // Simplified
+            entry_point: None,                      // Would parse ELF header
             imports: vec!["libc.so.6".to_string()], // Simplified
             exports: vec![],
             sections: vec![".text".to_string(), ".data".to_string()],
@@ -585,20 +617,23 @@ impl SecurityEngine {
     }
 
     /// Parse Mach-O (macOS executable) file
-    async fn parse_macho_executable(&self, data: &[u8]) -> StorageResult<(bool, Option<ExecutableMetadata>)> {
+    async fn parse_macho_executable(
+        &self,
+        data: &[u8],
+    ) -> StorageResult<(bool, Option<ExecutableMetadata>)> {
         debug!("Parsing Mach-O executable");
 
         let metadata = ExecutableMetadata {
             format: "Mach-O".to_string(),
             architecture: "x86_64".to_string(), // Simplified
-            entry_point: None, // Would parse Mach-O header
+            entry_point: None,                  // Would parse Mach-O header
             imports: vec!["libSystem.dylib".to_string()], // Simplified
             exports: vec![],
             sections: vec!["__text".to_string(), "__data".to_string()],
             file_size: data.len() as u64,
             timestamp: Some("Unknown".to_string()),
             signature: Some(DigitalSignature {
-                is_signed: true, // macOS apps often signed
+                is_signed: true,                   // macOS apps often signed
                 signer: Some("Apple".to_string()), // Simplified
                 timestamp: None,
                 certificate_chain: vec![],
@@ -717,17 +752,43 @@ impl SecurityEngine {
     /// Find suspicious strings in content
     fn find_suspicious_strings(&self, content: &str) -> Vec<String> {
         let suspicious_keywords = vec![
-            "cmd.exe", "powershell.exe", "wscript.exe", "cscript.exe",
-            "regsvr32.exe", "rundll32.exe", "mshta.exe",
-            "CreateRemoteThread", "WriteProcessMemory", "VirtualAllocEx",
-            "SetWindowsHookEx", "GetProcAddress", "LoadLibrary",
-            "sockaddr", "bind", "connect", "listen", "accept",
-            "RegCreateKey", "RegSetValue", "RegDeleteKey",
-            "CryptDecrypt", "CryptEncrypt", "CreateFile",
-            "WriteFile", "DeleteFile", "MoveFile",
-            "http://", "https://", "ftp://",
-            "eval(", "exec(", "system(", "shell_exec(",
-            "base64_decode", "atob(", "btoa(",
+            "cmd.exe",
+            "powershell.exe",
+            "wscript.exe",
+            "cscript.exe",
+            "regsvr32.exe",
+            "rundll32.exe",
+            "mshta.exe",
+            "CreateRemoteThread",
+            "WriteProcessMemory",
+            "VirtualAllocEx",
+            "SetWindowsHookEx",
+            "GetProcAddress",
+            "LoadLibrary",
+            "sockaddr",
+            "bind",
+            "connect",
+            "listen",
+            "accept",
+            "RegCreateKey",
+            "RegSetValue",
+            "RegDeleteKey",
+            "CryptDecrypt",
+            "CryptEncrypt",
+            "CreateFile",
+            "WriteFile",
+            "DeleteFile",
+            "MoveFile",
+            "http://",
+            "https://",
+            "ftp://",
+            "eval(",
+            "exec(",
+            "system(",
+            "shell_exec(",
+            "base64_decode",
+            "atob(",
+            "btoa(",
         ];
 
         let mut found = vec![];
@@ -744,9 +805,9 @@ impl SecurityEngine {
     fn find_network_indicators(&self, content: &str) -> Vec<String> {
         let network_patterns = vec![
             r"\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}:\d+\b", // IP:Port
-            r"https?://[^\s]+", // URLs
-            r"ftp://[^\s]+", // FTP URLs
-            r"smtp\.|pop3\.|imap\.|telnet\.", // Network protocols
+            r"https?://[^\s]+",                            // URLs
+            r"ftp://[^\s]+",                               // FTP URLs
+            r"smtp\.|pop3\.|imap\.|telnet\.",              // Network protocols
         ];
 
         let mut found = vec![];
@@ -802,7 +863,11 @@ impl SecurityEngine {
             .unwrap_or("")
             .to_lowercase();
 
-        if self.config.blocked_extensions.contains(&extension.to_string()) {
+        if self
+            .config
+            .blocked_extensions
+            .contains(&extension.to_string())
+        {
             threats.push(Threat {
                 id: format!("blocked_ext_{}", extension),
                 threat_type: ThreatType::SuspiciousFilename,
@@ -848,7 +913,10 @@ impl SecurityEngine {
 
         // Scan for suspicious patterns
         for pattern in &self.suspicious_patterns {
-            if pattern.pattern.is_match(&std::string::String::from_utf8_lossy(data)) {
+            if pattern
+                .pattern
+                .is_match(&std::string::String::from_utf8_lossy(data))
+            {
                 threats.push(Threat {
                     id: pattern.name.clone(),
                     threat_type: pattern.threat_type.clone(),
@@ -873,7 +941,8 @@ impl SecurityEngine {
     ) -> ThreatLevel {
         if threats.is_empty() {
             // Check for unsigned executables
-            if *file_category == FileCategory::Executable && self.config.block_unsigned_executables {
+            if *file_category == FileCategory::Executable && self.config.block_unsigned_executables
+            {
                 if let Some(metadata) = executable_metadata {
                     if let Some(signature) = &metadata.signature {
                         if !signature.is_signed {
@@ -914,7 +983,8 @@ impl SecurityEngine {
             }
             ThreatLevel::Suspicious => {
                 recommendations.push("File requires manual review before processing".to_string());
-                recommendations.push("Consider scanning with additional antivirus tools".to_string());
+                recommendations
+                    .push("Consider scanning with additional antivirus tools".to_string());
             }
             ThreatLevel::Warning => {
                 recommendations.push("WARNING: File exhibits suspicious behavior".to_string());
@@ -933,7 +1003,8 @@ impl SecurityEngine {
         match file_category {
             FileCategory::Executable => {
                 if self.config.block_unsigned_executables {
-                    recommendations.push("Consider requiring digital signatures for executables".to_string());
+                    recommendations
+                        .push("Consider requiring digital signatures for executables".to_string());
                 }
             }
             FileCategory::Script => {
@@ -971,6 +1042,10 @@ impl SecurityEngine {
     }
 
     /// Load default suspicious patterns
+    #[allow(
+        clippy::unwrap_used,
+        reason = "constant regex patterns, compiled by every scanner the security tests build"
+    )]
     fn load_default_suspicious_patterns() -> Vec<SuspiciousPattern> {
         vec![
             SuspiciousPattern {
@@ -1060,10 +1135,22 @@ mod tests {
     fn test_file_category_detection() {
         let engine = SecurityEngine::default();
 
-        assert_eq!(engine.extension_to_category("program.exe"), FileCategory::Executable);
-        assert_eq!(engine.extension_to_category("script.py"), FileCategory::Script);
-        assert_eq!(engine.extension_to_category("document.pdf"), FileCategory::Document);
-        assert_eq!(engine.extension_to_category("image.jpg"), FileCategory::Image);
+        assert_eq!(
+            engine.extension_to_category("program.exe"),
+            FileCategory::Executable
+        );
+        assert_eq!(
+            engine.extension_to_category("script.py"),
+            FileCategory::Script
+        );
+        assert_eq!(
+            engine.extension_to_category("document.pdf"),
+            FileCategory::Document
+        );
+        assert_eq!(
+            engine.extension_to_category("image.jpg"),
+            FileCategory::Image
+        );
     }
 
     #[test]
@@ -1086,7 +1173,10 @@ mod tests {
     async fn test_security_analysis() {
         let engine = SecurityEngine::default();
         let data = b"Hello, World!";
-        let analysis = engine.analyze_file(data, "test.txt", Some("text/plain")).await.unwrap();
+        let analysis = engine
+            .analyze_file(data, "test.txt", Some("text/plain"))
+            .await
+            .unwrap();
 
         assert_eq!(analysis.file_category, FileCategory::Text);
         assert!(!analysis.is_executable);

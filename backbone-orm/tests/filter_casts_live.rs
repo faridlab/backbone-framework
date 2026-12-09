@@ -67,8 +67,10 @@ async fn setup(admin: &PgPool, schema: &str) {
 
 /// Run one filtered list with NO generated hints and return the matching names, sorted.
 async fn names(repo: &PostgresRepository<Stage>, filters: &[(&str, &str)]) -> Vec<String> {
-    let filters: HashMap<String, String> =
-        filters.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+    let filters: HashMap<String, String> = filters
+        .iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
     let page = repo
         .list_with_filters(PaginationParams::new(1, 50), &filters, &HashMap::new(), &[])
         .await
@@ -84,49 +86,105 @@ async fn typed_columns_compare_as_their_own_type_without_a_generated_hint() {
         eprintln!("skipping: BACKBONE_ORM_RLS_DSN not set");
         return;
     };
-    let pool = PgPoolOptions::new().max_connections(2).connect(&dsn).await.expect("connect");
+    let pool = PgPoolOptions::new()
+        .max_connections(2)
+        .connect(&dsn)
+        .await
+        .expect("connect");
     let schema = format!("orm_cast_{}", &Uuid::new_v4().simple().to_string()[..8]);
     setup(&pool, &schema).await;
     let repo: PostgresRepository<Stage> =
         PostgresRepository::new(pool.clone(), &format!("{schema}.stage"));
 
     // boolean
-    assert_eq!(names(&repo, &[("folded[eq]", "false")]).await, ["Screening"]);
-    assert_eq!(names(&repo, &[("folded", "true")]).await, ["Hired", "Offer"]);
+    assert_eq!(
+        names(&repo, &[("folded[eq]", "false")]).await,
+        ["Screening"]
+    );
+    assert_eq!(
+        names(&repo, &[("folded", "true")]).await,
+        ["Hired", "Offer"]
+    );
     // integer / bigint / numeric
-    assert_eq!(names(&repo, &[("sequence[gte]", "20")]).await, ["Hired", "Offer"]);
-    assert_eq!(names(&repo, &[("big_count[lt]", "200")]).await, ["Screening"]);
-    assert_eq!(names(&repo, &[("salary[gt]", "2000")]).await, ["Hired", "Offer"]);
+    assert_eq!(
+        names(&repo, &[("sequence[gte]", "20")]).await,
+        ["Hired", "Offer"]
+    );
+    assert_eq!(
+        names(&repo, &[("big_count[lt]", "200")]).await,
+        ["Screening"]
+    );
+    assert_eq!(
+        names(&repo, &[("salary[gt]", "2000")]).await,
+        ["Hired", "Offer"]
+    );
     // A numeric compared as text would put "1000.50" above "2500.00" lexically only by luck;
     // "900" > "4000.00" as text, so this one only passes as a number.
-    assert_eq!(names(&repo, &[("salary[lt]", "900")]).await, Vec::<String>::new());
+    assert_eq!(
+        names(&repo, &[("salary[lt]", "900")]).await,
+        Vec::<String>::new()
+    );
     // uuid not named `*_id` — the column the generator never hinted
-    assert_eq!(names(&repo, &[("requested_by[eq]", REQUESTER)]).await, ["Offer", "Screening"]);
+    assert_eq!(
+        names(&repo, &[("requested_by[eq]", REQUESTER)]).await,
+        ["Offer", "Screening"]
+    );
     // date / time / timestamptz
-    assert_eq!(names(&repo, &[("deadline[eq]", "2026-10-03")]).await, ["Offer"]);
-    assert_eq!(names(&repo, &[("starts_at[gte]", "13:00")]).await, ["Hired", "Offer"]);
-    assert_eq!(names(&repo, &[("scheduled_at[gte]", "2026-10-03")]).await, ["Hired", "Offer"]);
-    assert_eq!(names(&repo, &[("scheduled_at[lt]", "2026-10-02")]).await, ["Screening"]);
+    assert_eq!(
+        names(&repo, &[("deadline[eq]", "2026-10-03")]).await,
+        ["Offer"]
+    );
+    assert_eq!(
+        names(&repo, &[("starts_at[gte]", "13:00")]).await,
+        ["Hired", "Offer"]
+    );
+    assert_eq!(
+        names(&repo, &[("scheduled_at[gte]", "2026-10-03")]).await,
+        ["Hired", "Offer"]
+    );
+    assert_eq!(
+        names(&repo, &[("scheduled_at[lt]", "2026-10-02")]).await,
+        ["Screening"]
+    );
     // an enum the hints never named: compared in the enum, value normalized like a hinted one
-    assert_eq!(names(&repo, &[("kind[eq]", "OpenCall")]).await, ["Screening"]);
+    assert_eq!(
+        names(&repo, &[("kind[eq]", "OpenCall")]).await,
+        ["Screening"]
+    );
     // in / notin / between / or carry the same cast
-    assert_eq!(names(&repo, &[("sequence[in]", "10,30")]).await, ["Hired", "Screening"]);
-    assert_eq!(names(&repo, &[("deadline[notin]", "2026-10-03")]).await, ["Hired", "Screening"]);
+    assert_eq!(
+        names(&repo, &[("sequence[in]", "10,30")]).await,
+        ["Hired", "Screening"]
+    );
+    assert_eq!(
+        names(&repo, &[("deadline[notin]", "2026-10-03")]).await,
+        ["Hired", "Screening"]
+    );
     assert_eq!(
         names(&repo, &[("scheduled_at[between]", "2026-10-02,2026-10-06")]).await,
         ["Offer"]
     );
-    assert_eq!(names(&repo, &[("folded[eq]", "false"), ("sequence[or]", "30")]).await, ["Hired", "Screening"]);
+    assert_eq!(
+        names(&repo, &[("folded[eq]", "false"), ("sequence[or]", "30")]).await,
+        ["Hired", "Screening"]
+    );
     // combined, as the approvals "My requests" screen asks it
     assert_eq!(
-        names(&repo, &[("requested_by[eq]", REQUESTER), ("folded[eq]", "true")]).await,
+        names(
+            &repo,
+            &[("requested_by[eq]", REQUESTER), ("folded[eq]", "true")]
+        )
+        .await,
         ["Offer"]
     );
     // text columns keep comparing as text, and pattern operators keep working
     assert_eq!(names(&repo, &[("name[eq]", "Offer")]).await, ["Offer"]);
     assert_eq!(names(&repo, &[("name[contain]", "ffe")]).await, ["Offer"]);
 
-    sqlx::raw_sql(&format!("DROP SCHEMA {schema} CASCADE")).execute(&pool).await.unwrap();
+    sqlx::raw_sql(&format!("DROP SCHEMA {schema} CASCADE"))
+        .execute(&pool)
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
@@ -135,7 +193,11 @@ async fn a_generated_hint_still_decides_the_cast_for_its_column() {
         eprintln!("skipping: BACKBONE_ORM_RLS_DSN not set");
         return;
     };
-    let pool = PgPoolOptions::new().max_connections(2).connect(&dsn).await.expect("connect");
+    let pool = PgPoolOptions::new()
+        .max_connections(2)
+        .connect(&dsn)
+        .await
+        .expect("connect");
     let schema = format!("orm_cast_{}", &Uuid::new_v4().simple().to_string()[..8]);
     setup(&pool, &schema).await;
     let repo: PostgresRepository<Stage> =
@@ -145,7 +207,10 @@ async fn a_generated_hint_still_decides_the_cast_for_its_column() {
     hints.insert("id".to_string(), "uuid".to_string());
     hints.insert("kind".to_string(), format!("{schema}.stage_kind"));
     let mut filters = HashMap::new();
-    filters.insert("id[in]".to_string(), "00000000-0000-0000-0000-000000000001,00000000-0000-0000-0000-000000000003".to_string());
+    filters.insert(
+        "id[in]".to_string(),
+        "00000000-0000-0000-0000-000000000001,00000000-0000-0000-0000-000000000003".to_string(),
+    );
     filters.insert("kind[eq]".to_string(), "Closed".to_string());
     let page = repo
         .list_with_filters(PaginationParams::new(1, 50), &filters, &hints, &[])
@@ -154,7 +219,10 @@ async fn a_generated_hint_still_decides_the_cast_for_its_column() {
     let got: Vec<String> = page.data.into_iter().map(|s| s.name).collect();
     assert_eq!(got, ["Hired"]);
 
-    sqlx::raw_sql(&format!("DROP SCHEMA {schema} CASCADE")).execute(&pool).await.unwrap();
+    sqlx::raw_sql(&format!("DROP SCHEMA {schema} CASCADE"))
+        .execute(&pool)
+        .await
+        .unwrap();
 }
 
 /// A generated hint names an enum without its schema (`stage_kind`), as the generator writes
@@ -166,7 +234,11 @@ async fn a_bare_enum_hint_resolves_off_the_search_path() {
         eprintln!("skipping: BACKBONE_ORM_RLS_DSN not set");
         return;
     };
-    let pool = PgPoolOptions::new().max_connections(2).connect(&dsn).await.expect("connect");
+    let pool = PgPoolOptions::new()
+        .max_connections(2)
+        .connect(&dsn)
+        .await
+        .expect("connect");
     // A fresh schema is never on the search path.
     let schema = format!("orm_cast_{}", &Uuid::new_v4().simple().to_string()[..8]);
     setup(&pool, &schema).await;
@@ -178,7 +250,11 @@ async fn a_bare_enum_hint_resolves_off_the_search_path() {
     hints.insert("kind".to_string(), "stage_kind".to_string());
     for (filter, value, want) in [
         ("kind[eq]", "Closed", vec!["Hired", "Offer"]),
-        ("kind[in]", "closed,open_call", vec!["Hired", "Offer", "Screening"]),
+        (
+            "kind[in]",
+            "closed,open_call",
+            vec!["Hired", "Offer", "Screening"],
+        ),
     ] {
         let mut filters = HashMap::new();
         filters.insert(filter.to_string(), value.to_string());
@@ -191,7 +267,10 @@ async fn a_bare_enum_hint_resolves_off_the_search_path() {
         assert_eq!(got, want, "{filter}={value}");
     }
 
-    sqlx::raw_sql(&format!("DROP SCHEMA {schema} CASCADE")).execute(&pool).await.unwrap();
+    sqlx::raw_sql(&format!("DROP SCHEMA {schema} CASCADE"))
+        .execute(&pool)
+        .await
+        .unwrap();
 }
 
 /// Asked for an estimated total, a small set is counted exactly all the same: the planner's
@@ -202,7 +281,11 @@ async fn an_estimate_on_a_small_set_is_an_exact_count() {
         eprintln!("skipping: BACKBONE_ORM_RLS_DSN not set");
         return;
     };
-    let pool = PgPoolOptions::new().max_connections(2).connect(&dsn).await.expect("connect");
+    let pool = PgPoolOptions::new()
+        .max_connections(2)
+        .connect(&dsn)
+        .await
+        .expect("connect");
     let schema = format!("orm_cast_{}", &Uuid::new_v4().simple().to_string()[..8]);
     setup(&pool, &schema).await;
     let repo: PostgresRepository<Stage> =
@@ -218,5 +301,8 @@ async fn an_estimate_on_a_small_set_is_an_exact_count() {
     assert_eq!(page.pagination.total, 2);
     assert_eq!(page.pagination.count_mode, "exact");
 
-    sqlx::raw_sql(&format!("DROP SCHEMA {schema} CASCADE")).execute(&pool).await.unwrap();
+    sqlx::raw_sql(&format!("DROP SCHEMA {schema} CASCADE"))
+        .execute(&pool)
+        .await
+        .unwrap();
 }

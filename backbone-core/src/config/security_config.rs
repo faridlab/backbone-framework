@@ -4,7 +4,9 @@
 
 use serde::{Deserialize, Serialize};
 
-fn default_true() -> bool { true }
+fn default_true() -> bool {
+    true
+}
 
 /// Security configuration
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -29,9 +31,18 @@ pub struct SecurityConfig {
     pub headers: Option<SecurityHeadersConfig>,
 }
 
-fn default_cors_origins() -> Vec<String> { vec!["http://localhost:3000".to_string()] }
+fn default_cors_origins() -> Vec<String> {
+    vec!["http://localhost:3000".to_string()]
+}
 fn default_cors_methods() -> Vec<String> {
-    vec!["GET".to_string(), "POST".to_string(), "PUT".to_string(), "DELETE".to_string(), "PATCH".to_string(), "OPTIONS".to_string()]
+    vec![
+        "GET".to_string(),
+        "POST".to_string(),
+        "PUT".to_string(),
+        "DELETE".to_string(),
+        "PATCH".to_string(),
+        "OPTIONS".to_string(),
+    ]
 }
 fn default_cors_headers() -> Vec<String> {
     vec!["Content-Type".to_string(), "Authorization".to_string()]
@@ -64,8 +75,12 @@ pub struct CsrfConfig {
     pub expires_in: u64,
 }
 
-fn default_csrf_token_length() -> u32 { 32 }
-fn default_csrf_expires() -> u64 { 3600 }
+fn default_csrf_token_length() -> u32 {
+    32
+}
+fn default_csrf_expires() -> u64 {
+    3600
+}
 
 impl Default for CsrfConfig {
     fn default() -> Self {
@@ -94,10 +109,18 @@ pub struct SecurityHeadersConfig {
     pub strict_transport_security: Option<String>,
 }
 
-fn default_x_frame_options() -> Option<String> { Some("DENY".to_string()) }
-fn default_x_content_type_options() -> Option<String> { Some("nosniff".to_string()) }
-fn default_x_xss_protection() -> Option<String> { Some("1; mode=block".to_string()) }
-fn default_hsts() -> Option<String> { Some("max-age=31536000; includeSubDomains".to_string()) }
+fn default_x_frame_options() -> Option<String> {
+    Some("DENY".to_string())
+}
+fn default_x_content_type_options() -> Option<String> {
+    Some("nosniff".to_string())
+}
+fn default_x_xss_protection() -> Option<String> {
+    Some("1; mode=block".to_string())
+}
+fn default_hsts() -> Option<String> {
+    Some("max-age=31536000; includeSubDomains".to_string())
+}
 
 impl Default for SecurityHeadersConfig {
     fn default() -> Self {

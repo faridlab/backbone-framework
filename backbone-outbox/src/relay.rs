@@ -56,7 +56,12 @@ impl OutboxRow {
 /// locked, so they may double-*deliver* a row — harmless (the inbox makes the *effect* exactly-once);
 /// a lease-based claim to trim duplicate deliveries is a future optimization. A `publish` error leaves
 /// the row for the next pass.
-pub async fn drain_once<F, Fut>(pool: &PgPool, schema: &str, batch: i64, publish: F) -> Result<usize>
+pub async fn drain_once<F, Fut>(
+    pool: &PgPool,
+    schema: &str,
+    batch: i64,
+    publish: F,
+) -> Result<usize>
 where
     F: Fn(OutboxRecord) -> Fut,
     Fut: std::future::Future<Output = std::result::Result<(), OutboxError>>,

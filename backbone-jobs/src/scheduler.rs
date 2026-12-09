@@ -3,7 +3,7 @@
 use crate::cron::CronScheduler;
 use crate::error::{JobError, JobResult};
 use crate::job::Job;
-use crate::job_executor::{JobExecutor, JobExecutionCallback};
+use crate::job_executor::{JobExecutionCallback, JobExecutor};
 use crate::job_storage::JobStorage;
 use crate::types::{JobId, JobStatistics, JobStatus};
 use chrono::{DateTime, Utc};
@@ -106,7 +106,10 @@ impl JobScheduler {
         state.is_running = true;
         state.start_time = Some(Utc::now());
 
-        info!("Job scheduler started with configuration: {:?}", self.config);
+        info!(
+            "Job scheduler started with configuration: {:?}",
+            self.config
+        );
         info!("Poll interval: {:?}", self.config.poll_interval);
         info!("Max concurrent jobs: {}", self.config.max_concurrent_jobs);
 
@@ -140,8 +143,14 @@ impl JobScheduler {
             sleep(Duration::from_secs(1)).await;
             state = self.state.write().await;
 
-            if Utc::now() - start_time > chrono::Duration::from_std(wait_timeout).unwrap_or_else(|_| chrono::Duration::seconds(30)) {
-                warn!("Timeout waiting for {} active jobs to complete", state.active_jobs.len());
+            if Utc::now() - start_time
+                > chrono::Duration::from_std(wait_timeout)
+                    .unwrap_or_else(|_| chrono::Duration::seconds(30))
+            {
+                warn!(
+                    "Timeout waiting for {} active jobs to complete",
+                    state.active_jobs.len()
+                );
                 break;
             }
         }
@@ -169,19 +178,27 @@ impl JobScheduler {
         // Store the job
         self.storage.create_job(&job_with_next).await?;
 
-        info!("Scheduled job '{}' with next run time: {}", job.name, next_run);
+        info!(
+            "Scheduled job '{}' with next run time: {}",
+            job.name, next_run
+        );
         Ok(())
     }
 
     /// Unschedule (delete) a job
     pub async fn unschedule_job(&self, job_id: &JobId) -> JobResult<()> {
-        let job = self.storage.get_job(job_id).await?
+        let job = self
+            .storage
+            .get_job(job_id)
+            .await?
             .ok_or_else(|| JobError::job_not_found(job_id.as_str()))?;
 
         // Check if job is currently running
         let state = self.state.read().await;
         if state.active_jobs.contains(job_id) {
-            return Err(JobError::execution("Cannot delete job that is currently running"));
+            return Err(JobError::execution(
+                "Cannot delete job that is currently running",
+            ));
         }
         drop(state);
 
@@ -196,13 +213,18 @@ impl JobScheduler {
         job.validate()?;
 
         // Check if job exists
-        let existing = self.storage.get_job(&job.id).await?
+        let existing = self
+            .storage
+            .get_job(&job.id)
+            .await?
             .ok_or_else(|| JobError::job_not_found(job.id.as_str()))?;
 
         // Don't allow updating running jobs
         let state = self.state.read().await;
         if state.active_jobs.contains(&job.id) {
-            return Err(JobError::execution("Cannot update job that is currently running"));
+            return Err(JobError::execution(
+                "Cannot update job that is currently running",
+            ));
         }
         drop(state);
 
@@ -238,7 +260,10 @@ impl JobScheduler {
 
     /// Pause a job
     pub async fn pause_job(&self, job_id: &JobId) -> JobResult<()> {
-        let mut job = self.storage.get_job(job_id).await?
+        let mut job = self
+            .storage
+            .get_job(job_id)
+            .await?
             .ok_or_else(|| JobError::job_not_found(job_id.as_str()))?;
 
         job.pause()?;
@@ -250,7 +275,10 @@ impl JobScheduler {
 
     /// Resume a paused job
     pub async fn resume_job(&self, job_id: &JobId) -> JobResult<()> {
-        let mut job = self.storage.get_job(job_id).await?
+        let mut job = self
+            .storage
+            .get_job(job_id)
+            .await?
             .ok_or_else(|| JobError::job_not_found(job_id.as_str()))?;
 
         job.resume()?;
@@ -267,7 +295,10 @@ impl JobScheduler {
 
     /// Cancel a job
     pub async fn cancel_job(&self, job_id: &JobId) -> JobResult<()> {
-        let mut job = self.storage.get_job(job_id).await?
+        let mut job = self
+            .storage
+            .get_job(job_id)
+            .await?
             .ok_or_else(|| JobError::job_not_found(job_id.as_str()))?;
 
         job.cancel()?;
@@ -279,7 +310,10 @@ impl JobScheduler {
 
     /// Trigger immediate execution of a job
     pub async fn trigger_job(&self, job_id: &JobId) -> JobResult<()> {
-        let job = self.storage.get_job(job_id).await?
+        let job = self
+            .storage
+            .get_job(job_id)
+            .await?
             .ok_or_else(|| JobError::job_not_found(job_id.as_str()))?;
 
         if !job.is_scheduled() {
@@ -296,7 +330,8 @@ impl JobScheduler {
         let state = self.state.read().await;
 
         let mut stats = storage_stats;
-        stats.uptime_seconds = state.start_time
+        stats.uptime_seconds = state
+            .start_time
             .map(|start| (Utc::now() - start).num_seconds() as u64)
             .unwrap_or(0);
         stats.active_workers = state.active_jobs.len() as u32;
@@ -305,7 +340,11 @@ impl JobScheduler {
     }
 
     /// Get execution history for a job
-    pub async fn get_job_history(&self, job_id: &JobId, limit: Option<u32>) -> JobResult<Vec<crate::types::JobExecutionAttempt>> {
+    pub async fn get_job_history(
+        &self,
+        job_id: &JobId,
+        limit: Option<u32>,
+    ) -> JobResult<Vec<crate::types::JobExecutionAttempt>> {
         self.storage.get_execution_history(job_id, limit).await
     }
 
@@ -332,13 +371,12 @@ impl JobScheduler {
 
         let execution_result = match &self.callback {
             Some(_callback) => {
-                let callback_executor = crate::job_executor::CallbackJobExecutor::with_default_callback();
+                let callback_executor =
+                    crate::job_executor::CallbackJobExecutor::with_default_callback();
                 // Execute with callback logic
                 callback_executor.execute_job_callback(&job_clone).await
             }
-            None => {
-                self.executor.execute_job(&job_clone).await
-            }
+            None => self.executor.execute_job(&job_clone).await,
         };
 
         // Update job status based on execution result
@@ -367,13 +405,18 @@ impl JobScheduler {
 
                 // Check if job can be retried
                 if job_clone.can_retry() {
-                    let retry_delay = job_clone.retry_policy.delay_for_attempt(job_clone.run_count);
+                    let retry_delay = job_clone
+                        .retry_policy
+                        .delay_for_attempt(job_clone.run_count);
                     let next_run = Utc::now() + retry_delay;
                     job_clone.set_next_run_time(next_run);
                     job_clone.reset_for_retry()?;
                     self.storage.update_job(&job_clone).await?;
 
-                    info!("Job {} failed, will retry in {:?}: {}", job.name, retry_delay, e);
+                    info!(
+                        "Job {} failed, will retry in {:?}: {}",
+                        job.name, retry_delay, e
+                    );
                 } else {
                     info!("Job {} failed permanently: {}", job.name, e);
                 }
@@ -440,7 +483,10 @@ impl JobScheduler {
 
         // Limit concurrent execution
         let state = self.state.read().await;
-        let available_slots = self.config.max_concurrent_jobs.saturating_sub(state.active_jobs.len());
+        let available_slots = self
+            .config
+            .max_concurrent_jobs
+            .saturating_sub(state.active_jobs.len());
         drop(state);
 
         if available_slots == 0 {
@@ -466,7 +512,8 @@ impl JobScheduler {
         }
 
         let state = self.state.read().await;
-        let should_cleanup = state.last_cleanup_time
+        let should_cleanup = state
+            .last_cleanup_time
             .map(|last| Utc::now() - last > chrono::Duration::seconds(24 * 3600)) // 24 hours
             .unwrap_or(true);
         drop(state);
@@ -475,7 +522,8 @@ impl JobScheduler {
             return Ok(());
         }
 
-        let cutoff_date = Utc::now() - chrono::Duration::days(self.config.cleanup_attempts_older_than_days);
+        let cutoff_date =
+            Utc::now() - chrono::Duration::days(self.config.cleanup_attempts_older_than_days);
         let cleaned_count = self.storage.cleanup_old_attempts(cutoff_date).await?;
 
         if cleaned_count > 0 {
@@ -559,9 +607,9 @@ impl JobSchedulerBuilder {
 
     /// Build the scheduler
     pub fn build(self) -> JobResult<JobScheduler> {
-        let storage = self.storage.ok_or_else(|| {
-            JobError::configuration("Job storage is required")
-        })?;
+        let storage = self
+            .storage
+            .ok_or_else(|| JobError::configuration("Job storage is required"))?;
 
         // This would need a queue service - for now we'll create a placeholder
         // In a real implementation, you'd pass this in the builder
@@ -577,7 +625,6 @@ impl Default for JobSchedulerBuilder {
         Self::new()
     }
 }
-
 
 #[cfg(test)]
 mod tests {

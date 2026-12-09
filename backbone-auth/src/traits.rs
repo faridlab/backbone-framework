@@ -23,9 +23,9 @@
 
 use anyhow::Result;
 use async_trait::async_trait;
-use serde::{Serialize, Deserialize};
-use uuid::Uuid;
 use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 // ============================================================================
 // GENERIC TRAITS - Modules implement these with their domain entities
@@ -54,25 +54,39 @@ pub trait AuthenticatableUser: Clone + Send + Sync {
     fn roles(&self) -> &[String];
 
     /// Whether 2FA is enabled
-    fn two_factor_enabled(&self) -> bool { false }
+    fn two_factor_enabled(&self) -> bool {
+        false
+    }
 
     /// 2FA methods available to user
-    fn two_factor_methods(&self) -> &[String] { &[] }
+    fn two_factor_methods(&self) -> &[String] {
+        &[]
+    }
 
     /// Account expiration timestamp
-    fn account_expires_at(&self) -> Option<DateTime<Utc>> { None }
+    fn account_expires_at(&self) -> Option<DateTime<Utc>> {
+        None
+    }
 
     /// Whether user must change password
-    fn requires_password_change(&self) -> bool { false }
+    fn requires_password_change(&self) -> bool {
+        false
+    }
 
     /// Last login timestamp
-    fn last_login_at(&self) -> Option<DateTime<Utc>> { None }
+    fn last_login_at(&self) -> Option<DateTime<Utc>> {
+        None
+    }
 
     /// Number of failed login attempts
-    fn failed_login_attempts(&self) -> u32 { 0 }
+    fn failed_login_attempts(&self) -> u32 {
+        0
+    }
 
     /// When account lockout expires
-    fn locked_until(&self) -> Option<DateTime<Utc>> { None }
+    fn locked_until(&self) -> Option<DateTime<Utc>> {
+        None
+    }
 }
 
 // ============================================================================
@@ -103,19 +117,45 @@ pub struct SimpleUser {
 }
 
 impl AuthenticatableUser for SimpleUser {
-    fn id(&self) -> &Uuid { &self.id }
-    fn email(&self) -> &str { &self.email }
-    fn password_hash(&self) -> &str { &self.password_hash }
-    fn is_active(&self) -> bool { self.is_active }
-    fn is_locked(&self) -> bool { self.is_locked }
-    fn roles(&self) -> &[String] { &self.roles }
-    fn two_factor_enabled(&self) -> bool { self.two_factor_enabled }
-    fn two_factor_methods(&self) -> &[String] { &self.two_factor_methods }
-    fn account_expires_at(&self) -> Option<DateTime<Utc>> { self.account_expires_at }
-    fn requires_password_change(&self) -> bool { self.requires_password_change }
-    fn last_login_at(&self) -> Option<DateTime<Utc>> { self.last_login_at }
-    fn failed_login_attempts(&self) -> u32 { self.failed_login_attempts }
-    fn locked_until(&self) -> Option<DateTime<Utc>> { self.locked_until }
+    fn id(&self) -> &Uuid {
+        &self.id
+    }
+    fn email(&self) -> &str {
+        &self.email
+    }
+    fn password_hash(&self) -> &str {
+        &self.password_hash
+    }
+    fn is_active(&self) -> bool {
+        self.is_active
+    }
+    fn is_locked(&self) -> bool {
+        self.is_locked
+    }
+    fn roles(&self) -> &[String] {
+        &self.roles
+    }
+    fn two_factor_enabled(&self) -> bool {
+        self.two_factor_enabled
+    }
+    fn two_factor_methods(&self) -> &[String] {
+        &self.two_factor_methods
+    }
+    fn account_expires_at(&self) -> Option<DateTime<Utc>> {
+        self.account_expires_at
+    }
+    fn requires_password_change(&self) -> bool {
+        self.requires_password_change
+    }
+    fn last_login_at(&self) -> Option<DateTime<Utc>> {
+        self.last_login_at
+    }
+    fn failed_login_attempts(&self) -> u32 {
+        self.failed_login_attempts
+    }
+    fn locked_until(&self) -> Option<DateTime<Utc>> {
+        self.locked_until
+    }
 }
 
 // ============================================================================
@@ -164,7 +204,8 @@ pub trait UserRepository<U: AuthenticatableUser = SimpleUser>: Send + Sync {
     async fn reset_failed_attempts(&self, user_id: &Uuid) -> Result<()>;
 
     /// Lock user account
-    async fn lock_account(&self, user_id: &Uuid, locked_until: Option<DateTime<Utc>>) -> Result<()>;
+    async fn lock_account(&self, user_id: &Uuid, locked_until: Option<DateTime<Utc>>)
+        -> Result<()>;
 
     /// Unlock user account
     async fn unlock_account(&self, user_id: &Uuid) -> Result<()>;
@@ -180,7 +221,8 @@ pub trait SecurityService: Send + Sync {
     async fn check_rate_limit(&self, email: &str, ip_address: Option<&str>) -> Result<()>;
 
     /// Log failed authentication attempt for security monitoring
-    async fn log_failed_auth_attempt(&self, user_id: &Uuid, ip_address: Option<&str>) -> Result<()>;
+    async fn log_failed_auth_attempt(&self, user_id: &Uuid, ip_address: Option<&str>)
+        -> Result<()>;
 
     /// Log successful authentication for audit trail
     async fn log_successful_auth(&self, user_id: &Uuid, ip_address: Option<&str>) -> Result<()>;
@@ -190,7 +232,7 @@ pub trait SecurityService: Send + Sync {
         &self,
         user_id: &Uuid,
         device_info: &Option<DeviceInfo>,
-        ip_address: Option<&str>
+        ip_address: Option<&str>,
     ) -> Result<SecurityFlags>;
 
     /// Generate password reset token
@@ -200,14 +242,19 @@ pub trait SecurityService: Send + Sync {
     async fn validate_password_reset_token(&self, token: &str) -> Result<Option<Uuid>>;
 
     /// Send security alert (new device, suspicious activity, etc.)
-    async fn send_security_alert(&self, user_id: &Uuid, alert_type: SecurityAlertType, details: &str) -> Result<()>;
+    async fn send_security_alert(
+        &self,
+        user_id: &Uuid,
+        alert_type: SecurityAlertType,
+        details: &str,
+    ) -> Result<()>;
 }
 
 /// Device information for security tracking
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DeviceInfo {
     pub device_id: Option<String>,
-    pub device_type: String, // "web", "mobile", "api"
+    pub device_type: String,      // "web", "mobile", "api"
     pub platform: Option<String>, // "ios", "android", "windows", etc.
     pub user_agent: Option<String>,
     pub fingerprint: Option<String>,
@@ -302,9 +349,9 @@ impl Default for PasswordPolicy {
 /// Two-factor authentication methods
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum TwoFactorMethod {
-    TOTP, // Time-based One-Time Password
-    SMS,  // SMS verification
-    Email, // Email verification
+    TOTP,       // Time-based One-Time Password
+    SMS,        // SMS verification
+    Email,      // Email verification
     BackupCode, // Backup codes
 }
 

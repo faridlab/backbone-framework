@@ -52,9 +52,7 @@ impl<E, DTO> GenericCreateCommand<E, DTO> {
     }
 }
 
-impl<E: Send + Sync, DTO: Send + Sync> crate::command::Command
-    for GenericCreateCommand<E, DTO>
-{
+impl<E: Send + Sync, DTO: Send + Sync> crate::command::Command for GenericCreateCommand<E, DTO> {
     type Result = E;
 }
 
@@ -78,9 +76,7 @@ impl<E, DTO> GenericUpdateCommand<E, DTO> {
     }
 }
 
-impl<E: Send + Sync, DTO: Send + Sync> crate::command::Command
-    for GenericUpdateCommand<E, DTO>
-{
+impl<E: Send + Sync, DTO: Send + Sync> crate::command::Command for GenericUpdateCommand<E, DTO> {
     type Result = Option<E>;
 }
 
@@ -246,7 +242,12 @@ where
     async fn soft_delete(&self, id: &str) -> ServiceResult<bool>;
     async fn restore(&self, id: &str) -> ServiceResult<Option<E>>;
     async fn get_by_id(&self, id: &str) -> ServiceResult<Option<E>>;
-    async fn list(&self, page: u32, limit: u32, filters: HashMap<String, String>) -> ServiceResult<(Vec<E>, u64)>;
+    async fn list(
+        &self,
+        page: u32,
+        limit: u32,
+        filters: HashMap<String, String>,
+    ) -> ServiceResult<(Vec<E>, u64)>;
     async fn list_deleted(&self, page: u32, limit: u32) -> ServiceResult<(Vec<E>, u64)>;
 }
 
@@ -336,14 +337,18 @@ where
     E: Clone + Send + Sync + 'static,
 {
     async fn get_by_id(&self, id: &str) -> ServiceResult<Option<E>>;
-    async fn list(&self, page: u32, limit: u32, filters: HashMap<String, String>) -> ServiceResult<(Vec<E>, u64)>;
+    async fn list(
+        &self,
+        page: u32,
+        limit: u32,
+        filters: HashMap<String, String>,
+    ) -> ServiceResult<(Vec<E>, u64)>;
     async fn list_deleted(&self, page: u32, limit: u32) -> ServiceResult<(Vec<E>, u64)>;
 }
 
 // QueryHandler impl for GetQuery
 #[async_trait]
-impl<E, F, S> crate::query::QueryHandler<GenericGetQuery<E>>
-    for GenericQueryHandler<E, F, S>
+impl<E, F, S> crate::query::QueryHandler<GenericGetQuery<E>> for GenericQueryHandler<E, F, S>
 where
     E: Clone + Send + Sync + 'static,
     F: Clone + Send + Sync + Default + 'static,

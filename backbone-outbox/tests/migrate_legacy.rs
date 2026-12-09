@@ -46,7 +46,10 @@ async fn pool() -> PgPool {
 /// company_id column, no fence).
 async fn legacy_schema(pool: &PgPool) -> String {
     let s = format!("t_{}", Uuid::new_v4().simple());
-    sqlx::query(&format!("CREATE SCHEMA {s}")).execute(pool).await.unwrap();
+    sqlx::query(&format!("CREATE SCHEMA {s}"))
+        .execute(pool)
+        .await
+        .unwrap();
     sqlx::query(&format!(
         r#"CREATE TABLE {s}.outbox_events (
              id             uuid PRIMARY KEY,
@@ -133,7 +136,14 @@ async fn rls_enabled_and_forced(pool: &PgPool, schema: &str) -> bool {
 }
 
 fn staged_record(company: Uuid) -> OutboxRecord {
-    OutboxRecord::new("TestEvent", "Payment", "PAY-1", company, serde_json::json!({"k":"v"}), Utc::now())
+    OutboxRecord::new(
+        "TestEvent",
+        "Payment",
+        "PAY-1",
+        company,
+        serde_json::json!({"k":"v"}),
+        Utc::now(),
+    )
 }
 
 /// An empty legacy table (pre-`company_id` shape) is healed in place by migrate(): the column,
@@ -153,22 +163,40 @@ async fn legacy_table_without_company_id_is_healed_in_place() {
     assert!(exists, "company_id column is added to the legacy table");
     assert!(nullable, "the healed company_id column is nullable");
 
-    assert!(fence_index_exists(&pool, &schema).await, "fence index is created");
-    assert!(fence_policy_exists(&pool, &schema).await, "fence policy is created");
-    assert!(rls_enabled_and_forced(&pool, &schema).await, "RLS is enabled and forced");
+    assert!(
+        fence_index_exists(&pool, &schema).await,
+        "fence index is created"
+    );
+    assert!(
+        fence_policy_exists(&pool, &schema).await,
+        "fence policy is created"
+    );
+    assert!(
+        rls_enabled_and_forced(&pool, &schema).await,
+        "RLS is enabled and forced"
+    );
 
     // New rows (which always carry a company) stage and count as pending.
     let company = Uuid::new_v4();
     let mut tx = pool.begin().await.unwrap();
-    outbox::stage(&mut *tx, &schema, &staged_record(company)).await.unwrap();
+    outbox::stage(&mut *tx, &schema, &staged_record(company))
+        .await
+        .unwrap();
     tx.commit().await.unwrap();
     assert_eq!(outbox::pending_count(&pool, &schema).await.unwrap(), 1);
 
     // Idempotent: a second migrate() is a no-op — no error, no shape change, data intact.
     outbox::migrate(&pool, &schema).await.unwrap();
     let (exists, nullable) = company_id_column(&pool, &schema).await;
-    assert!(exists && nullable, "second migrate() leaves the column as-is");
-    assert_eq!(outbox::pending_count(&pool, &schema).await.unwrap(), 1, "data survives the second migrate()");
+    assert!(
+        exists && nullable,
+        "second migrate() leaves the column as-is"
+    );
+    assert_eq!(
+        outbox::pending_count(&pool, &schema).await.unwrap(),
+        1,
+        "data survives the second migrate()"
+    );
 
     drop_schema(&pool, &schema).await;
 }
@@ -207,7 +235,10 @@ async fn populated_legacy_table_migrates_and_null_company_rows_stay_fail_closed(
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(null_rows, 2, "legacy rows survive the heal with company_id NULL");
+    assert_eq!(
+        null_rows, 2,
+        "legacy rows survive the heal with company_id NULL"
+    );
 
     // One new-era event on a real org unit, staged through the normal path. The acting unit is
     // bound so the fill trigger stamps it — that column, not the company, is what the fence reads.
@@ -218,13 +249,18 @@ async fn populated_legacy_table_migrates_and_null_company_rows_stay_fail_closed(
         .execute(&mut *tx)
         .await
         .unwrap();
-    outbox::stage(&mut *tx, &schema, &staged_record(owner)).await.unwrap();
+    outbox::stage(&mut *tx, &schema, &staged_record(owner))
+        .await
+        .unwrap();
     tx.commit().await.unwrap();
 
     // A throwaway NOBYPASSRLS probe role (dropped at the end) + the fixed relay role, both able
     // to reach the table. No logins and no password changes — SET ROLE below evaluates the same
     // RLS paths.
-    let probe = format!("outbox_fence_probe_{}", &Uuid::new_v4().simple().to_string()[..16]);
+    let probe = format!(
+        "outbox_fence_probe_{}",
+        &Uuid::new_v4().simple().to_string()[..16]
+    );
     sqlx::query(&format!(
         "CREATE ROLE {probe} NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOLOGIN"
     ))
@@ -253,34 +289,44 @@ async fn populated_legacy_table_migrates_and_null_company_rows_stay_fail_closed(
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(total_unpublished, 3, "2 legacy NULL-company rows + 1 new scoped row");
+    assert_eq!(
+        total_unpublished, 3,
+        "2 legacy NULL-company rows + 1 new scoped row"
+    );
 
     // Scoped app role: sees ONLY its company's row — the NULL legacy rows are invisible.
     // Unscoped: sees nothing (fail-closed). All on one connection — SET ROLE is per-connection.
     let mut conn = pool.acquire().await.unwrap();
     let n_owner: i64 = {
-        sqlx::query(&format!("SET ROLE {probe}")).execute(&mut *conn).await.unwrap();
+        sqlx::query(&format!("SET ROLE {probe}"))
+            .execute(&mut *conn)
+            .await
+            .unwrap();
         let mut tx = conn.begin().await.unwrap();
         sqlx::query("SELECT set_config('app.scope_unit_ids', $1, true)")
             .bind(owner.to_string())
             .execute(&mut *tx)
             .await
             .unwrap();
-        let n: i64 = sqlx::query_scalar(&format!(
-            "SELECT count(*) FROM {schema}.outbox_events"
-        ))
-        .fetch_one(&mut *tx)
-        .await
-        .unwrap();
+        let n: i64 = sqlx::query_scalar(&format!("SELECT count(*) FROM {schema}.outbox_events"))
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
         tx.rollback().await.unwrap();
         sqlx::query("RESET ROLE").execute(&mut *conn).await.unwrap();
         n
     };
-    assert_eq!(n_owner, 1, "scoped app role sees its own row, not the NULL legacy rows");
+    assert_eq!(
+        n_owner, 1,
+        "scoped app role sees its own row, not the NULL legacy rows"
+    );
 
     let n_other: i64 = {
         let other = Uuid::new_v4();
-        sqlx::query(&format!("SET ROLE {probe}")).execute(&mut *conn).await.unwrap();
+        sqlx::query(&format!("SET ROLE {probe}"))
+            .execute(&mut *conn)
+            .await
+            .unwrap();
         let mut tx = conn.begin().await.unwrap();
         sqlx::query("SELECT set_config('app.scope_unit_ids', $1, true)")
             .bind(other.to_string())
@@ -298,7 +344,10 @@ async fn populated_legacy_table_migrates_and_null_company_rows_stay_fail_closed(
     assert_eq!(n_other, 0, "scoped to another company sees nothing");
 
     let n_unscoped: i64 = {
-        sqlx::query(&format!("SET ROLE {probe}")).execute(&mut *conn).await.unwrap();
+        sqlx::query(&format!("SET ROLE {probe}"))
+            .execute(&mut *conn)
+            .await
+            .unwrap();
         let n: i64 = sqlx::query_scalar(&format!("SELECT count(*) FROM {schema}.outbox_events"))
             .fetch_one(&mut *conn)
             .await
@@ -306,12 +355,18 @@ async fn populated_legacy_table_migrates_and_null_company_rows_stay_fail_closed(
         sqlx::query("RESET ROLE").execute(&mut *conn).await.unwrap();
         n
     };
-    assert_eq!(n_unscoped, 0, "unscoped app role sees zero rows (fail-closed)");
+    assert_eq!(
+        n_unscoped, 0,
+        "unscoped app role sees zero rows (fail-closed)"
+    );
 
     // The relay role, with NO company scope, sees all unpublished rows — including the NULL
     // legacy ones — so delivering them is not blocked by the fence.
     let n_relay: i64 = {
-        sqlx::query("SET ROLE metaphor_relay").execute(&mut *conn).await.unwrap();
+        sqlx::query("SET ROLE metaphor_relay")
+            .execute(&mut *conn)
+            .await
+            .unwrap();
         let n: i64 = sqlx::query_scalar(&format!(
             "SELECT count(*) FROM {schema}.outbox_events WHERE published_at IS NULL"
         ))
@@ -321,7 +376,10 @@ async fn populated_legacy_table_migrates_and_null_company_rows_stay_fail_closed(
         sqlx::query("RESET ROLE").execute(&mut *conn).await.unwrap();
         n
     };
-    assert_eq!(n_relay, 3, "relay role sees every unpublished row, NULL-company ones included");
+    assert_eq!(
+        n_relay, 3,
+        "relay role sees every unpublished row, NULL-company ones included"
+    );
     drop(conn);
 
     // Idempotent on the populated shape too.
@@ -332,9 +390,18 @@ async fn populated_legacy_table_migrates_and_null_company_rows_stay_fail_closed(
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(null_rows, 2, "second migrate() leaves the legacy rows untouched");
+    assert_eq!(
+        null_rows, 2,
+        "second migrate() leaves the legacy rows untouched"
+    );
 
     drop_schema(&pool, &schema).await;
-    sqlx::query(&format!("DROP OWNED BY {probe}")).execute(&pool).await.unwrap();
-    sqlx::query(&format!("DROP ROLE {probe}")).execute(&pool).await.unwrap();
+    sqlx::query(&format!("DROP OWNED BY {probe}"))
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(&format!("DROP ROLE {probe}"))
+        .execute(&pool)
+        .await
+        .unwrap();
 }

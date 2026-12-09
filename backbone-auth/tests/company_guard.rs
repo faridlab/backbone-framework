@@ -50,9 +50,25 @@ struct TestClaims {
     typ: Option<String>,
 }
 
-fn token_with(secret: &[u8], exp: usize, company_id: Option<Uuid>, branch_id: Option<Uuid>) -> String {
-    let claims = TestClaims { sub: "user-1".into(), exp, company_id, branch_id, typ: None };
-    encode(&Header::new(Algorithm::HS256), &claims, &EncodingKey::from_secret(secret)).unwrap()
+fn token_with(
+    secret: &[u8],
+    exp: usize,
+    company_id: Option<Uuid>,
+    branch_id: Option<Uuid>,
+) -> String {
+    let claims = TestClaims {
+        sub: "user-1".into(),
+        exp,
+        company_id,
+        branch_id,
+        typ: None,
+    };
+    encode(
+        &Header::new(Algorithm::HS256),
+        &claims,
+        &EncodingKey::from_secret(secret),
+    )
+    .unwrap()
 }
 
 fn token_with_typ(secret: &[u8], exp: usize, company_id: Uuid, typ: &str) -> String {
@@ -63,7 +79,12 @@ fn token_with_typ(secret: &[u8], exp: usize, company_id: Uuid, typ: &str) -> Str
         branch_id: None,
         typ: Some(typ.into()),
     };
-    encode(&Header::new(Algorithm::HS256), &claims, &EncodingKey::from_secret(secret)).unwrap()
+    encode(
+        &Header::new(Algorithm::HS256),
+        &claims,
+        &EncodingKey::from_secret(secret),
+    )
+    .unwrap()
 }
 
 /// Echoes the tenant the guard proved, so a 200 also asserts the extractor wired the right values.
@@ -73,7 +94,10 @@ async fn guarded_handler(tenant: CompanyContext) -> axum::response::Response {
         .header("x-company-id", tenant.company_id.to_string())
         .header(
             "x-branch-id",
-            tenant.branch_id.map(|b| b.to_string()).unwrap_or_else(|| "none".into()),
+            tenant
+                .branch_id
+                .map(|b| b.to_string())
+                .unwrap_or_else(|| "none".into()),
         )
         .header("x-user-id", tenant.user_id)
         .body(Body::empty())
@@ -83,7 +107,10 @@ async fn guarded_handler(tenant: CompanyContext) -> axum::response::Response {
 fn app() -> Router {
     Router::new()
         .route("/guarded", post(guarded_handler))
-        .layer(from_fn_with_state(CompanyVerifier::hs256(SECRET), company_auth))
+        .layer(from_fn_with_state(
+            CompanyVerifier::hs256(SECRET),
+            company_auth,
+        ))
 }
 
 async fn call(bearer: Option<&str>) -> axum::response::Response {
@@ -91,7 +118,10 @@ async fn call(bearer: Option<&str>) -> axum::response::Response {
     if let Some(t) = bearer {
         req = req.header(header::AUTHORIZATION, format!("Bearer {t}"));
     }
-    app().oneshot(req.body(Body::empty()).unwrap()).await.unwrap()
+    app()
+        .oneshot(req.body(Body::empty()).unwrap())
+        .await
+        .unwrap()
 }
 
 #[tokio::test]

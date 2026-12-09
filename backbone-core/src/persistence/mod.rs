@@ -84,7 +84,9 @@ pub use traits::{
 pub use memory::InMemoryRepository;
 
 // Re-export CrudServiceAdapter for bridging Repository to CrudService
-pub use adapter::{AdapterError, CrudServiceAdapter, SearchableCrudServiceAdapter, SimpleCrudServiceAdapter};
+pub use adapter::{
+    AdapterError, CrudServiceAdapter, SearchableCrudServiceAdapter, SimpleCrudServiceAdapter,
+};
 
 // Re-export PostgreSQL types when feature is enabled
 #[cfg(feature = "postgres")]

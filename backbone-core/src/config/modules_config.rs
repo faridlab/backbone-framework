@@ -69,10 +69,18 @@ pub struct SapiensConfig {
     pub lockout: Option<SapiensLockoutConfig>,
 }
 
-fn default_true() -> bool { true }
-fn default_false() -> bool { false }
-fn default_sapiens_context() -> String { "user-management".to_string() }
-fn default_domain_version() -> String { "1.0.0".to_string() }
+fn default_true() -> bool {
+    true
+}
+fn default_false() -> bool {
+    false
+}
+fn default_sapiens_context() -> String {
+    "user-management".to_string()
+}
+fn default_domain_version() -> String {
+    "1.0.0".to_string()
+}
 
 impl Default for SapiensConfig {
     fn default() -> Self {
@@ -114,8 +122,12 @@ pub struct SapiensAuthConfig {
     pub password_hasher: PasswordHasherConfig,
 }
 
-fn default_token_expiration() -> u64 { 24 }
-fn default_refresh_expiration() -> u64 { 30 }
+fn default_token_expiration() -> u64 {
+    24
+}
+fn default_refresh_expiration() -> u64 {
+    30
+}
 
 impl Default for SapiensAuthConfig {
     fn default() -> Self {
@@ -145,10 +157,18 @@ pub struct PasswordHasherConfig {
     pub hash_length: u32,
 }
 
-fn default_iterations() -> u32 { 19456 }
-fn default_memory() -> u32 { 2 }
-fn default_parallelism() -> u32 { 1 }
-fn default_hash_length() -> u32 { 32 }
+fn default_iterations() -> u32 {
+    19456
+}
+fn default_memory() -> u32 {
+    2
+}
+fn default_parallelism() -> u32 {
+    1
+}
+fn default_hash_length() -> u32 {
+    32
+}
 
 impl Default for PasswordHasherConfig {
     fn default() -> Self {
@@ -175,8 +195,12 @@ pub struct SapiensLockoutConfig {
     pub reset_after_hours: Option<u32>,
 }
 
-fn default_max_attempts() -> u32 { 5 }
-fn default_lockout_duration() -> u32 { 15 }
+fn default_max_attempts() -> u32 {
+    5
+}
+fn default_lockout_duration() -> u32 {
+    15
+}
 
 impl Default for SapiensLockoutConfig {
     fn default() -> Self {
@@ -218,7 +242,9 @@ pub struct PostmanConfig {
     pub templates: Option<TemplatesConfig>,
 }
 
-fn default_postman_context() -> String { "email-notification".to_string() }
+fn default_postman_context() -> String {
+    "email-notification".to_string()
+}
 
 impl Default for PostmanConfig {
     fn default() -> Self {
@@ -261,8 +287,12 @@ pub struct SmtpConfig {
     pub from_name: Option<String>,
 }
 
-fn default_use_tls() -> Option<bool> { Some(true) }
-fn default_smtp_port() -> u16 { 587 }
+fn default_use_tls() -> Option<bool> {
+    Some(true)
+}
+fn default_smtp_port() -> u16 {
+    587
+}
 
 /// Email templates configuration
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -302,7 +332,9 @@ pub struct BucketConfig {
     pub storage: Option<StorageConfig>,
 }
 
-fn default_bucket_context() -> String { "file-storage".to_string() }
+fn default_bucket_context() -> String {
+    "file-storage".to_string()
+}
 
 impl Default for BucketConfig {
     fn default() -> Self {
@@ -333,4 +365,6 @@ pub struct StorageConfig {
     pub allowed_extensions: Option<Vec<String>>,
 }
 
-fn default_storage_driver() -> String { "local".to_string() }
+fn default_storage_driver() -> String {
+    "local".to_string()
+}

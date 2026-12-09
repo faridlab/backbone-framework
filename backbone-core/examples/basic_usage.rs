@@ -3,13 +3,13 @@
 //! This example demonstrates the simplest way to implement Backbone CRUD
 //! operations for a User entity with both HTTP and gRPC handlers.
 
-use backbone_core::http::*;
-use backbone_core::grpc::*;
-use backbone_core::entity::*;
-use serde::{Serialize, Deserialize};
-use uuid::Uuid;
-use std::collections::HashMap;
 use anyhow::Result;
+use backbone_core::entity::*;
+use backbone_core::grpc::*;
+use backbone_core::http::*;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use uuid::Uuid;
 
 // Define our User entity
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -23,10 +23,18 @@ struct User {
 }
 
 impl Entity for User {
-    fn id(&self) -> &Uuid { &self.id }
-    fn created_at(&self) -> chrono::DateTime<chrono::Utc> { self.created_at }
-    fn updated_at(&self) -> chrono::DateTime<chrono::Utc> { self.updated_at }
-    fn deleted_at(&self) -> Option<chrono::DateTime<chrono::Utc>> { self.deleted_at }
+    fn id(&self) -> &Uuid {
+        &self.id
+    }
+    fn created_at(&self) -> chrono::DateTime<chrono::Utc> {
+        self.created_at
+    }
+    fn updated_at(&self) -> chrono::DateTime<chrono::Utc> {
+        self.updated_at
+    }
+    fn deleted_at(&self) -> Option<chrono::DateTime<chrono::Utc>> {
+        self.deleted_at
+    }
 }
 
 impl User {
@@ -60,12 +68,16 @@ impl UserService {
 impl BackboneHttpHandler<User> for UserService {
     fn list(&self, _request: ListRequest) -> Result<ApiResponse<Vec<User>>> {
         let users = self.users.lock().unwrap();
-        let filtered_users = users.iter()
+        let filtered_users = users
+            .iter()
             .filter(|user| !user.is_deleted())
             .cloned()
             .collect();
 
-        Ok(ApiResponse::success(filtered_users, Some("Users listed successfully".to_string())))
+        Ok(ApiResponse::success(
+            filtered_users,
+            Some("Users listed successfully".to_string()),
+        ))
     }
 
     fn create(&self, request: User) -> Result<ApiResponse<User>> {
@@ -76,61 +88,103 @@ impl BackboneHttpHandler<User> for UserService {
         new_user.updated_at = chrono::Utc::now();
 
         users.push(new_user.clone());
-        Ok(ApiResponse::success(new_user, Some("User created successfully".to_string())))
+        Ok(ApiResponse::success(
+            new_user,
+            Some("User created successfully".to_string()),
+        ))
     }
 
     fn get_by_id(&self, id: &Uuid) -> Result<ApiResponse<User>> {
         let users = self.users.lock().unwrap();
-        match users.iter().find(|user| user.id == *id && !user.is_deleted()) {
-            Some(user) => Ok(ApiResponse::success(user.clone(), Some("User found".to_string()))),
+        match users
+            .iter()
+            .find(|user| user.id == *id && !user.is_deleted())
+        {
+            Some(user) => Ok(ApiResponse::success(
+                user.clone(),
+                Some("User found".to_string()),
+            )),
             None => Ok(ApiResponse::error("User not found".to_string())),
         }
     }
 
     fn update(&self, id: &Uuid, request: User) -> Result<ApiResponse<User>> {
         let mut users = self.users.lock().unwrap();
-        match users.iter_mut().find(|user| user.id == *id && !user.is_deleted()) {
+        match users
+            .iter_mut()
+            .find(|user| user.id == *id && !user.is_deleted())
+        {
             Some(user) => {
                 user.name = request.name;
                 user.email = request.email;
                 user.updated_at = chrono::Utc::now();
-                Ok(ApiResponse::success(user.clone(), Some("User updated successfully".to_string())))
-            },
+                Ok(ApiResponse::success(
+                    user.clone(),
+                    Some("User updated successfully".to_string()),
+                ))
+            }
             None => Ok(ApiResponse::error("User not found".to_string())),
         }
     }
 
-    fn partial_update(&self, id: &Uuid, fields: HashMap<String, serde_json::Value>) -> Result<ApiResponse<User>> {
+    fn partial_update(
+        &self,
+        id: &Uuid,
+        fields: HashMap<String, serde_json::Value>,
+    ) -> Result<ApiResponse<User>> {
         let mut users = self.users.lock().unwrap();
-        match users.iter_mut().find(|user| user.id == *id && !user.is_deleted()) {
+        match users
+            .iter_mut()
+            .find(|user| user.id == *id && !user.is_deleted())
+        {
             Some(user) => {
                 for (field, value) in fields {
                     match field.as_str() {
-                        "name" => if let Some(s) = value.as_str() { user.name = s.to_string(); },
-                        "email" => if let Some(s) = value.as_str() { user.email = s.to_string(); },
+                        "name" => {
+                            if let Some(s) = value.as_str() {
+                                user.name = s.to_string();
+                            }
+                        }
+                        "email" => {
+                            if let Some(s) = value.as_str() {
+                                user.email = s.to_string();
+                            }
+                        }
                         _ => return Ok(ApiResponse::error(format!("Invalid field: {}", field))),
                     }
                 }
                 user.updated_at = chrono::Utc::now();
-                Ok(ApiResponse::success(user.clone(), Some("User partially updated".to_string())))
-            },
+                Ok(ApiResponse::success(
+                    user.clone(),
+                    Some("User partially updated".to_string()),
+                ))
+            }
             None => Ok(ApiResponse::error("User not found".to_string())),
         }
     }
 
     fn soft_delete(&self, id: &Uuid) -> Result<ApiResponse<()>> {
         let mut users = self.users.lock().unwrap();
-        match users.iter_mut().find(|user| user.id == *id && !user.is_deleted()) {
+        match users
+            .iter_mut()
+            .find(|user| user.id == *id && !user.is_deleted())
+        {
             Some(user) => {
                 user.deleted_at = Some(chrono::Utc::now());
                 user.updated_at = chrono::Utc::now();
-                Ok(ApiResponse::success((), Some("User deleted successfully".to_string())))
-            },
+                Ok(ApiResponse::success(
+                    (),
+                    Some("User deleted successfully".to_string()),
+                ))
+            }
             None => Ok(ApiResponse::error("User not found".to_string())),
         }
     }
 
-    fn bulk_create(&self, request: BulkCreateRequest<User>) -> Result<ApiResponse<BulkResponse<User>>> {
+    fn bulk_create(
+        &self,
+        request: BulkCreateRequest<User>,
+    ) -> Result<ApiResponse<BulkResponse<User>>> {
         let mut users = self.users.lock().unwrap();
         let mut created_users = Vec::new();
         let errors: Vec<String> = Vec::new();
@@ -151,7 +205,10 @@ impl BackboneHttpHandler<User> for UserService {
             errors,
         };
 
-        Ok(ApiResponse::success(response, Some("Bulk create completed".to_string())))
+        Ok(ApiResponse::success(
+            response,
+            Some("Bulk create completed".to_string()),
+        ))
     }
 
     fn upsert(&self, request: UpsertRequest<User>) -> Result<ApiResponse<User>> {
@@ -162,7 +219,10 @@ impl BackboneHttpHandler<User> for UserService {
             // Update existing user
             existing_user.name = user.name;
             existing_user.updated_at = chrono::Utc::now();
-            Ok(ApiResponse::success(existing_user.clone(), Some("User updated".to_string())))
+            Ok(ApiResponse::success(
+                existing_user.clone(),
+                Some("User updated".to_string()),
+            ))
         } else if request.create_if_not_exists {
             // Create new user
             let mut new_user = user;
@@ -170,30 +230,45 @@ impl BackboneHttpHandler<User> for UserService {
             new_user.created_at = chrono::Utc::now();
             new_user.updated_at = chrono::Utc::now();
             users.push(new_user.clone());
-            Ok(ApiResponse::success(new_user, Some("User created".to_string())))
+            Ok(ApiResponse::success(
+                new_user,
+                Some("User created".to_string()),
+            ))
         } else {
-            Ok(ApiResponse::error("User not found and create_if_not_exists is false".to_string()))
+            Ok(ApiResponse::error(
+                "User not found and create_if_not_exists is false".to_string(),
+            ))
         }
     }
 
     fn list_deleted(&self, _request: ListRequest) -> Result<ApiResponse<Vec<User>>> {
         let users = self.users.lock().unwrap();
-        let deleted_users = users.iter()
+        let deleted_users = users
+            .iter()
             .filter(|user| user.is_deleted())
             .cloned()
             .collect();
 
-        Ok(ApiResponse::success(deleted_users, Some("Deleted users listed".to_string())))
+        Ok(ApiResponse::success(
+            deleted_users,
+            Some("Deleted users listed".to_string()),
+        ))
     }
 
     fn restore(&self, id: &Uuid) -> Result<ApiResponse<User>> {
         let mut users = self.users.lock().unwrap();
-        match users.iter_mut().find(|user| user.id == *id && user.is_deleted()) {
+        match users
+            .iter_mut()
+            .find(|user| user.id == *id && user.is_deleted())
+        {
             Some(user) => {
                 user.deleted_at = None;
                 user.updated_at = chrono::Utc::now();
-                Ok(ApiResponse::success(user.clone(), Some("User restored successfully".to_string())))
-            },
+                Ok(ApiResponse::success(
+                    user.clone(),
+                    Some("User restored successfully".to_string()),
+                ))
+            }
             None => Ok(ApiResponse::error("Deleted user not found".to_string())),
         }
     }
@@ -204,13 +279,22 @@ impl BackboneHttpHandler<User> for UserService {
         users.retain(|user| !user.is_deleted());
         let deleted_count = original_len - users.len();
 
-        Ok(ApiResponse::success((), Some(format!("Permanently deleted {} users", deleted_count))))
+        Ok(ApiResponse::success(
+            (),
+            Some(format!("Permanently deleted {} users", deleted_count)),
+        ))
     }
 
     fn get_deleted_by_id(&self, id: &Uuid) -> Result<ApiResponse<User>> {
         let users = self.users.lock().unwrap();
-        match users.iter().find(|user| user.id == *id && user.is_deleted()) {
-            Some(user) => Ok(ApiResponse::success(user.clone(), Some("Deleted user found".to_string()))),
+        match users
+            .iter()
+            .find(|user| user.id == *id && user.is_deleted())
+        {
+            Some(user) => Ok(ApiResponse::success(
+                user.clone(),
+                Some("Deleted user found".to_string()),
+            )),
             None => Ok(ApiResponse::error("Deleted user not found".to_string())),
         }
     }
@@ -254,7 +338,7 @@ impl BackboneGrpcService<User> for UserGrpcService {
                     total_pages: 1, // Simplified for example
                 };
                 Ok(GrpcResponse::success(grpc_response))
-            },
+            }
             Err(e) => Ok(GrpcResponse::error(e.to_string())),
         }
     }
@@ -300,8 +384,13 @@ impl BackboneGrpcService<User> for UserGrpcService {
         }
     }
 
-    fn bulk_create(&self, request: GrpcBulkCreateRequest<User>) -> Result<GrpcResponse<GrpcBulkResponse<User>>> {
-        let bulk_request = BulkCreateRequest { items: request.items };
+    fn bulk_create(
+        &self,
+        request: GrpcBulkCreateRequest<User>,
+    ) -> Result<GrpcResponse<GrpcBulkResponse<User>>> {
+        let bulk_request = BulkCreateRequest {
+            items: request.items,
+        };
         match self.http_service.bulk_create(bulk_request) {
             Ok(api_response) => {
                 let bulk_resp = api_response.data.unwrap();
@@ -312,7 +401,7 @@ impl BackboneGrpcService<User> for UserGrpcService {
                     errors: bulk_resp.errors,
                 };
                 Ok(GrpcResponse::success(grpc_bulk))
-            },
+            }
             Err(e) => Ok(GrpcResponse::error(e.to_string())),
         }
     }
@@ -328,7 +417,10 @@ impl BackboneGrpcService<User> for UserGrpcService {
         }
     }
 
-    fn list_deleted(&self, request: GrpcListRequest) -> Result<GrpcResponse<GrpcListResponse<User>>> {
+    fn list_deleted(
+        &self,
+        request: GrpcListRequest,
+    ) -> Result<GrpcResponse<GrpcListResponse<User>>> {
         let list_request = ListRequest::default();
         match self.http_service.list_deleted(list_request) {
             Ok(api_response) => {
@@ -342,7 +434,7 @@ impl BackboneGrpcService<User> for UserGrpcService {
                     total_pages: 1,
                 };
                 Ok(GrpcResponse::success(grpc_response))
-            },
+            }
             Err(e) => Ok(GrpcResponse::error(e.to_string())),
         }
     }
@@ -380,7 +472,10 @@ fn main() -> Result<()> {
     println!("\n2. Creating user via gRPC...");
     let user2 = User::new("Bob Johnson".to_string(), "bob@example.com".to_string());
     let grpc_create_result = grpc_service.create(user2)?;
-    println!("✅ Created user: {:?}", grpc_create_result.data.unwrap().name);
+    println!(
+        "✅ Created user: {:?}",
+        grpc_create_result.data.unwrap().name
+    );
 
     // Example 3: List users via HTTP
     println!("\n3. Listing users via HTTP...");
@@ -411,7 +506,13 @@ fn main() -> Result<()> {
 
     // Example 5: Partial update via HTTP
     println!("\n5. Partial update via HTTP...");
-    if let Some(created_user) = http_service.create(User::new("Charlie Brown".to_string(), "charlie@example.com".to_string()))?.data {
+    if let Some(created_user) = http_service
+        .create(User::new(
+            "Charlie Brown".to_string(),
+            "charlie@example.com".to_string(),
+        ))?
+        .data
+    {
         let mut fields = HashMap::new();
         fields.insert(
             "name".to_string(),
@@ -438,7 +539,11 @@ fn main() -> Result<()> {
 
     // Example 7: Soft delete and restore
     println!("\n7. Soft delete and restore workflow...");
-    if let Some(user_to_delete) = http_service.list(ListRequest::default())?.data.and_then(|v| v.first().cloned()) {
+    if let Some(user_to_delete) = http_service
+        .list(ListRequest::default())?
+        .data
+        .and_then(|v| v.first().cloned())
+    {
         let user_id = user_to_delete.id;
         println!("   Deleting user: {}", user_to_delete.name);
         http_service.soft_delete(&user_id)?;
@@ -448,13 +553,19 @@ fn main() -> Result<()> {
         println!("   ✅ Active users: {}", active_users.len());
 
         println!("   Listing deleted users...");
-        let deleted_users = http_service.list_deleted(ListRequest::default())?.data.unwrap();
+        let deleted_users = http_service
+            .list_deleted(ListRequest::default())?
+            .data
+            .unwrap();
         println!("   ✅ Deleted users: {}", deleted_users.len());
 
         println!("   Restoring user...");
         http_service.restore(&user_id)?;
         let active_users_after_restore = http_service.list(ListRequest::default())?.data.unwrap();
-        println!("   ✅ Active users after restore: {}", active_users_after_restore.len());
+        println!(
+            "   ✅ Active users after restore: {}",
+            active_users_after_restore.len()
+        );
     }
 
     println!("\n🎉 All examples completed successfully!");

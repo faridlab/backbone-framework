@@ -69,11 +69,13 @@ impl RepositoryError {
         // A query parameter the request got wrong is the caller's to fix, named.
         let e = match e.downcast::<backbone_orm::QueryParamError>() {
             Ok(refused) => {
-                return RepositoryError::Violations(vec![crate::violation::Violation::invalid_query(
-                    &refused.parameter,
-                    refused.reason.as_str(),
-                    refused.message,
-                )])
+                return RepositoryError::Violations(vec![
+                    crate::violation::Violation::invalid_query(
+                        &refused.parameter,
+                        refused.reason.as_str(),
+                        refused.message,
+                    ),
+                ])
             }
             Err(e) => e,
         };
@@ -245,7 +247,10 @@ fn constraint_violation(
                 constraint_column(c, t, generated.as_deref().unwrap_or(""))
             })
             .unwrap_or_default();
-        return Some(taken_violation(&path, generated.as_deref().unwrap_or("taken")));
+        return Some(taken_violation(
+            &path,
+            generated.as_deref().unwrap_or("taken"),
+        ));
     }
     let constraint = constraint?;
     let code = code_from_constraint(constraint);
@@ -371,7 +376,9 @@ fn constraint_column(constraint: &str, table: &str, code: &str) -> Option<String
         }
     }
     while let Some(next) = TENANT_KEYS.iter().find_map(|key| {
-        rest.strip_prefix(key)?.strip_prefix('_').filter(|r| !r.is_empty())
+        rest.strip_prefix(key)?
+            .strip_prefix('_')
+            .filter(|r| !r.is_empty())
     }) {
         rest = next;
     }
@@ -385,7 +392,9 @@ fn ends_in_digest(head: &str) -> bool {
     let bytes = head.as_bytes();
     bytes.len() > 9
         && bytes[bytes.len() - 9] == b'_'
-        && bytes[bytes.len() - 8..].iter().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(b))
+        && bytes[bytes.len() - 8..]
+            .iter()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(b))
 }
 
 /// Columns a unique key carries for scoping, not as the value a person chose.
@@ -443,8 +452,15 @@ mod constraint_violation_tests {
             None,
         )
         .unwrap();
-        assert_eq!((v.path.as_str(), v.code.as_str()), ("district_id", "reference_missing"));
-        assert!(!v.message.contains("districts\"") && !v.message.contains("fk_"), "{}", v.message);
+        assert_eq!(
+            (v.path.as_str(), v.code.as_str()),
+            ("district_id", "reference_missing")
+        );
+        assert!(
+            !v.message.contains("districts\"") && !v.message.contains("fk_"),
+            "{}",
+            v.message
+        );
     }
 
     #[test]
@@ -464,11 +480,41 @@ mod constraint_violation_tests {
     #[test]
     fn a_rule_constraint_answers_its_rules_code() {
         // Postgres reports no column for a CHECK; the generator's name carries it.
-        let check = constraint_violation(ErrorKind::CheckViolation, Some("23514"), Some("ck_countries_name_max_length__max_length"), "", None, Some("countries")).unwrap();
-        assert_eq!((check.path.as_str(), check.code.as_str()), ("name", "max_length"));
-        let unique = constraint_violation(ErrorKind::UniqueViolation, Some("23505"), Some("uq_accounts__account_code_taken"), "Key (company_id, code)=(a, b) already exists.", None, Some("accounts")).unwrap();
-        assert_eq!((unique.path.as_str(), unique.code.as_str()), ("code", "account_code_taken"));
-        let overlap = constraint_violation(ErrorKind::Other, Some("23P01"), Some("ex_tax_rates__overlapping_validity"), "", None, Some("tax_rates")).unwrap();
+        let check = constraint_violation(
+            ErrorKind::CheckViolation,
+            Some("23514"),
+            Some("ck_countries_name_max_length__max_length"),
+            "",
+            None,
+            Some("countries"),
+        )
+        .unwrap();
+        assert_eq!(
+            (check.path.as_str(), check.code.as_str()),
+            ("name", "max_length")
+        );
+        let unique = constraint_violation(
+            ErrorKind::UniqueViolation,
+            Some("23505"),
+            Some("uq_accounts__account_code_taken"),
+            "Key (company_id, code)=(a, b) already exists.",
+            None,
+            Some("accounts"),
+        )
+        .unwrap();
+        assert_eq!(
+            (unique.path.as_str(), unique.code.as_str()),
+            ("code", "account_code_taken")
+        );
+        let overlap = constraint_violation(
+            ErrorKind::Other,
+            Some("23P01"),
+            Some("ex_tax_rates__overlapping_validity"),
+            "",
+            None,
+            Some("tax_rates"),
+        )
+        .unwrap();
         assert_eq!(overlap.code, "overlapping_validity");
     }
 
@@ -594,41 +640,125 @@ mod constraint_violation_tests {
     #[test]
     fn a_database_error_inside_any_error_converts_as_the_database_error_does() {
         let wrapped = anyhow::Error::new(sqlx::Error::RowNotFound).context("loading the row");
-        assert!(matches!(RepositoryError::from_source(wrapped), RepositoryError::NotFound));
-        assert!(matches!(RepositoryError::from_source(sqlx::Error::RowNotFound), RepositoryError::NotFound));
+        assert!(matches!(
+            RepositoryError::from_source(wrapped),
+            RepositoryError::NotFound
+        ));
+        assert!(matches!(
+            RepositoryError::from_source(sqlx::Error::RowNotFound),
+            RepositoryError::NotFound
+        ));
         let other = RepositoryError::from_source(anyhow::anyhow!("pool closed"));
-        assert!(matches!(other, RepositoryError::DatabaseError(ref m) if m == "pool closed"), "{other:?}");
+        assert!(
+            matches!(other, RepositoryError::DatabaseError(ref m) if m == "pool closed"),
+            "{other:?}"
+        );
     }
 
     #[test]
     fn every_unique_key_answers_taken_and_never_names_its_index() {
         // A name the generator did not write: `taken`, the path from the detail when given.
-        let v = constraint_violation(ErrorKind::UniqueViolation, Some("23505"), Some("users_email_key"), "Key (email)=(a@b.c) already exists.", None, Some("users")).unwrap();
+        let v = constraint_violation(
+            ErrorKind::UniqueViolation,
+            Some("23505"),
+            Some("users_email_key"),
+            "Key (email)=(a@b.c) already exists.",
+            None,
+            Some("users"),
+        )
+        .unwrap();
         assert_eq!((v.path.as_str(), v.code.as_str()), ("email", "taken"));
         assert!(!v.message.contains("users_email_key"), "{}", v.message);
         // RLS tables leave the detail out: a legacy `idx_` name yields no path, still coded.
-        let v = constraint_violation(ErrorKind::UniqueViolation, Some("23505"), Some("idx_projects_contact_email"), "", None, Some("projects")).unwrap();
+        let v = constraint_violation(
+            ErrorKind::UniqueViolation,
+            Some("23505"),
+            Some("idx_projects_contact_email"),
+            "",
+            None,
+            Some("projects"),
+        )
+        .unwrap();
         assert_eq!((v.path.as_str(), v.code.as_str()), ("", "taken"));
         assert!(!v.message.contains("idx_"), "{}", v.message);
         // The generated name carries the path when the detail is absent: `@unique` …
-        let v = constraint_violation(ErrorKind::UniqueViolation, Some("23505"), Some("uq_projects_contact_email__unique"), "", None, Some("projects")).unwrap();
-        assert_eq!((v.path.as_str(), v.code.as_str()), ("contact_email", "unique"));
+        let v = constraint_violation(
+            ErrorKind::UniqueViolation,
+            Some("23505"),
+            Some("uq_projects_contact_email__unique"),
+            "",
+            None,
+            Some("projects"),
+        )
+        .unwrap();
+        assert_eq!(
+            (v.path.as_str(), v.code.as_str()),
+            ("contact_email", "unique")
+        );
         assert!(!v.message.contains("uq_"), "{}", v.message);
-        let v = constraint_violation(ErrorKind::UniqueViolation, Some("23505"), Some("uq_tickets_title__unique"), "", None, Some("tickets")).unwrap();
+        let v = constraint_violation(
+            ErrorKind::UniqueViolation,
+            Some("23505"),
+            Some("uq_tickets_title__unique"),
+            "",
+            None,
+            Some("tickets"),
+        )
+        .unwrap();
         assert_eq!((v.path.as_str(), v.code.as_str()), ("title", "unique"));
         // … a declared uniqueness rule, its tenant key dropped …
-        let v = constraint_violation(ErrorKind::UniqueViolation, Some("23505"), Some("uq_projects_company_id_code__code_taken"), "", None, Some("projects")).unwrap();
+        let v = constraint_violation(
+            ErrorKind::UniqueViolation,
+            Some("23505"),
+            Some("uq_projects_company_id_code__code_taken"),
+            "",
+            None,
+            Some("projects"),
+        )
+        .unwrap();
         assert_eq!((v.path.as_str(), v.code.as_str()), ("code", "code_taken"));
-        let v = constraint_violation(ErrorKind::UniqueViolation, Some("23505"), Some("uq_items_company_id_org_unit_id_sku__unique"), "", None, Some("items")).unwrap();
+        let v = constraint_violation(
+            ErrorKind::UniqueViolation,
+            Some("23505"),
+            Some("uq_items_company_id_org_unit_id_sku__unique"),
+            "",
+            None,
+            Some("items"),
+        )
+        .unwrap();
         assert_eq!(v.path, "sku");
         // … a field that is itself a tenant key stays when nothing else remains.
-        let v = constraint_violation(ErrorKind::UniqueViolation, Some("23505"), Some("uq_members_org_unit_id__unique"), "", None, Some("members")).unwrap();
+        let v = constraint_violation(
+            ErrorKind::UniqueViolation,
+            Some("23505"),
+            Some("uq_members_org_unit_id__unique"),
+            "",
+            None,
+            Some("members"),
+        )
+        .unwrap();
         assert_eq!(v.path, "org_unit_id");
         // A digest-shortened name names no field.
-        let v = constraint_violation(ErrorKind::UniqueViolation, Some("23505"), Some("uq_projects_company_id_some_long_fiel_0a1b2c3d__code_taken"), "", None, Some("projects")).unwrap();
+        let v = constraint_violation(
+            ErrorKind::UniqueViolation,
+            Some("23505"),
+            Some("uq_projects_company_id_some_long_fiel_0a1b2c3d__code_taken"),
+            "",
+            None,
+            Some("projects"),
+        )
+        .unwrap();
         assert_eq!((v.path.as_str(), v.code.as_str()), ("", "code_taken"));
         // The service-owned tenancy index, named without `__`: `taken`, never its name.
-        let v = constraint_violation(ErrorKind::UniqueViolation, Some("23505"), Some("uq_tickets_org_unit_id_reference"), "", None, Some("tickets")).unwrap();
+        let v = constraint_violation(
+            ErrorKind::UniqueViolation,
+            Some("23505"),
+            Some("uq_tickets_org_unit_id_reference"),
+            "",
+            None,
+            Some("tickets"),
+        )
+        .unwrap();
         assert_eq!((v.path.as_str(), v.code.as_str()), ("", "taken"));
         assert!(!v.message.contains("uq_"), "{}", v.message);
     }
@@ -636,34 +766,103 @@ mod constraint_violation_tests {
     #[test]
     fn a_foreign_key_on_a_table_with_rls_names_its_column_from_the_constraint() {
         // Postgres omits `Key (…)` when the table has row-level security.
-        let v = constraint_violation(ErrorKind::ForeignKeyViolation, Some("23503"), Some("fk_tickets_project_id"), "", None, Some("tickets")).unwrap();
-        assert_eq!((v.path.as_str(), v.code.as_str()), ("project_id", "reference_missing"));
+        let v = constraint_violation(
+            ErrorKind::ForeignKeyViolation,
+            Some("23503"),
+            Some("fk_tickets_project_id"),
+            "",
+            None,
+            Some("tickets"),
+        )
+        .unwrap();
+        assert_eq!(
+            (v.path.as_str(), v.code.as_str()),
+            ("project_id", "reference_missing")
+        );
         assert!(!v.message.contains("fk_"), "{}", v.message);
-        let link = constraint_violation(ErrorKind::ForeignKeyViolation, Some("23503"), Some("fk_user_roles_role_id_fk"), "", None, Some("user_roles")).unwrap();
+        let link = constraint_violation(
+            ErrorKind::ForeignKeyViolation,
+            Some("23503"),
+            Some("fk_user_roles_role_id_fk"),
+            "",
+            None,
+            Some("user_roles"),
+        )
+        .unwrap();
         assert_eq!(link.path, "role_id");
         // Another table's key does not parse as this table's.
-        let other = constraint_violation(ErrorKind::ForeignKeyViolation, Some("23503"), Some("fk_other_project_id"), "", None, Some("tickets")).unwrap();
+        let other = constraint_violation(
+            ErrorKind::ForeignKeyViolation,
+            Some("23503"),
+            Some("fk_other_project_id"),
+            "",
+            None,
+            Some("tickets"),
+        )
+        .unwrap();
         assert_eq!(other.path, "");
     }
 
     #[test]
     fn a_rule_check_about_a_field_answers_on_that_field() {
-        let v = constraint_violation(ErrorKind::CheckViolation, Some("23514"), Some("ck_projects_kind__website_required_for_client"), "", None, Some("projects")).unwrap();
-        assert_eq!((v.path.as_str(), v.code.as_str()), ("kind", "website_required_for_client"));
-        assert!(!v.message.contains("ck_") && !v.message.contains("website_required"), "{}", v.message);
+        let v = constraint_violation(
+            ErrorKind::CheckViolation,
+            Some("23514"),
+            Some("ck_projects_kind__website_required_for_client"),
+            "",
+            None,
+            Some("projects"),
+        )
+        .unwrap();
+        assert_eq!(
+            (v.path.as_str(), v.code.as_str()),
+            ("kind", "website_required_for_client")
+        );
+        assert!(
+            !v.message.contains("ck_") && !v.message.contains("website_required"),
+            "{}",
+            v.message
+        );
         // A field check keeps reading as one.
-        let v = constraint_violation(ErrorKind::CheckViolation, Some("23514"), Some("ck_shifts_call_note_max_length__max_length"), "", None, Some("shifts")).unwrap();
+        let v = constraint_violation(
+            ErrorKind::CheckViolation,
+            Some("23514"),
+            Some("ck_shifts_call_note_max_length__max_length"),
+            "",
+            None,
+            Some("shifts"),
+        )
+        .unwrap();
         assert_eq!(v.path, "call_note");
         // A digest-shortened rule name keeps no path.
-        let v = constraint_violation(ErrorKind::CheckViolation, Some("23514"), Some("ck_projects_a_very_long_field_name_dead00ff__website_required_for_client"), "", None, Some("projects")).unwrap();
-        assert_eq!((v.path.as_str(), v.code.as_str()), ("", "website_required_for_client"));
+        let v = constraint_violation(
+            ErrorKind::CheckViolation,
+            Some("23514"),
+            Some("ck_projects_a_very_long_field_name_dead00ff__website_required_for_client"),
+            "",
+            None,
+            Some("projects"),
+        )
+        .unwrap();
+        assert_eq!(
+            (v.path.as_str(), v.code.as_str()),
+            ("", "website_required_for_client")
+        );
     }
 
     #[test]
     fn a_row_security_refusal_is_scope_refused_and_a_missing_grant_is_not() {
-        let v = scope_refusal(Some("42501"), "new row violates row-level security policy for table \"projects\"").unwrap();
+        let v = scope_refusal(
+            Some("42501"),
+            "new row violates row-level security policy for table \"projects\"",
+        )
+        .unwrap();
         assert_eq!((v.path.as_str(), v.code.as_str()), ("", "scope_refused"));
-        assert!(!v.message.contains("projects") && !v.message.contains("policy"), "{}", v.message);
+        assert!(
+            !v.message.contains("projects") && !v.message.contains("policy"),
+            "{}",
+            v.message
+        );
         assert!(scope_refusal(Some("42501"), "permission denied for table projects").is_none());
         assert!(scope_refusal(Some("23505"), "row-level security policy").is_none());
     }
@@ -711,7 +910,11 @@ pub struct Reference {
 impl Reference {
     /// A reference from `field` to `table`.`column`.
     pub const fn new(field: &'static str, table: &'static str, column: &'static str) -> Self {
-        Self { field, table, column }
+        Self {
+            field,
+            table,
+            column,
+        }
     }
 }
 
@@ -719,7 +922,9 @@ impl Reference {
 ///
 /// This trait defines the common fields and behavior required by all entities
 /// that can be stored and retrieved from a repository.
-pub trait PersistentEntity: Clone + Send + Sync + Debug + Serialize + DeserializeOwned + 'static {
+pub trait PersistentEntity:
+    Clone + Send + Sync + Debug + Serialize + DeserializeOwned + 'static
+{
     /// Get the entity's unique identifier
     fn entity_id(&self) -> String;
 
@@ -817,7 +1022,10 @@ pub trait PersistentEntity: Clone + Send + Sync + Debug + Serialize + Deserializ
 /// Trait for entities that support partial updates via field map
 pub trait PartialUpdatable: PersistentEntity {
     /// Apply partial updates from a field map
-    fn apply_partial_update(&mut self, fields: &HashMap<String, serde_json::Value>) -> Result<(), RepositoryError>;
+    fn apply_partial_update(
+        &mut self,
+        fields: &HashMap<String, serde_json::Value>,
+    ) -> Result<(), RepositoryError>;
 }
 
 /// Trait for entities with version/optimistic locking
@@ -987,11 +1195,7 @@ where
     /// (raw `row_to_json`). `table` comes from `EntityRepoMeta::relations()`
     /// (generator-emitted), never client input. Default: no expansion. The
     /// Postgres-backed generated repos override this via `impl_crud_repository!`.
-    async fn fetch_related_json(
-        &self,
-        _table: &str,
-        _ids: &[String],
-    ) -> Vec<serde_json::Value> {
+    async fn fetch_related_json(&self, _table: &str, _ids: &[String]) -> Vec<serde_json::Value> {
         Vec::new()
     }
 
@@ -1325,7 +1529,12 @@ mod tests {
     #[test]
     fn a_failure_to_reach_the_database_is_unavailable() {
         let refused = std::io::Error::from(std::io::ErrorKind::ConnectionRefused);
-        for e in [sqlx::Error::Io(refused), sqlx::Error::PoolTimedOut, sqlx::Error::PoolClosed, sqlx::Error::WorkerCrashed] {
+        for e in [
+            sqlx::Error::Io(refused),
+            sqlx::Error::PoolTimedOut,
+            sqlx::Error::PoolClosed,
+            sqlx::Error::WorkerCrashed,
+        ] {
             assert!(RepositoryError::from(e).is_unavailable());
         }
     }
@@ -1333,7 +1542,10 @@ mod tests {
     #[cfg(feature = "postgres")]
     #[test]
     fn a_refusal_from_a_live_database_is_not_unavailable() {
-        assert!(matches!(RepositoryError::from(sqlx::Error::RowNotFound), RepositoryError::NotFound));
+        assert!(matches!(
+            RepositoryError::from(sqlx::Error::RowNotFound),
+            RepositoryError::NotFound
+        ));
         assert!(matches!(
             RepositoryError::from(sqlx::Error::ColumnNotFound("x".into())),
             RepositoryError::DatabaseError(_)
@@ -1344,7 +1556,9 @@ mod tests {
     fn the_cause_is_found_through_context_and_org_scope() {
         let outage = anyhow::Error::from(sqlx::Error::PoolTimedOut).context("loading the order");
         assert!(RepositoryError::from_source(outage).is_unavailable());
-        let scope = anyhow::Error::new(backbone_orm::org_scope::OrgScopeError::Database(sqlx::Error::PoolClosed));
+        let scope = anyhow::Error::new(backbone_orm::org_scope::OrgScopeError::Database(
+            sqlx::Error::PoolClosed,
+        ));
         assert!(RepositoryError::from_source(scope).is_unavailable());
         // Only the driver's type counts, never a sentence that says "pool timed out".
         assert!(!RepositoryError::from_source(anyhow::anyhow!("pool timed out")).is_unavailable());

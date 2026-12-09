@@ -1,7 +1,7 @@
 //! QueryFilter: complete query specification with conditions, sorting, search, and pagination
 
-use super::types::{FilterLogical, SortDirection, SortSpec};
 use super::condition::FilterCondition;
+use super::types::{FilterLogical, SortDirection, SortSpec};
 
 /// Complete query filter specification
 #[derive(Debug, Clone, Default)]
@@ -148,8 +148,20 @@ impl QueryFilter {
         if self.sorts.is_empty() {
             String::new()
         } else {
-            let order_parts: Vec<String> = self.sorts.iter()
-                .map(|s| format!("{} {}", s.field, if s.direction == SortDirection::Desc { "DESC" } else { "ASC" }))
+            let order_parts: Vec<String> = self
+                .sorts
+                .iter()
+                .map(|s| {
+                    format!(
+                        "{} {}",
+                        s.field,
+                        if s.direction == SortDirection::Desc {
+                            "DESC"
+                        } else {
+                            "ASC"
+                        }
+                    )
+                })
                 .collect();
             format!(" ORDER BY {}", order_parts.join(", "))
         }
@@ -159,7 +171,9 @@ impl QueryFilter {
     /// [`FilterCondition::needs_value_cast`]. The repository answers it by reading the table's
     /// column types from the catalog before it builds the query.
     pub fn has_uncast_value_conditions(&self) -> bool {
-        self.conditions.iter().any(FilterCondition::needs_value_cast)
+        self.conditions
+            .iter()
+            .any(FilterCondition::needs_value_cast)
     }
 
     /// Whether the table's catalog types must be read before this filter runs: a comparison has

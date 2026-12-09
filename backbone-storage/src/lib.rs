@@ -7,8 +7,8 @@
 //! - Security and virus scanning (feature: `security`)
 
 pub mod error;
-pub mod types;
 pub mod traits;
+pub mod types;
 
 // Use simple local storage for stability
 #[path = "local_simple.rs"]
@@ -16,9 +16,9 @@ pub mod local;
 
 // S3 / MinIO (feature-gated)
 #[cfg(feature = "s3")]
-pub mod s3;
-#[cfg(feature = "s3")]
 pub mod minio;
+#[cfg(feature = "s3")]
+pub mod s3;
 
 // Conditionally compile advanced features
 #[cfg(feature = "compression")]
@@ -29,28 +29,24 @@ pub mod security;
 
 // Re-export main types for convenient use
 pub use error::{StorageError, StorageResult};
+pub use traits::{FileListResult, StorageManager, StorageMonitor, StorageService};
 pub use types::{
-    StorageFile, StorageConfig, StorageBackend, UploadOptions,
-    DownloadOptions, PresignedUrlOptions, FileMetadata, StorageStats,
-    HttpMethod, ByteRange, LocalStorageConfig,
-    S3StorageConfig, MinIOStorageConfig, GcsStorageConfig,
+    ByteRange, DownloadOptions, FileMetadata, GcsStorageConfig, HttpMethod, LocalStorageConfig,
+    MinIOStorageConfig, PresignedUrlOptions, S3StorageConfig, StorageBackend, StorageConfig,
+    StorageFile, StorageStats, UploadOptions,
 };
-pub use traits::{StorageService, StorageManager, StorageMonitor, FileListResult};
 
 #[cfg(feature = "compression")]
 pub use compression::{
-    ImageCompressor, CompressionResult, CompressionQuality,
-    FileCategory, CompressionAlgorithm, CompressionConfig,
-    TextCompressionConfig, DocumentCompressionConfig,
+    CompressionAlgorithm, CompressionConfig, CompressionQuality, CompressionResult,
+    DocumentCompressionConfig, FileCategory, ImageCompressor, TextCompressionConfig,
 };
 
 #[cfg(feature = "security")]
 pub use security::{
-    SecurityEngine, SecurityConfig, ThreatLevel, SecurityAnalysis,
-    ExecutableMetadata, DigitalSignature,
-    Threat, ThreatType, SizeAnalysis, ContentAnalysis,
+    ContentAnalysis, DigitalSignature, ExecutableMetadata, SecurityAnalysis, SecurityConfig,
+    SecurityEngine, SizeAnalysis, Threat, ThreatLevel, ThreatType,
 };
-
 
 // Default configurations
 pub const DEFAULT_MULTIPART_THRESHOLD: u64 = 100 * 1024 * 1024; // 100MB
@@ -68,10 +64,13 @@ pub fn default_config() -> StorageConfig {
 /// Require an environment variable to be set and non-empty.
 #[cfg(any(feature = "s3", test))]
 fn require_env_non_empty(var_name: &str) -> StorageResult<String> {
-    let val = std::env::var(var_name)
-        .map_err(|_| StorageError::InvalidConfiguration(format!("{var_name} is required but not set")))?;
+    let val = std::env::var(var_name).map_err(|_| {
+        StorageError::InvalidConfiguration(format!("{var_name} is required but not set"))
+    })?;
     if val.trim().is_empty() {
-        return Err(StorageError::InvalidConfiguration(format!("{var_name} is required but empty")));
+        return Err(StorageError::InvalidConfiguration(format!(
+            "{var_name} is required but empty"
+        )));
     }
     Ok(val)
 }
@@ -80,7 +79,10 @@ fn require_env_non_empty(var_name: &str) -> StorageResult<String> {
 #[cfg(feature = "s3")]
 fn warn_if_empty(var_name: &str, value: &str) {
     if value.is_empty() {
-        tracing::warn!(var = var_name, "Credential is empty; falling back to SDK default chain");
+        tracing::warn!(
+            var = var_name,
+            "Credential is empty; falling back to SDK default chain"
+        );
     }
 }
 
@@ -95,8 +97,11 @@ pub async fn from_env() -> StorageResult<Box<dyn StorageService>> {
 
     match backend {
         StorageBackend::Local => {
-            let local_config = config.into_local_config()
-                .ok_or_else(|| StorageError::InvalidConfiguration("Local storage configuration missing".to_string()))?;
+            let local_config = config.into_local_config().ok_or_else(|| {
+                StorageError::InvalidConfiguration(
+                    "Local storage configuration missing".to_string(),
+                )
+            })?;
             Ok(Box::new(crate::local::LocalStorage::new(local_config)?))
         }
         #[cfg(feature = "s3")]
@@ -119,18 +124,18 @@ pub async fn from_env() -> StorageResult<Box<dyn StorageService>> {
                 bucket,
                 endpoint: std::env::var("S3_ENDPOINT").ok(),
                 base_path: config.base_path.clone(),
-                path_style: std::env::var("S3_PATH_STYLE").map(|v| v == "true").unwrap_or(false),
+                path_style: std::env::var("S3_PATH_STYLE")
+                    .map(|v| v == "true")
+                    .unwrap_or(false),
                 ..Default::default()
             };
             Ok(Box::new(crate::s3::S3Storage::new(s3_config).await?))
         }
         #[cfg(not(feature = "s3"))]
-        StorageBackend::S3 => {
-            Err(StorageError::UnsupportedOperation {
-                operation: "storage creation".to_string(),
-                backend: "s3 (enable the 's3' feature)".to_string(),
-            })
-        }
+        StorageBackend::S3 => Err(StorageError::UnsupportedOperation {
+            operation: "storage creation".to_string(),
+            backend: "s3 (enable the 's3' feature)".to_string(),
+        }),
         #[cfg(feature = "s3")]
         StorageBackend::MinIO => {
             let endpoint = require_env_non_empty("MINIO_ENDPOINT")?;
@@ -142,12 +147,14 @@ pub async fn from_env() -> StorageResult<Box<dyn StorageService>> {
                 .unwrap_or_default();
             if access_key.is_empty() {
                 return Err(StorageError::InvalidConfiguration(
-                    "MINIO_ACCESS_KEY (or AWS_ACCESS_KEY_ID) is required for MinIO backend".to_string(),
+                    "MINIO_ACCESS_KEY (or AWS_ACCESS_KEY_ID) is required for MinIO backend"
+                        .to_string(),
                 ));
             }
             if secret_key.is_empty() {
                 return Err(StorageError::InvalidConfiguration(
-                    "MINIO_SECRET_KEY (or AWS_SECRET_ACCESS_KEY) is required for MinIO backend".to_string(),
+                    "MINIO_SECRET_KEY (or AWS_SECRET_ACCESS_KEY) is required for MinIO backend"
+                        .to_string(),
                 ));
             }
             let bucket = std::env::var("MINIO_BUCKET").unwrap_or_else(|_| config.bucket.clone());
@@ -166,27 +173,23 @@ pub async fn from_env() -> StorageResult<Box<dyn StorageService>> {
                 base_path: config.base_path.clone(),
                 ..Default::default()
             };
-            Ok(Box::new(crate::minio::MinIOStorage::new(minio_config).await?))
+            Ok(Box::new(
+                crate::minio::MinIOStorage::new(minio_config).await?,
+            ))
         }
         #[cfg(not(feature = "s3"))]
-        StorageBackend::MinIO => {
-            Err(StorageError::UnsupportedOperation {
-                operation: "storage creation".to_string(),
-                backend: "minio (enable the 's3' feature)".to_string(),
-            })
-        }
-        StorageBackend::AzureBlob => {
-            Err(StorageError::UnsupportedOperation {
-                operation: "storage creation".to_string(),
-                backend: "azure_blob".to_string(),
-            })
-        }
-        StorageBackend::GCS => {
-            Err(StorageError::UnsupportedOperation {
-                operation: "storage creation".to_string(),
-                backend: "gcs (not yet implemented)".to_string(),
-            })
-        }
+        StorageBackend::MinIO => Err(StorageError::UnsupportedOperation {
+            operation: "storage creation".to_string(),
+            backend: "minio (enable the 's3' feature)".to_string(),
+        }),
+        StorageBackend::AzureBlob => Err(StorageError::UnsupportedOperation {
+            operation: "storage creation".to_string(),
+            backend: "azure_blob".to_string(),
+        }),
+        StorageBackend::GCS => Err(StorageError::UnsupportedOperation {
+            operation: "storage creation".to_string(),
+            backend: "gcs (not yet implemented)".to_string(),
+        }),
     }
 }
 
@@ -253,15 +256,24 @@ mod tests {
         assert_eq!(detect_mime_type("test.txt"), "text/plain");
         assert_eq!(detect_mime_type("test.json"), "application/json");
         assert_eq!(detect_mime_type("test.jpg"), "image/jpeg");
-        assert_eq!(detect_mime_type("unknown.totally_unknown_ext"), "application/octet-stream");
+        assert_eq!(
+            detect_mime_type("unknown.totally_unknown_ext"),
+            "application/octet-stream"
+        );
     }
 
     #[test]
     fn test_filename_sanitization() {
         assert_eq!(sanitize_filename("normal_file.txt"), "normal_file.txt");
         assert_eq!(sanitize_filename("file/with\\slashes"), "file/with_slashes");
-        assert_eq!(sanitize_filename("../parent/directory"), "_parent/parent/directory");
-        assert_eq!(sanitize_filename("file:with*special?chars"), "file_with_special_chars");
+        assert_eq!(
+            sanitize_filename("../parent/directory"),
+            "_parent/parent/directory"
+        );
+        assert_eq!(
+            sanitize_filename("file:with*special?chars"),
+            "file_with_special_chars"
+        );
         assert_eq!(sanitize_filename(""), "file");
     }
 

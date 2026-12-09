@@ -32,7 +32,6 @@ pub enum StorageError {
     #[error("Network error: {0}")]
     NetworkError(String),
 
-    
     /// Local filesystem error
     #[error("Filesystem error: {0}")]
     FilesystemError(#[from] std::io::Error),
@@ -55,17 +54,11 @@ pub enum StorageError {
 
     /// File too large
     #[error("File too large: {size} bytes, maximum allowed: {max_size} bytes")]
-    FileTooLarge {
-        size: u64,
-        max_size: u64,
-    },
+    FileTooLarge { size: u64, max_size: u64 },
 
     /// Checksum mismatch
     #[error("Checksum mismatch: expected {expected}, got {actual}")]
-    ChecksumMismatch {
-        expected: String,
-        actual: String,
-    },
+    ChecksumMismatch { expected: String, actual: String },
 
     /// Upload interrupted
     #[error("Upload interrupted: {0}")]
@@ -89,16 +82,11 @@ pub enum StorageError {
 
     /// Storage quota exceeded
     #[error("Storage quota exceeded: {used}/{limit} bytes")]
-    QuotaExceeded {
-        used: u64,
-        limit: u64,
-    },
+    QuotaExceeded { used: u64, limit: u64 },
 
     /// Rate limited
     #[error("Rate limited: try again in {retry_after} seconds")]
-    RateLimited {
-        retry_after: u64,
-    },
+    RateLimited { retry_after: u64 },
 
     /// Invalid range request
     #[error("Invalid range request: {0}")]
@@ -106,23 +94,15 @@ pub enum StorageError {
 
     /// Timeout error
     #[error("Operation timed out after {timeout} seconds")]
-    Timeout {
-        timeout: u64,
-    },
+    Timeout { timeout: u64 },
 
     /// Generic operation error
     #[error("Operation failed: {operation} - {message}")]
-    OperationFailed {
-        operation: String,
-        message: String,
-    },
+    OperationFailed { operation: String, message: String },
 
     /// Unsupported operation for backend
     #[error("Unsupported operation '{operation}' for backend '{backend}'")]
-    UnsupportedOperation {
-        operation: String,
-        backend: String,
-    },
+    UnsupportedOperation { operation: String, backend: String },
 
     /// S3 operation error
     #[error("S3 operation failed: {message}")]
@@ -145,10 +125,7 @@ pub enum StorageError {
 
     /// Security-related error
     #[error("Security error: {operation} - {message}")]
-    SecurityError {
-        operation: String,
-        message: String,
-    },
+    SecurityError { operation: String, message: String },
 
     /// Generic error
     #[error("{0}")]
@@ -179,14 +156,14 @@ impl StorageError {
         }
     }
 
-    
     /// Check if this is a retryable error
     pub fn is_retryable(&self) -> bool {
-        matches!(self,
+        matches!(
+            self,
             Self::NetworkError(_)
-            | Self::HttpError(_)
-            | Self::Timeout { .. }
-            | Self::RateLimited { .. }
+                | Self::HttpError(_)
+                | Self::Timeout { .. }
+                | Self::RateLimited { .. }
         )
     }
 
@@ -211,8 +188,7 @@ impl StorageError {
     /// Check if this is a server error (5xx)
     pub fn is_server_error(&self) -> bool {
         match self {
-            Self::NetworkError(_)
-            | Self::TemporaryStorageError(_) => true,
+            Self::NetworkError(_) | Self::TemporaryStorageError(_) => true,
             Self::HttpError(e) => e.status().is_some_and(|s| s.is_server_error()),
             _ => false,
         }
@@ -247,7 +223,10 @@ impl From<reqwest::Response> for StorageError {
             403 => Self::PermissionDenied(format!("Access denied to {}", url)),
             404 => Self::FileNotFound(format!("Resource not found at {}", url)),
             409 => Self::FileAlreadyExists(format!("Resource already exists at {}", url)),
-            413 => Self::FileTooLarge { size: 0, max_size: 0 },
+            413 => Self::FileTooLarge {
+                size: 0,
+                max_size: 0,
+            },
             416 => Self::InvalidRange("Invalid range request".to_string()),
             429 => Self::RateLimited { retry_after: 60 },
             500..=599 => Self::NetworkError(format!("Server error {} from {}", status, url)),

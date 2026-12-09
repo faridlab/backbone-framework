@@ -62,7 +62,7 @@
 #![warn(clippy::all)]
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, PoisonError, RwLock};
 
 use axum::{
     extract::{Request, State},
@@ -195,7 +195,9 @@ impl MaintenanceState {
     /// Snapshot of the current state for serialization (status endpoint and
     /// 503 body construction).
     pub fn snapshot(&self) -> MaintenanceSnapshot {
-        let d = self.details.read().expect("maintenance details lock poisoned");
+        // A panic while the lock was held cannot leave the details half-valid: each field is a
+        // plain assignment. Recover the guard rather than take the maintenance gate down with it.
+        let d = self.details.read().unwrap_or_else(PoisonError::into_inner);
         MaintenanceSnapshot {
             enabled: self.is_enabled(),
             message: d.message.clone(),
@@ -212,7 +214,7 @@ impl MaintenanceState {
     /// All field changes are applied under a single write lock so concurrent
     /// readers cannot observe a half-updated snapshot.
     pub fn apply_update(&self, update: MaintenanceUpdate) -> MaintenanceSnapshot {
-        let mut d = self.details.write().expect("maintenance details lock poisoned");
+        let mut d = self.details.write().unwrap_or_else(PoisonError::into_inner);
 
         if let Some(enabled) = update.enabled {
             let was = self.enabled.swap(enabled, Ordering::Relaxed);
@@ -408,6 +410,10 @@ fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     }
     acc == 0
 }
+
+#[cfg(test)]
+#[path = "lib_tests.rs"]
+mod poison_tests;
 
 #[cfg(test)]
 mod tests {

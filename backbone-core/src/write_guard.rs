@@ -126,8 +126,14 @@ mod transition_tests {
     #[tokio::test]
     async fn a_write_knows_whether_a_verb_performs_it() {
         let row = 1u8;
-        assert_eq!(WriteCtx::new(WriteKind::Update, Some(&row), Some(&row)).transition, None);
-        let inside = as_transition("post", async { WriteCtx::new(WriteKind::Update, Some(&row), Some(&row)).transition }).await;
+        assert_eq!(
+            WriteCtx::new(WriteKind::Update, Some(&row), Some(&row)).transition,
+            None
+        );
+        let inside = as_transition("post", async {
+            WriteCtx::new(WriteKind::Update, Some(&row), Some(&row)).transition
+        })
+        .await;
         assert_eq!(inside.as_deref(), Some("post"));
     }
 }

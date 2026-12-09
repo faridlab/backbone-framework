@@ -3,16 +3,14 @@
 //! Provides FIFO queue capabilities for both Redis and SQS backends, ensuring
 //! exact message ordering and deduplication semantics.
 
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Instant;
-use chrono::{DateTime, Utc};
-use serde::{Serialize, Deserialize};
 use tokio::sync::RwLock;
 
-use crate::{
-    QueueService, QueueMessage, QueueResult, QueueError,
-};
+use crate::{QueueError, QueueMessage, QueueResult, QueueService};
 use async_trait::async_trait;
 
 /// FIFO queue configuration
@@ -132,9 +130,7 @@ impl FifoQueueStats {
 
     /// Update group statistics
     pub fn update_group(&mut self, group_id: &str, processed: bool, processing_time_ms: u64) {
-        let stats = self.group_stats
-            .entry(group_id.to_string())
-            .or_default();
+        let stats = self.group_stats.entry(group_id.to_string()).or_default();
 
         stats.message_count += 1;
         stats.last_message_at = Some(Utc::now());
@@ -148,8 +144,9 @@ impl FifoQueueStats {
         // Update average processing time
         let total_processed = stats.processed_count + stats.failed_count;
         if total_processed > 0 {
-            stats.avg_processing_time_ms =
-                (stats.avg_processing_time_ms * (total_processed - 1) as f64 + processing_time_ms as f64)
+            stats.avg_processing_time_ms = (stats.avg_processing_time_ms
+                * (total_processed - 1) as f64
+                + processing_time_ms as f64)
                 / total_processed as f64;
         }
 
@@ -162,26 +159,40 @@ impl FifoQueueStats {
 
         // Clean message deduplication cache
         self.deduplication_cache.retain(|_, timestamp| {
-            now.signed_duration_since(*timestamp).num_seconds() < config.deduplication_window_seconds as i64
+            now.signed_duration_since(*timestamp).num_seconds()
+                < config.deduplication_window_seconds as i64
         });
 
         // Clean content deduplication cache
         self.content_deduplication_cache.retain(|_, timestamp| {
-            now.signed_duration_since(*timestamp).num_seconds() < config.content_deduplication_window_seconds as i64
+            now.signed_duration_since(*timestamp).num_seconds()
+                < config.content_deduplication_window_seconds as i64
         });
 
         // Limit cache sizes
         if self.deduplication_cache.len() > config.max_deduplicated_messages {
-            let entries_to_remove = self.deduplication_cache.len() - config.max_deduplicated_messages;
-            let keys_to_remove: Vec<_> = self.deduplication_cache.keys().take(entries_to_remove).cloned().collect();
+            let entries_to_remove =
+                self.deduplication_cache.len() - config.max_deduplicated_messages;
+            let keys_to_remove: Vec<_> = self
+                .deduplication_cache
+                .keys()
+                .take(entries_to_remove)
+                .cloned()
+                .collect();
             for key in keys_to_remove {
                 self.deduplication_cache.remove(&key);
             }
         }
 
         if self.content_deduplication_cache.len() > config.max_deduplicated_messages {
-            let entries_to_remove = self.content_deduplication_cache.len() - config.max_deduplicated_messages;
-            let keys_to_remove: Vec<_> = self.content_deduplication_cache.keys().take(entries_to_remove).cloned().collect();
+            let entries_to_remove =
+                self.content_deduplication_cache.len() - config.max_deduplicated_messages;
+            let keys_to_remove: Vec<_> = self
+                .content_deduplication_cache
+                .keys()
+                .take(entries_to_remove)
+                .cloned()
+                .collect();
             for key in keys_to_remove {
                 self.content_deduplication_cache.remove(&key);
             }
@@ -190,7 +201,12 @@ impl FifoQueueStats {
         // Limit group statistics
         if self.group_stats.len() > config.max_message_groups {
             let groups_to_remove = self.group_stats.len() - config.max_message_groups;
-            let keys_to_remove: Vec<_> = self.group_stats.keys().take(groups_to_remove).cloned().collect();
+            let keys_to_remove: Vec<_> = self
+                .group_stats
+                .keys()
+                .take(groups_to_remove)
+                .cloned()
+                .collect();
             for key in keys_to_remove {
                 self.group_stats.remove(&key);
             }
@@ -274,27 +290,26 @@ impl FifoQueueServiceWrapper {
         // Check for required FIFO fields
         if message.message_group_id.is_none() {
             return Err(QueueError::ConfigError(
-                "FIFO messages must have message_group_id".to_string()
+                "FIFO messages must have message_group_id".to_string(),
             ));
         }
 
-        if message.message_deduplication_id.is_none() {
+        let Some(dedup_id) = message.message_deduplication_id.as_ref() else {
             return Err(QueueError::ConfigError(
-                "FIFO messages must have message_deduplication_id".to_string()
+                "FIFO messages must have message_deduplication_id".to_string(),
             ));
-        }
+        };
 
         // Validate message deduplication ID format
-        let dedup_id = message.message_deduplication_id.as_ref().unwrap();
         if dedup_id.is_empty() {
             return Err(QueueError::ConfigError(
-                "message_deduplication_id cannot be empty".to_string()
+                "message_deduplication_id cannot be empty".to_string(),
             ));
         }
 
         if dedup_id.len() > 128 {
             return Err(QueueError::ConfigError(
-                "message_deduplication_id cannot exceed 128 characters".to_string()
+                "message_deduplication_id cannot exceed 128 characters".to_string(),
             ));
         }
 
@@ -327,9 +342,10 @@ impl FifoQueueService for FifoQueueServiceWrapper {
         // Check for message deduplication
         if let Some(ref dedup_id) = message.message_deduplication_id {
             if self.is_message_duplicated(dedup_id).await? {
-                return Err(QueueError::Other(
-                    format!("Message with deduplication ID {} already exists", dedup_id)
-                ));
+                return Err(QueueError::Other(format!(
+                    "Message with deduplication ID {} already exists",
+                    dedup_id
+                )));
             }
         }
 
@@ -338,38 +354,44 @@ impl FifoQueueService for FifoQueueServiceWrapper {
             let content_hash = Self::generate_content_hash(&message.payload);
             if self.is_content_duplicated(&content_hash).await? {
                 return Err(QueueError::Other(
-                    "Message with identical content already exists".to_string()
+                    "Message with identical content already exists".to_string(),
                 ));
             }
 
             // Store content hash in attributes
-            message.attributes.insert(
-                "content_hash".to_string(),
-                content_hash
-            );
+            message
+                .attributes
+                .insert("content_hash".to_string(), content_hash);
         }
 
         // Extract values we need before moving message
-        let group_id = message.message_group_id.as_ref().unwrap().clone();
-        let deduplication_id = message.message_deduplication_id.clone();
+        // Both are present: `validate_fifo_message` refused the message otherwise.
+        let missing =
+            |field: &str| QueueError::ConfigError(format!("FIFO messages must have {field}"));
+        let group_id = message
+            .message_group_id
+            .clone()
+            .ok_or_else(|| missing("message_group_id"))?;
+        let deduplication_id = message
+            .message_deduplication_id
+            .clone()
+            .ok_or_else(|| missing("message_deduplication_id"))?;
 
         // Generate sequence number for ordering
         let sequence_number = self.generate_sequence_number(&group_id).await?;
 
         // Add sequence number to attributes
-        message.attributes.insert(
-            "fifo_sequence".to_string(),
-            sequence_number.to_string()
-        );
+        message
+            .attributes
+            .insert("fifo_sequence".to_string(), sequence_number.to_string());
 
         // Add FIFO metadata
-        message.attributes.insert(
-            "fifo_group".to_string(),
-            group_id.clone()
-        );
+        message
+            .attributes
+            .insert("fifo_group".to_string(), group_id.clone());
         message.attributes.insert(
             "fifo_deduplication_id".to_string(),
-            deduplication_id.as_ref().unwrap().clone()
+            deduplication_id.clone(),
         );
 
         // Enqueue message
@@ -381,12 +403,9 @@ impl FifoQueueService for FifoQueueServiceWrapper {
             stats.total_groups += 1;
 
             // Add to deduplication cache
-            if let Some(dedup_id) = deduplication_id {
-                stats.deduplication_cache.insert(
-                    dedup_id.clone(),
-                    Utc::now()
-                );
-            }
+            stats
+                .deduplication_cache
+                .insert(deduplication_id, Utc::now());
 
             // Update group stats
             stats.update_group(&group_id, true, 0); // Processing time measured on dequeue
@@ -405,11 +424,9 @@ impl FifoQueueService for FifoQueueServiceWrapper {
 
         // Sort messages by group to maintain FIFO order within groups
         let mut sorted_messages = messages;
-        sorted_messages.sort_by(|a, b| {
-            let group_a = a.message_group_id.as_ref().unwrap();
-            let group_b = b.message_group_id.as_ref().unwrap();
-            group_a.cmp(group_b)
-        });
+        // Every message has a group id here (validated above), so comparing the options orders
+        // by the ids themselves.
+        sorted_messages.sort_by(|a, b| a.message_group_id.cmp(&b.message_group_id));
 
         // Process messages maintaining FIFO order
         for message in sorted_messages {
@@ -496,22 +513,27 @@ impl FifoQueueService for FifoQueueServiceWrapper {
         };
 
         let stats = self.stats.read().await;
-        Ok(stats.content_deduplication_cache.contains_key(&content_hash))
+        Ok(stats
+            .content_deduplication_cache
+            .contains_key(&content_hash))
     }
 
     async fn cleanup_deduplication(&self) -> QueueResult<u64> {
         let mut stats = self.stats.write().await;
         let now = Utc::now();
 
-        let initial_count = stats.deduplication_cache.len() + stats.content_deduplication_cache.len();
+        let initial_count =
+            stats.deduplication_cache.len() + stats.content_deduplication_cache.len();
 
         // Clean expired entries
         stats.deduplication_cache.retain(|_, timestamp| {
-            now.signed_duration_since(*timestamp).num_seconds() < self.config.deduplication_window_seconds as i64
+            now.signed_duration_since(*timestamp).num_seconds()
+                < self.config.deduplication_window_seconds as i64
         });
 
         stats.content_deduplication_cache.retain(|_, timestamp| {
-            now.signed_duration_since(*timestamp).num_seconds() < self.config.content_deduplication_window_seconds as i64
+            now.signed_duration_since(*timestamp).num_seconds()
+                < self.config.content_deduplication_window_seconds as i64
         });
 
         let final_count = stats.deduplication_cache.len() + stats.content_deduplication_cache.len();
@@ -531,7 +553,8 @@ pub mod utils {
             errors.push("Deduplication window must be greater than 0 seconds".to_string());
         }
 
-        if config.deduplication_window_seconds > 86400 * 7 { // 7 days
+        if config.deduplication_window_seconds > 86400 * 7 {
+            // 7 days
             errors.push("Deduplication window cannot exceed 7 days".to_string());
         }
 
@@ -544,7 +567,10 @@ pub mod utils {
         }
 
         if config.content_deduplication_window_seconds == 0 && config.enable_content_deduplication {
-            errors.push("Content deduplication window must be greater than 0 seconds when enabled".to_string());
+            errors.push(
+                "Content deduplication window must be greater than 0 seconds when enabled"
+                    .to_string(),
+            );
         }
 
         if config.max_deduplicated_messages == 0 {
@@ -595,4 +621,3 @@ pub mod utils {
 
 /// Message volume indicator for configuration
 pub use utils::MessageVolume;
-

@@ -27,8 +27,8 @@
 
 #![allow(deprecated)]
 
-use std::sync::Arc;
 use async_trait::async_trait;
+use std::sync::Arc;
 
 // ─── Handler trait ───────────────────────────────────────────────────────────
 
@@ -37,7 +37,10 @@ use async_trait::async_trait;
 /// - `Ctx` — entity-specific trigger context (e.g. `TriggerContext<Order>`)
 /// - `Evt` — trigger event type (e.g. `TriggerEvent`)
 #[async_trait]
-#[deprecated(since = "3.15.0", note = "nothing calls it; hook triggers run through backbone_core::write_hooks (the generated <Model>WriteHooks and <Model>Triggers)")]
+#[deprecated(
+    since = "3.15.0",
+    note = "nothing calls it; hook triggers run through backbone_core::write_hooks (the generated <Model>WriteHooks and <Model>Triggers)"
+)]
 pub trait TriggerHandler<Ctx, Evt>: Send + Sync {
     /// Events this handler responds to.
     fn events(&self) -> Vec<Evt>;
@@ -46,10 +49,14 @@ pub trait TriggerHandler<Ctx, Evt>: Send + Sync {
     async fn handle(&self, ctx: &Ctx) -> anyhow::Result<()>;
 
     /// Execution priority — lower values run first. Default: 0.
-    fn priority(&self) -> i32 { 0 }
+    fn priority(&self) -> i32 {
+        0
+    }
 
     /// Whether to keep dispatching after this handler errors. Default: false.
-    fn continue_on_error(&self) -> bool { false }
+    fn continue_on_error(&self) -> bool {
+        false
+    }
 }
 
 // ─── Shared event enum ───────────────────────────────────────────────────────
@@ -58,7 +65,10 @@ pub trait TriggerHandler<Ctx, Evt>: Send + Sync {
 ///
 /// Generated files use a type alias: `pub type OrderTriggerEvent = TriggerEvent;`
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[deprecated(since = "3.15.0", note = "nothing calls it; hook triggers run through backbone_core::write_hooks (the generated <Model>WriteHooks and <Model>Triggers)")]
+#[deprecated(
+    since = "3.15.0",
+    note = "nothing calls it; hook triggers run through backbone_core::write_hooks (the generated <Model>WriteHooks and <Model>Triggers)"
+)]
 pub enum TriggerEvent {
     BeforeCreate,
     AfterCreate,
@@ -66,14 +76,21 @@ pub enum TriggerEvent {
     AfterUpdate,
     BeforeDelete,
     AfterDelete,
-    OnTransition { from: String, to: String, transition: String },
+    OnTransition {
+        from: String,
+        to: String,
+        transition: String,
+    },
     OnEnterState(String),
     OnExitState(String),
 }
 
 impl TriggerEvent {
     pub fn is_before_event(&self) -> bool {
-        matches!(self, Self::BeforeCreate | Self::BeforeUpdate | Self::BeforeDelete)
+        matches!(
+            self,
+            Self::BeforeCreate | Self::BeforeUpdate | Self::BeforeDelete
+        )
     }
 }
 
@@ -81,7 +98,10 @@ impl TriggerEvent {
 
 /// Immutable trigger context passed to handlers.
 #[derive(Debug, Clone)]
-#[deprecated(since = "3.15.0", note = "nothing calls it; hook triggers run through backbone_core::write_hooks (the generated <Model>WriteHooks and <Model>Triggers)")]
+#[deprecated(
+    since = "3.15.0",
+    note = "nothing calls it; hook triggers run through backbone_core::write_hooks (the generated <Model>WriteHooks and <Model>Triggers)"
+)]
 pub struct TriggerContext<T: Clone> {
     pub event: TriggerEvent,
     pub entity: T,
@@ -92,7 +112,13 @@ pub struct TriggerContext<T: Clone> {
 
 impl<T: Clone> TriggerContext<T> {
     pub fn new(event: TriggerEvent, entity: T) -> Self {
-        Self { event, entity, previous: None, user_id: None, metadata: std::collections::HashMap::new() }
+        Self {
+            event,
+            entity,
+            previous: None,
+            user_id: None,
+            metadata: std::collections::HashMap::new(),
+        }
     }
 
     pub fn with_previous(mut self, previous: T) -> Self {
@@ -119,7 +145,10 @@ impl<T: Clone> TriggerContext<T> {
 
 /// Mutable trigger context for before-hooks that may modify the entity.
 #[derive(Debug)]
-#[deprecated(since = "3.15.0", note = "nothing calls it; hook triggers run through backbone_core::write_hooks (the generated <Model>WriteHooks and <Model>Triggers)")]
+#[deprecated(
+    since = "3.15.0",
+    note = "nothing calls it; hook triggers run through backbone_core::write_hooks (the generated <Model>WriteHooks and <Model>Triggers)"
+)]
 pub struct TriggerContextMut<T: Clone> {
     pub event: TriggerEvent,
     pub entity: T,
@@ -130,7 +159,13 @@ pub struct TriggerContextMut<T: Clone> {
 
 impl<T: Clone> TriggerContextMut<T> {
     pub fn new(event: TriggerEvent, entity: T) -> Self {
-        Self { event, entity, previous: None, user_id: None, metadata: std::collections::HashMap::new() }
+        Self {
+            event,
+            entity,
+            previous: None,
+            user_id: None,
+            metadata: std::collections::HashMap::new(),
+        }
     }
 
     pub fn into_entity(self) -> T {
@@ -153,11 +188,16 @@ impl<T: Clone> TriggerContextMut<T> {
 /// Shared executor for side-effect actions (email, notify, webhook, emit).
 ///
 /// All methods are stub implementations pending real integrations.
-#[deprecated(since = "3.15.0", note = "nothing calls it; hook triggers run through backbone_core::write_hooks (the generated <Model>WriteHooks and <Model>Triggers)")]
+#[deprecated(
+    since = "3.15.0",
+    note = "nothing calls it; hook triggers run through backbone_core::write_hooks (the generated <Model>WriteHooks and <Model>Triggers)"
+)]
 pub struct ActionExecutor;
 
 impl ActionExecutor {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 
     pub async fn send_email<C>(&self, _ctx: &C, template: &str) -> anyhow::Result<()> {
         tracing::info!("Sending email with template: {}", template);
@@ -181,20 +221,27 @@ impl ActionExecutor {
 }
 
 impl Default for ActionExecutor {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 // ─── Generic registry ────────────────────────────────────────────────────────
 
 /// Registry that dispatches trigger events to registered handlers.
-#[deprecated(since = "3.15.0", note = "nothing calls it; hook triggers run through backbone_core::write_hooks (the generated <Model>WriteHooks and <Model>Triggers)")]
+#[deprecated(
+    since = "3.15.0",
+    note = "nothing calls it; hook triggers run through backbone_core::write_hooks (the generated <Model>WriteHooks and <Model>Triggers)"
+)]
 pub struct TriggerRegistry<T: Clone + Send + Sync + 'static> {
     handlers: Vec<Arc<dyn TriggerHandler<TriggerContext<T>, TriggerEvent>>>,
 }
 
 impl<T: Clone + Send + Sync + 'static> TriggerRegistry<T> {
     pub fn new() -> Self {
-        Self { handlers: Vec::new() }
+        Self {
+            handlers: Vec::new(),
+        }
     }
 
     pub fn register(&mut self, handler: Arc<dyn TriggerHandler<TriggerContext<T>, TriggerEvent>>) {
@@ -204,7 +251,11 @@ impl<T: Clone + Send + Sync + 'static> TriggerRegistry<T> {
 
     pub async fn execute(&self, ctx: &TriggerContext<T>) -> anyhow::Result<()> {
         for handler in &self.handlers {
-            if !handler.events().iter().any(|e| event_matches(e, &ctx.event)) {
+            if !handler
+                .events()
+                .iter()
+                .any(|e| event_matches(e, &ctx.event))
+            {
                 continue;
             }
             match handler.handle(ctx).await {
@@ -239,21 +290,25 @@ impl<T: Clone + Send + Sync + 'static> TriggerRegistry<T> {
 }
 
 impl<T: Clone + Send + Sync + 'static> Default for TriggerRegistry<T> {
-    fn default() -> Self { Self::with_defaults() }
+    fn default() -> Self {
+        Self::with_defaults()
+    }
 }
 
 fn event_matches(a: &TriggerEvent, b: &TriggerEvent) -> bool {
     match (a, b) {
-        (TriggerEvent::BeforeCreate,  TriggerEvent::BeforeCreate)  => true,
-        (TriggerEvent::AfterCreate,   TriggerEvent::AfterCreate)   => true,
-        (TriggerEvent::BeforeUpdate,  TriggerEvent::BeforeUpdate)  => true,
-        (TriggerEvent::AfterUpdate,   TriggerEvent::AfterUpdate)   => true,
-        (TriggerEvent::BeforeDelete,  TriggerEvent::BeforeDelete)  => true,
-        (TriggerEvent::AfterDelete,   TriggerEvent::AfterDelete)   => true,
+        (TriggerEvent::BeforeCreate, TriggerEvent::BeforeCreate) => true,
+        (TriggerEvent::AfterCreate, TriggerEvent::AfterCreate) => true,
+        (TriggerEvent::BeforeUpdate, TriggerEvent::BeforeUpdate) => true,
+        (TriggerEvent::AfterUpdate, TriggerEvent::AfterUpdate) => true,
+        (TriggerEvent::BeforeDelete, TriggerEvent::BeforeDelete) => true,
+        (TriggerEvent::AfterDelete, TriggerEvent::AfterDelete) => true,
         (TriggerEvent::OnEnterState(x), TriggerEvent::OnEnterState(y)) => x == y,
-        (TriggerEvent::OnExitState(x),  TriggerEvent::OnExitState(y))  => x == y,
-        (TriggerEvent::OnTransition { transition: t1, .. },
-         TriggerEvent::OnTransition { transition: t2, .. }) => t1 == t2,
+        (TriggerEvent::OnExitState(x), TriggerEvent::OnExitState(y)) => x == y,
+        (
+            TriggerEvent::OnTransition { transition: t1, .. },
+            TriggerEvent::OnTransition { transition: t2, .. },
+        ) => t1 == t2,
         _ => false,
     }
 }

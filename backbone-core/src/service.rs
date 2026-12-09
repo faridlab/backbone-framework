@@ -33,7 +33,9 @@ use std::collections::HashMap;
 use std::marker::PhantomData;
 use std::sync::Arc;
 
-use backbone_messaging::crud_event::{CrudEvent, CrudEventPublisher, EventMetadata, NoOpCrudEventPublisher};
+use backbone_messaging::crud_event::{
+    CrudEvent, CrudEventPublisher, EventMetadata, NoOpCrudEventPublisher,
+};
 
 use crate::persistence::traits::{CrudRepository, PersistentEntity, RepositoryError};
 use crate::write_hooks::{Change, NoWriteHooks, WriteCtx, WriteHooks};
@@ -339,7 +341,10 @@ where
             let Some(value) = after_obj.get(reference.field).filter(|v| !v.is_null()) else {
                 continue;
             };
-            if before_obj.as_ref().is_some_and(|b| b.get(reference.field) == Some(value)) {
+            if before_obj
+                .as_ref()
+                .is_some_and(|b| b.get(reference.field) == Some(value))
+            {
                 continue;
             }
             let visible = self
@@ -432,9 +437,12 @@ where
             .atomically(async {
                 let ctx = self.write_ctx();
                 let mut entity = E::from_create_dto(dto)?;
-                self.consult(crate::write_guard::WriteKind::Create, None, Some(&entity)).await?;
+                self.consult(crate::write_guard::WriteKind::Create, None, Some(&entity))
+                    .await?;
                 self.lifecycle.before_create(&mut entity).await?;
-                self.hooks.before(&ctx, &mut Change::Created { after: &mut entity }).await?;
+                self.hooks
+                    .before(&ctx, &mut Change::Created { after: &mut entity })
+                    .await?;
                 self.check_references(None, &entity).await?;
                 let mut saved = self
                     .repository
@@ -442,10 +450,15 @@ where
                     .await
                     .map_err(ServiceError::Repository)?;
                 self.lifecycle.after_create(&saved).await?;
-                self.hooks.after(&ctx, &Change::Created { after: &mut saved }).await?;
+                self.hooks
+                    .after(&ctx, &Change::Created { after: &mut saved })
+                    .await?;
 
                 let meta = EventMetadata::new(saved.entity_id(), std::any::type_name::<E>());
-                let event = CrudEvent::Created { entity: saved.clone(), metadata: meta };
+                let event = CrudEvent::Created {
+                    entity: saved.clone(),
+                    metadata: meta,
+                };
                 Ok((saved, vec![event]))
             })
             .await?;
@@ -474,9 +487,16 @@ where
                 };
                 let mut updated = before.clone().apply_update(dto)?;
                 refuse_protected_changes::<E>(&as_object(&before)?, &as_object(&updated)?)?;
-                self.consult(crate::write_guard::WriteKind::Update, Some(&before), Some(&updated)).await?;
+                self.consult(
+                    crate::write_guard::WriteKind::Update,
+                    Some(&before),
+                    Some(&updated),
+                )
+                .await?;
                 self.lifecycle.before_update(&mut updated).await?;
-                self.hooks.before(&ctx, &mut Change::update(&before, &mut updated)).await?;
+                self.hooks
+                    .before(&ctx, &mut Change::update(&before, &mut updated))
+                    .await?;
                 self.check_references(Some(&before), &updated).await?;
                 // The same changed-fields, live-row-only save as `partial_update`.
                 let Some(mut saved) = self
@@ -488,10 +508,16 @@ where
                     return Ok(None);
                 };
                 self.lifecycle.after_update(&saved).await?;
-                self.hooks.after(&ctx, &Change::update(&before, &mut saved)).await?;
+                self.hooks
+                    .after(&ctx, &Change::update(&before, &mut saved))
+                    .await?;
 
                 let meta = EventMetadata::new(saved.entity_id(), std::any::type_name::<E>());
-                let event = CrudEvent::Updated { before, after: saved.clone(), metadata: meta };
+                let event = CrudEvent::Updated {
+                    before,
+                    after: saved.clone(),
+                    metadata: meta,
+                };
                 Ok(Some((saved, vec![event])))
             })
             .await?;
@@ -514,10 +540,17 @@ where
                 let Some(entity) = existing else {
                     return Ok((false, Vec::new()));
                 };
-                self.consult(crate::write_guard::WriteKind::Delete, Some(&entity), None).await?;
+                self.consult(crate::write_guard::WriteKind::Delete, Some(&entity), None)
+                    .await?;
                 self.lifecycle.before_delete(&entity).await?;
                 self.hooks
-                    .before(&ctx, &mut Change::Deleted { before: &entity, hard: false })
+                    .before(
+                        &ctx,
+                        &mut Change::Deleted {
+                            before: &entity,
+                            hard: false,
+                        },
+                    )
                     .await?;
                 let deleted = self
                     .repository
@@ -529,11 +562,23 @@ where
                     return Ok((false, Vec::new()));
                 }
                 self.hooks
-                    .after(&ctx, &Change::Deleted { before: &entity, hard: false })
+                    .after(
+                        &ctx,
+                        &Change::Deleted {
+                            before: &entity,
+                            hard: false,
+                        },
+                    )
                     .await?;
 
                 let meta = EventMetadata::new(id, std::any::type_name::<E>());
-                Ok((true, vec![CrudEvent::SoftDeleted { entity, metadata: meta }]))
+                Ok((
+                    true,
+                    vec![CrudEvent::SoftDeleted {
+                        entity,
+                        metadata: meta,
+                    }],
+                ))
             })
             .await?;
         self.publish_all(events).await;
@@ -547,9 +592,12 @@ where
                 let Some(trashed) = self.get_deleted_by_id(id).await? else {
                     return Ok((None, Vec::new()));
                 };
-                self.consult(crate::write_guard::WriteKind::Restore, Some(&trashed), None).await?;
+                self.consult(crate::write_guard::WriteKind::Restore, Some(&trashed), None)
+                    .await?;
                 self.lifecycle.before_restore(&trashed).await?;
-                self.hooks.before(&ctx, &mut Change::Restored { entity: &trashed }).await?;
+                self.hooks
+                    .before(&ctx, &mut Change::Restored { entity: &trashed })
+                    .await?;
                 let restored = self
                     .repository
                     .restore(id)
@@ -560,7 +608,10 @@ where
                 if let Some(ref entity) = restored {
                     self.hooks.after(&ctx, &Change::Restored { entity }).await?;
                     let meta = EventMetadata::new(entity.entity_id(), std::any::type_name::<E>());
-                    events.push(CrudEvent::Restored { entity: entity.clone(), metadata: meta });
+                    events.push(CrudEvent::Restored {
+                        entity: entity.clone(),
+                        metadata: meta,
+                    });
                 }
                 Ok((restored, events))
             })
@@ -576,10 +627,21 @@ where
                 let Some(entity) = self.get_deleted_by_id(id).await? else {
                     return Ok((false, Vec::new()));
                 };
-                self.consult(crate::write_guard::WriteKind::HardDelete, Some(&entity), None).await?;
+                self.consult(
+                    crate::write_guard::WriteKind::HardDelete,
+                    Some(&entity),
+                    None,
+                )
+                .await?;
                 self.lifecycle.before_hard_delete(&entity).await?;
                 self.hooks
-                    .before(&ctx, &mut Change::Deleted { before: &entity, hard: true })
+                    .before(
+                        &ctx,
+                        &mut Change::Deleted {
+                            before: &entity,
+                            hard: true,
+                        },
+                    )
                     .await?;
                 let deleted = self
                     .repository
@@ -590,11 +652,20 @@ where
                     return Ok((false, Vec::new()));
                 }
                 self.hooks
-                    .after(&ctx, &Change::Deleted { before: &entity, hard: true })
+                    .after(
+                        &ctx,
+                        &Change::Deleted {
+                            before: &entity,
+                            hard: true,
+                        },
+                    )
                     .await?;
 
                 let meta = EventMetadata::new(id, std::any::type_name::<E>());
-                let event = CrudEvent::HardDeleted { entity_id: id.to_string(), metadata: meta };
+                let event = CrudEvent::HardDeleted {
+                    entity_id: id.to_string(),
+                    metadata: meta,
+                };
                 Ok((true, vec![event]))
             })
             .await?;
@@ -602,11 +673,7 @@ where
         Ok(deleted)
     }
 
-    pub async fn list_deleted(
-        &self,
-        page: u32,
-        limit: u32,
-    ) -> ServiceResult<(Vec<E>, u64)> {
+    pub async fn list_deleted(&self, page: u32, limit: u32) -> ServiceResult<(Vec<E>, u64)> {
         self.repository
             .list_deleted(page, limit)
             .await
@@ -630,10 +697,21 @@ where
                     return Ok((0, Vec::new()));
                 }
                 for entity in &trashed {
-                    self.consult(crate::write_guard::WriteKind::HardDelete, Some(entity), None).await?;
+                    self.consult(
+                        crate::write_guard::WriteKind::HardDelete,
+                        Some(entity),
+                        None,
+                    )
+                    .await?;
                     self.lifecycle.before_hard_delete(entity).await?;
                     self.hooks
-                        .before(&ctx, &mut Change::Deleted { before: entity, hard: true })
+                        .before(
+                            &ctx,
+                            &mut Change::Deleted {
+                                before: entity,
+                                hard: true,
+                            },
+                        )
                         .await?;
                 }
                 let ids: Vec<String> = trashed.iter().map(|e| e.entity_id()).collect();
@@ -644,7 +722,13 @@ where
                     .map_err(ServiceError::Repository)?;
                 for entity in &trashed {
                     self.hooks
-                        .after(&ctx, &Change::Deleted { before: entity, hard: true })
+                        .after(
+                            &ctx,
+                            &Change::Deleted {
+                                before: entity,
+                                hard: true,
+                            },
+                        )
                         .await?;
                 }
                 Ok((affected, hard_deleted_events::<E>(&ids)))
@@ -780,9 +864,16 @@ where
                     return Ok(None);
                 };
                 let mut patched = merge_patch(&before, fields)?;
-                self.consult(crate::write_guard::WriteKind::Update, Some(&before), Some(&patched)).await?;
+                self.consult(
+                    crate::write_guard::WriteKind::Update,
+                    Some(&before),
+                    Some(&patched),
+                )
+                .await?;
                 self.lifecycle.before_update(&mut patched).await?;
-                self.hooks.before(&ctx, &mut Change::update(&before, &mut patched)).await?;
+                self.hooks
+                    .before(&ctx, &mut Change::update(&before, &mut patched))
+                    .await?;
                 self.check_references(Some(&before), &patched).await?;
                 // Only the fields this write changed are saved, and only while the row is still
                 // live: see `CrudRepository::update_changed`. A row deleted since the read
@@ -796,10 +887,16 @@ where
                     return Ok(None);
                 };
                 self.lifecycle.after_update(&saved).await?;
-                self.hooks.after(&ctx, &Change::update(&before, &mut saved)).await?;
+                self.hooks
+                    .after(&ctx, &Change::update(&before, &mut saved))
+                    .await?;
 
                 let meta = EventMetadata::new(saved.entity_id(), std::any::type_name::<E>());
-                let event = CrudEvent::Updated { before, after: saved.clone(), metadata: meta };
+                let event = CrudEvent::Updated {
+                    before,
+                    after: saved.clone(),
+                    metadata: meta,
+                };
                 Ok(Some((saved, vec![event])))
             })
             .await?;
@@ -831,7 +928,10 @@ where
                     self.consult(crate::write_guard::WriteKind::Create, None, Some(&entity))
                         .await
                         .map_err(at)?;
-                    self.lifecycle.before_create(&mut entity).await.map_err(at)?;
+                    self.lifecycle
+                        .before_create(&mut entity)
+                        .await
+                        .map_err(at)?;
                     self.hooks
                         .before(&ctx, &mut Change::Created { after: &mut entity })
                         .await
@@ -847,9 +947,14 @@ where
                 let mut events = Vec::with_capacity(saved.len());
                 for entity in saved.iter_mut() {
                     self.lifecycle.after_create(entity).await?;
-                    self.hooks.after(&ctx, &Change::Created { after: entity }).await?;
+                    self.hooks
+                        .after(&ctx, &Change::Created { after: entity })
+                        .await?;
                     let meta = EventMetadata::new(entity.entity_id(), std::any::type_name::<E>());
-                    events.push(CrudEvent::Created { entity: entity.clone(), metadata: meta });
+                    events.push(CrudEvent::Created {
+                        entity: entity.clone(),
+                        metadata: meta,
+                    });
                 }
                 Ok((saved, events))
             })
@@ -885,14 +990,23 @@ where
                         .map_err(ServiceError::Repository)?
                     {
                         Some(e) => entities.push(e),
-                        None => return Err(ServiceError::Validation(format!("id '{id}' not found"))),
+                        None => {
+                            return Err(ServiceError::Validation(format!("id '{id}' not found")))
+                        }
                     }
                 }
                 for entity in &entities {
-                    self.consult(crate::write_guard::WriteKind::Delete, Some(entity), None).await?;
+                    self.consult(crate::write_guard::WriteKind::Delete, Some(entity), None)
+                        .await?;
                     self.lifecycle.before_delete(entity).await?;
                     self.hooks
-                        .before(&ctx, &mut Change::Deleted { before: entity, hard: false })
+                        .before(
+                            &ctx,
+                            &mut Change::Deleted {
+                                before: entity,
+                                hard: false,
+                            },
+                        )
                         .await?;
                 }
                 let affected = self
@@ -904,10 +1018,19 @@ where
                 for (id, entity) in ids.iter().zip(entities.into_iter()) {
                     self.lifecycle.after_delete(id).await?;
                     self.hooks
-                        .after(&ctx, &Change::Deleted { before: &entity, hard: false })
+                        .after(
+                            &ctx,
+                            &Change::Deleted {
+                                before: &entity,
+                                hard: false,
+                            },
+                        )
                         .await?;
                     let meta = EventMetadata::new(id, std::any::type_name::<E>());
-                    events.push(CrudEvent::SoftDeleted { entity, metadata: meta });
+                    events.push(CrudEvent::SoftDeleted {
+                        entity,
+                        metadata: meta,
+                    });
                 }
                 Ok((affected, events))
             })
@@ -927,9 +1050,12 @@ where
                 // the trash is left to the repository's atomic check below.
                 for id in &ids {
                     if let Some(trashed) = self.get_deleted_by_id(id).await? {
-                        self.consult(crate::write_guard::WriteKind::Restore, Some(&trashed), None).await?;
+                        self.consult(crate::write_guard::WriteKind::Restore, Some(&trashed), None)
+                            .await?;
                         self.lifecycle.before_restore(&trashed).await?;
-                        self.hooks.before(&ctx, &mut Change::Restored { entity: &trashed }).await?;
+                        self.hooks
+                            .before(&ctx, &mut Change::Restored { entity: &trashed })
+                            .await?;
                     }
                 }
                 let restored = self
@@ -946,12 +1072,19 @@ where
     }
 
     /// Run the after-hooks of each restored row and build its `Restored` event.
-    async fn restored_events(&self, ctx: &WriteCtx, restored: &[E]) -> ServiceResult<Vec<CrudEvent<E>>> {
+    async fn restored_events(
+        &self,
+        ctx: &WriteCtx,
+        restored: &[E],
+    ) -> ServiceResult<Vec<CrudEvent<E>>> {
         let mut events = Vec::with_capacity(restored.len());
         for entity in restored {
             self.hooks.after(ctx, &Change::Restored { entity }).await?;
             let meta = EventMetadata::new(entity.entity_id(), std::any::type_name::<E>());
-            events.push(CrudEvent::Restored { entity: entity.clone(), metadata: meta });
+            events.push(CrudEvent::Restored {
+                entity: entity.clone(),
+                metadata: meta,
+            });
         }
         Ok(events)
     }
@@ -972,9 +1105,12 @@ where
                     return Ok((0, Vec::new()));
                 }
                 for entity in &trashed {
-                    self.consult(crate::write_guard::WriteKind::Restore, Some(entity), None).await?;
+                    self.consult(crate::write_guard::WriteKind::Restore, Some(entity), None)
+                        .await?;
                     self.lifecycle.before_restore(entity).await?;
-                    self.hooks.before(&ctx, &mut Change::Restored { entity }).await?;
+                    self.hooks
+                        .before(&ctx, &mut Change::Restored { entity })
+                        .await?;
                 }
                 let ids: Vec<String> = trashed.iter().map(|e| e.entity_id()).collect();
                 let restored = self
@@ -1005,10 +1141,21 @@ where
                 let mut seen = Vec::new();
                 for id in &ids {
                     if let Some(trashed) = self.get_deleted_by_id(id).await? {
-                        self.consult(crate::write_guard::WriteKind::HardDelete, Some(&trashed), None).await?;
+                        self.consult(
+                            crate::write_guard::WriteKind::HardDelete,
+                            Some(&trashed),
+                            None,
+                        )
+                        .await?;
                         self.lifecycle.before_hard_delete(&trashed).await?;
                         self.hooks
-                            .before(&ctx, &mut Change::Deleted { before: &trashed, hard: true })
+                            .before(
+                                &ctx,
+                                &mut Change::Deleted {
+                                    before: &trashed,
+                                    hard: true,
+                                },
+                            )
                             .await?;
                         seen.push(trashed);
                     }
@@ -1020,7 +1167,13 @@ where
                     .map_err(ServiceError::Repository)?;
                 for trashed in &seen {
                     self.hooks
-                        .after(&ctx, &Change::Deleted { before: trashed, hard: true })
+                        .after(
+                            &ctx,
+                            &Change::Deleted {
+                                before: trashed,
+                                hard: true,
+                            },
+                        )
                         .await?;
                 }
                 Ok((affected, hard_deleted_events::<E>(&ids)))
@@ -1054,9 +1207,16 @@ where
                     };
                     let mut updated = before.clone().apply_update(dto)?;
                     refuse_protected_changes::<E>(&as_object(&before)?, &as_object(&updated)?)?;
-                    self.consult(crate::write_guard::WriteKind::Update, Some(&before), Some(&updated)).await?;
+                    self.consult(
+                        crate::write_guard::WriteKind::Update,
+                        Some(&before),
+                        Some(&updated),
+                    )
+                    .await?;
                     self.lifecycle.before_update(&mut updated).await?;
-                    self.hooks.before(&ctx, &mut Change::update(&before, &mut updated)).await?;
+                    self.hooks
+                        .before(&ctx, &mut Change::update(&before, &mut updated))
+                        .await?;
                     self.check_references(Some(&before), &updated)
                         .await
                         .map_err(|e| at_batch_index(e, index))?;
@@ -1090,9 +1250,15 @@ where
         let mut events = Vec::with_capacity(saved.len());
         for (before, after) in befores.into_iter().zip(saved.iter_mut()) {
             self.lifecycle.after_update(after).await?;
-            self.hooks.after(ctx, &Change::update(&before, after)).await?;
+            self.hooks
+                .after(ctx, &Change::update(&before, after))
+                .await?;
             let meta = EventMetadata::new(after.entity_id(), std::any::type_name::<E>());
-            events.push(CrudEvent::Updated { before, after: after.clone(), metadata: meta });
+            events.push(CrudEvent::Updated {
+                before,
+                after: after.clone(),
+                metadata: meta,
+            });
         }
         Ok(events)
     }
@@ -1126,9 +1292,16 @@ where
                         return Err(ServiceError::Validation(format!("id '{id}' not found")));
                     };
                     let mut patched = merge_patch(&before, fields)?;
-                    self.consult(crate::write_guard::WriteKind::Update, Some(&before), Some(&patched)).await?;
+                    self.consult(
+                        crate::write_guard::WriteKind::Update,
+                        Some(&before),
+                        Some(&patched),
+                    )
+                    .await?;
                     self.lifecycle.before_update(&mut patched).await?;
-                    self.hooks.before(&ctx, &mut Change::update(&before, &mut patched)).await?;
+                    self.hooks
+                        .before(&ctx, &mut Change::update(&before, &mut patched))
+                        .await?;
                     self.check_references(Some(&before), &patched)
                         .await
                         .map_err(|e| at_batch_index(e, index))?;
@@ -1194,8 +1367,12 @@ where
             return Err(ServiceError::Validation(format!("id '{id}' not found")));
         };
         let mut patched = merge_patch(&before, fields)?;
-        self.consult_quietly(crate::write_guard::WriteKind::Update, Some(&before), Some(&patched))
-            .await?;
+        self.consult_quietly(
+            crate::write_guard::WriteKind::Update,
+            Some(&before),
+            Some(&patched),
+        )
+        .await?;
         self.lifecycle.before_update(&mut patched).await?;
         self.check_references(Some(&before), &patched).await?;
         Ok((before, patched))
@@ -1210,10 +1387,14 @@ where
 /// [`PersistentEntity::write_protected_fields`].
 pub const ALWAYS_WRITE_PROTECTED: &[&str] = &["id", "metadata"];
 
-fn as_object(entity: &impl serde::Serialize) -> ServiceResult<serde_json::Map<String, serde_json::Value>> {
+fn as_object(
+    entity: &impl serde::Serialize,
+) -> ServiceResult<serde_json::Map<String, serde_json::Value>> {
     match serde_json::to_value(entity).map_err(|e| ServiceError::Internal(e.to_string()))? {
         serde_json::Value::Object(map) => Ok(map),
-        _ => Err(ServiceError::Internal("an entity must serialize to a JSON object".into())),
+        _ => Err(ServiceError::Internal(
+            "an entity must serialize to a JSON object".into(),
+        )),
     }
 }
 
@@ -1279,7 +1460,10 @@ fn merge_patch<E: PersistentEntity>(
         .map_err(|e| patch_type_refusal(&e))?;
     let after_obj = as_object(&patched)?;
 
-    let mut unknown: Vec<String> = given.into_iter().filter(|k| !after_obj.contains_key(k)).collect();
+    let mut unknown: Vec<String> = given
+        .into_iter()
+        .filter(|k| !after_obj.contains_key(k))
+        .collect();
     if !unknown.is_empty() {
         unknown.sort();
         return Err(ServiceError::Violations(
@@ -1320,13 +1504,29 @@ fn patch_type_refusal(err: &serde_path_to_error::Error<serde_json::Error>) -> Se
         .strip_prefix("missing field `")
         .and_then(|rest| rest.split('`').next())
     {
-        let field_path = if path.is_empty() { field.to_string() } else { format!("{path}/{field}") };
-        crate::violation::Violation::new(field_path.clone(), "required", format!("{field_path} is required"))
+        let field_path = if path.is_empty() {
+            field.to_string()
+        } else {
+            format!("{path}/{field}")
+        };
+        crate::violation::Violation::new(
+            field_path.clone(),
+            "required",
+            format!("{field_path} is required"),
+        )
     } else if message.starts_with("invalid type: null") {
-        let subject = if path.is_empty() { "A value".to_string() } else { path.clone() };
+        let subject = if path.is_empty() {
+            "A value".to_string()
+        } else {
+            path.clone()
+        };
         crate::violation::Violation::new(path, "required", format!("{subject} is required"))
     } else {
-        let text = if path.is_empty() { message } else { format!("{path}: {message}") };
+        let text = if path.is_empty() {
+            message
+        } else {
+            format!("{path}: {message}")
+        };
         crate::violation::Violation::new(path, "invalid_value", text)
     };
     ServiceError::Violations(vec![violation])
@@ -1389,7 +1589,9 @@ fn hard_deleted_events<E: PersistentEntity>(ids: &[String]) -> Vec<CrudEvent<E>>
 /// repeats an id, so a stray duplicate would otherwise fail the whole batch.
 fn dedup_ids(ids: Vec<String>) -> Vec<String> {
     let mut seen = std::collections::HashSet::new();
-    ids.into_iter().filter(|id| seen.insert(id.clone())).collect()
+    ids.into_iter()
+        .filter(|id| seen.insert(id.clone()))
+        .collect()
 }
 
 /// Return the first id that appears more than once, if any. Used to reject
@@ -1434,7 +1636,8 @@ where
 
     fn violations_of(err: &ServiceError) -> Option<Vec<crate::violation::Violation>> {
         match err {
-            ServiceError::Violations(v) | ServiceError::Repository(RepositoryError::Violations(v)) => Some(v.clone()),
+            ServiceError::Violations(v)
+            | ServiceError::Repository(RepositoryError::Violations(v)) => Some(v.clone()),
             _ => None,
         }
     }
@@ -1648,7 +1851,9 @@ mod tests {
             // The shape the schema generator emits: a `const`, since a `const fn` call is not
             // promoted to a `'static` borrow on its own.
             const REFERENCES: &[crate::persistence::traits::Reference] =
-                &[crate::persistence::traits::Reference::new("owner_id", "owners", "id")];
+                &[crate::persistence::traits::Reference::new(
+                    "owner_id", "owners", "id",
+                )];
             REFERENCES
         }
         fn entity_id(&self) -> String {
@@ -1763,7 +1968,11 @@ mod tests {
         ) -> Result<Option<bool>, RepositoryError> {
             assert_eq!((table, column), ("owners", "id"));
             let visible = self.visible_owners.lock().unwrap();
-            Ok(Some(value.as_str().is_some_and(|v| visible.iter().any(|o| o == v))))
+            Ok(Some(
+                value
+                    .as_str()
+                    .is_some_and(|v| visible.iter().any(|o| o == v)),
+            ))
         }
 
         async fn create(&self, entity: Widget) -> Result<Widget, RepositoryError> {
@@ -1830,7 +2039,10 @@ mod tests {
             Ok(false)
         }
 
-        async fn find_by_id_including_deleted(&self, id: &str) -> Result<Option<Widget>, RepositoryError> {
+        async fn find_by_id_including_deleted(
+            &self,
+            id: &str,
+        ) -> Result<Option<Widget>, RepositoryError> {
             Ok(self.data.lock().await.iter().find(|w| w.id == id).cloned())
         }
 
@@ -1850,13 +2062,13 @@ mod tests {
             Ok(data.len() < before)
         }
 
-        async fn list(
-            &self,
-            page: u32,
-            limit: u32,
-        ) -> Result<(Vec<Widget>, u64), RepositoryError> {
+        async fn list(&self, page: u32, limit: u32) -> Result<(Vec<Widget>, u64), RepositoryError> {
             let data = self.data.lock().await;
-            let active: Vec<_> = data.iter().filter(|w| w.deleted_at.is_none()).cloned().collect();
+            let active: Vec<_> = data
+                .iter()
+                .filter(|w| w.deleted_at.is_none())
+                .cloned()
+                .collect();
             let total = active.len() as u64;
             let offset = ((page.saturating_sub(1)) as usize) * (limit as usize);
             let limit = limit as usize;
@@ -1870,7 +2082,11 @@ mod tests {
             limit: u32,
         ) -> Result<(Vec<Widget>, u64), RepositoryError> {
             let data = self.data.lock().await;
-            let deleted: Vec<_> = data.iter().filter(|w| w.deleted_at.is_some()).cloned().collect();
+            let deleted: Vec<_> = data
+                .iter()
+                .filter(|w| w.deleted_at.is_some())
+                .cloned()
+                .collect();
             let total = deleted.len() as u64;
             // Capped as the generated repositories cap a page.
             let limit = (limit as usize).min(100);
@@ -1923,8 +2139,12 @@ mod tests {
     #[tokio::test]
     async fn create_and_get_roundtrip() {
         let repo = Arc::new(InMemoryWidgetRepo::new());
-        let service: GenericCrudService<Widget, CreateWidgetDto, UpdateWidgetDto, InMemoryWidgetRepo> =
-            GenericCrudService::with_repository(repo);
+        let service: GenericCrudService<
+            Widget,
+            CreateWidgetDto,
+            UpdateWidgetDto,
+            InMemoryWidgetRepo,
+        > = GenericCrudService::with_repository(repo);
 
         let widget = service
             .create(CreateWidgetDto {
@@ -1943,8 +2163,15 @@ mod tests {
 
     #[async_trait]
     impl WriteHooks<Widget> for RecordingHooks {
-        async fn before(&self, _ctx: &WriteCtx, change: &mut Change<'_, Widget>) -> ServiceResult<()> {
-            self.0.lock().unwrap().push(format!("before {:?}", change.kind()));
+        async fn before(
+            &self,
+            _ctx: &WriteCtx,
+            change: &mut Change<'_, Widget>,
+        ) -> ServiceResult<()> {
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("before {:?}", change.kind()));
             match change {
                 Change::Created { after } if after.name == "refuse-before" => {
                     Err(ServiceError::Validation("refused by a hook".into()))
@@ -1959,7 +2186,10 @@ mod tests {
         }
 
         async fn after(&self, _ctx: &WriteCtx, change: &Change<'_, Widget>) -> ServiceResult<()> {
-            self.0.lock().unwrap().push(format!("after {:?}", change.kind()));
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("after {:?}", change.kind()));
             Ok(())
         }
     }
@@ -1968,12 +2198,28 @@ mod tests {
     async fn write_hooks_run_around_each_write_and_may_refuse_it() {
         let repo = Arc::new(InMemoryWidgetRepo::new());
         let hooks = Arc::new(RecordingHooks(Default::default()));
-        let service: GenericCrudService<Widget, CreateWidgetDto, UpdateWidgetDto, InMemoryWidgetRepo> =
-            GenericCrudService::with_repository(repo.clone()).with_write_hooks(hooks.clone());
+        let service: GenericCrudService<
+            Widget,
+            CreateWidgetDto,
+            UpdateWidgetDto,
+            InMemoryWidgetRepo,
+        > = GenericCrudService::with_repository(repo.clone()).with_write_hooks(hooks.clone());
 
-        let widget = service.create(CreateWidgetDto { name: "sprocket".into() }).await.unwrap();
-        assert_eq!(widget.note.as_deref(), Some("filled"), "a before-hook fills the row that is stored");
-        service.update(&widget.id, UpdateWidgetDto { name: "cog".into() }).await.unwrap();
+        let widget = service
+            .create(CreateWidgetDto {
+                name: "sprocket".into(),
+            })
+            .await
+            .unwrap();
+        assert_eq!(
+            widget.note.as_deref(),
+            Some("filled"),
+            "a before-hook fills the row that is stored"
+        );
+        service
+            .update(&widget.id, UpdateWidgetDto { name: "cog".into() })
+            .await
+            .unwrap();
         service.soft_delete(&widget.id).await.unwrap();
         service.restore(&widget.id).await.unwrap();
         assert_eq!(
@@ -1990,17 +2236,32 @@ mod tests {
             ]
         );
 
-        let refused = service.create(CreateWidgetDto { name: "refuse-before".into() }).await;
+        let refused = service
+            .create(CreateWidgetDto {
+                name: "refuse-before".into(),
+            })
+            .await;
         assert!(matches!(refused, Err(ServiceError::Validation(_))));
-        assert_eq!(repo.data.lock().await.len(), 1, "a refused write never reaches the repository");
+        assert_eq!(
+            repo.data.lock().await.len(),
+            1,
+            "a refused write never reaches the repository"
+        );
     }
 
     #[tokio::test]
     async fn a_service_without_hooks_behaves_as_before() {
         let repo = Arc::new(InMemoryWidgetRepo::new());
-        let service: GenericCrudService<Widget, CreateWidgetDto, UpdateWidgetDto, InMemoryWidgetRepo> =
-            GenericCrudService::with_repository(repo);
-        let created = service.bulk_create(vec![CreateWidgetDto { name: "a".into() }]).await.unwrap();
+        let service: GenericCrudService<
+            Widget,
+            CreateWidgetDto,
+            UpdateWidgetDto,
+            InMemoryWidgetRepo,
+        > = GenericCrudService::with_repository(repo);
+        let created = service
+            .bulk_create(vec![CreateWidgetDto { name: "a".into() }])
+            .await
+            .unwrap();
         assert_eq!(created.len(), 1);
         assert_eq!(created[0].note, None);
     }
@@ -2008,10 +2269,17 @@ mod tests {
     #[tokio::test]
     async fn soft_delete_hides_from_list() {
         let repo = Arc::new(InMemoryWidgetRepo::new());
-        let service: GenericCrudService<Widget, CreateWidgetDto, UpdateWidgetDto, InMemoryWidgetRepo> =
-            GenericCrudService::with_repository(repo);
+        let service: GenericCrudService<
+            Widget,
+            CreateWidgetDto,
+            UpdateWidgetDto,
+            InMemoryWidgetRepo,
+        > = GenericCrudService::with_repository(repo);
 
-        let w = service.create(CreateWidgetDto { name: "w".into() }).await.unwrap();
+        let w = service
+            .create(CreateWidgetDto { name: "w".into() })
+            .await
+            .unwrap();
         service.soft_delete(&w.id).await.unwrap();
 
         let (items, _) = service.list(1, 20, Default::default()).await.unwrap();
@@ -2024,10 +2292,17 @@ mod tests {
     #[tokio::test]
     async fn update_publishes_event_and_returns_new_entity() {
         let repo = Arc::new(InMemoryWidgetRepo::new());
-        let service: GenericCrudService<Widget, CreateWidgetDto, UpdateWidgetDto, InMemoryWidgetRepo> =
-            GenericCrudService::with_repository(repo);
+        let service: GenericCrudService<
+            Widget,
+            CreateWidgetDto,
+            UpdateWidgetDto,
+            InMemoryWidgetRepo,
+        > = GenericCrudService::with_repository(repo);
 
-        let w = service.create(CreateWidgetDto { name: "old".into() }).await.unwrap();
+        let w = service
+            .create(CreateWidgetDto { name: "old".into() })
+            .await
+            .unwrap();
         let updated = service
             .update(&w.id, UpdateWidgetDto { name: "new".into() })
             .await
@@ -2196,7 +2471,15 @@ mod tests {
         let service = svc();
         let mut ids = Vec::new();
         for n in 0..3 {
-            ids.push(service.create(CreateWidgetDto { name: format!("w{n}") }).await.unwrap().id);
+            ids.push(
+                service
+                    .create(CreateWidgetDto {
+                        name: format!("w{n}"),
+                    })
+                    .await
+                    .unwrap()
+                    .id,
+            );
         }
         let n = service.bulk_soft_delete(ids).await.unwrap();
         assert_eq!(n, 3);
@@ -2207,8 +2490,14 @@ mod tests {
     #[tokio::test]
     async fn bulk_soft_delete_is_all_or_nothing_on_missing_id() {
         let service = svc();
-        let a = service.create(CreateWidgetDto { name: "a".into() }).await.unwrap();
-        let b = service.create(CreateWidgetDto { name: "b".into() }).await.unwrap();
+        let a = service
+            .create(CreateWidgetDto { name: "a".into() })
+            .await
+            .unwrap();
+        let b = service
+            .create(CreateWidgetDto { name: "b".into() })
+            .await
+            .unwrap();
 
         // One id is missing → whole batch must be rejected with nothing deleted.
         let res = service
@@ -2225,12 +2514,23 @@ mod tests {
         let service = svc();
         let mut ids = Vec::new();
         for n in 0..3 {
-            ids.push(service.create(CreateWidgetDto { name: format!("w{n}") }).await.unwrap().id);
+            ids.push(
+                service
+                    .create(CreateWidgetDto {
+                        name: format!("w{n}"),
+                    })
+                    .await
+                    .unwrap()
+                    .id,
+            );
         }
         service.bulk_soft_delete(ids.clone()).await.unwrap();
 
         // Restore two explicitly.
-        let restored = service.bulk_restore(vec![ids[0].clone(), ids[1].clone()]).await.unwrap();
+        let restored = service
+            .bulk_restore(vec![ids[0].clone(), ids[1].clone()])
+            .await
+            .unwrap();
         assert_eq!(restored.len(), 2);
 
         // Restore the remaining one via restore_all.
@@ -2244,7 +2544,10 @@ mod tests {
     #[tokio::test]
     async fn bulk_update_is_all_or_nothing_on_missing_id() {
         let service = svc();
-        let a = service.create(CreateWidgetDto { name: "a".into() }).await.unwrap();
+        let a = service
+            .create(CreateWidgetDto { name: "a".into() })
+            .await
+            .unwrap();
 
         let res = service
             .bulk_update(vec![
@@ -2262,8 +2565,14 @@ mod tests {
     #[tokio::test]
     async fn bulk_partial_update_success() {
         let service = svc();
-        let a = service.create(CreateWidgetDto { name: "a".into() }).await.unwrap();
-        let b = service.create(CreateWidgetDto { name: "b".into() }).await.unwrap();
+        let a = service
+            .create(CreateWidgetDto { name: "a".into() })
+            .await
+            .unwrap();
+        let b = service
+            .create(CreateWidgetDto { name: "b".into() })
+            .await
+            .unwrap();
 
         let mut patch_a = std::collections::HashMap::new();
         patch_a.insert("name".to_string(), serde_json::json!("a2"));
@@ -2282,8 +2591,14 @@ mod tests {
     #[tokio::test]
     async fn bulk_soft_delete_tolerates_duplicate_ids() {
         let service = svc();
-        let a = service.create(CreateWidgetDto { name: "a".into() }).await.unwrap();
-        let b = service.create(CreateWidgetDto { name: "b".into() }).await.unwrap();
+        let a = service
+            .create(CreateWidgetDto { name: "a".into() })
+            .await
+            .unwrap();
+        let b = service
+            .create(CreateWidgetDto { name: "b".into() })
+            .await
+            .unwrap();
 
         // A repeated id must not fail the batch: ids are de-duplicated first.
         let n = service
@@ -2299,13 +2614,26 @@ mod tests {
     #[tokio::test]
     async fn bulk_update_rejects_duplicate_ids() {
         let service = svc();
-        let a = service.create(CreateWidgetDto { name: "a".into() }).await.unwrap();
+        let a = service
+            .create(CreateWidgetDto { name: "a".into() })
+            .await
+            .unwrap();
 
         // The same id mapped to two payloads is ambiguous → rejected, nothing written.
         let res = service
             .bulk_update(vec![
-                (a.id.clone(), UpdateWidgetDto { name: "first".into() }),
-                (a.id.clone(), UpdateWidgetDto { name: "second".into() }),
+                (
+                    a.id.clone(),
+                    UpdateWidgetDto {
+                        name: "first".into(),
+                    },
+                ),
+                (
+                    a.id.clone(),
+                    UpdateWidgetDto {
+                        name: "second".into(),
+                    },
+                ),
             ])
             .await;
         assert!(res.is_err());
@@ -2337,10 +2665,14 @@ mod tests {
         }
     }
 
-    type RekeyService = GenericCrudService<Widget, CreateWidgetDto, RekeyWidgetDto, InMemoryWidgetRepo>;
+    type RekeyService =
+        GenericCrudService<Widget, CreateWidgetDto, RekeyWidgetDto, InMemoryWidgetRepo>;
 
     fn patch(pairs: &[(&str, serde_json::Value)]) -> HashMap<String, serde_json::Value> {
-        pairs.iter().map(|(k, v)| (k.to_string(), v.clone())).collect()
+        pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.clone()))
+            .collect()
     }
 
     /// The refusal's message, whether the service refused with named
@@ -2356,42 +2688,82 @@ mod tests {
     #[tokio::test]
     async fn patch_rejects_a_field_the_entity_does_not_have() {
         let service = svc();
-        let w = service.create(CreateWidgetDto { name: "a".into() }).await.unwrap();
+        let w = service
+            .create(CreateWidgetDto { name: "a".into() })
+            .await
+            .unwrap();
 
-        let msg = validation_message(service.partial_update(&w.id, patch(&[("nmae", serde_json::json!("b"))])).await);
-        assert!(msg.contains("unknown_field") && msg.contains("nmae"), "{msg}");
+        let msg = validation_message(
+            service
+                .partial_update(&w.id, patch(&[("nmae", serde_json::json!("b"))]))
+                .await,
+        );
+        assert!(
+            msg.contains("unknown_field") && msg.contains("nmae"),
+            "{msg}"
+        );
         assert_eq!(service.get_by_id(&w.id).await.unwrap().unwrap().name, "a");
     }
 
     #[tokio::test]
     async fn patch_rejects_changing_the_id() {
         let service = svc();
-        let w = service.create(CreateWidgetDto { name: "a".into() }).await.unwrap();
+        let w = service
+            .create(CreateWidgetDto { name: "a".into() })
+            .await
+            .unwrap();
 
-        let msg = validation_message(service.partial_update(&w.id, patch(&[("id", serde_json::json!("other"))])).await);
-        assert!(msg.contains("field_not_writable") && msg.contains("id"), "{msg}");
+        let msg = validation_message(
+            service
+                .partial_update(&w.id, patch(&[("id", serde_json::json!("other"))]))
+                .await,
+        );
+        assert!(
+            msg.contains("field_not_writable") && msg.contains("id"),
+            "{msg}"
+        );
         assert!(service.get_by_id(&w.id).await.unwrap().is_some());
     }
 
     #[tokio::test]
     async fn patch_rejects_changing_a_field_the_entity_protects() {
         let service = svc();
-        let w = service.create(CreateWidgetDto { name: "a".into() }).await.unwrap();
+        let w = service
+            .create(CreateWidgetDto { name: "a".into() })
+            .await
+            .unwrap();
 
         let msg = validation_message(
-            service.partial_update(&w.id, patch(&[("secret_hash", serde_json::json!("h1"))])).await,
+            service
+                .partial_update(&w.id, patch(&[("secret_hash", serde_json::json!("h1"))]))
+                .await,
         );
-        assert!(msg.contains("field_not_writable") && msg.contains("secret_hash"), "{msg}");
-        assert_eq!(service.get_by_id(&w.id).await.unwrap().unwrap().secret_hash, "h0");
+        assert!(
+            msg.contains("field_not_writable") && msg.contains("secret_hash"),
+            "{msg}"
+        );
+        assert_eq!(
+            service.get_by_id(&w.id).await.unwrap().unwrap().secret_hash,
+            "h0"
+        );
     }
 
     #[tokio::test]
     async fn patch_accepts_a_protected_field_echoed_unchanged() {
         let service = svc();
-        let w = service.create(CreateWidgetDto { name: "a".into() }).await.unwrap();
+        let w = service
+            .create(CreateWidgetDto { name: "a".into() })
+            .await
+            .unwrap();
 
         let saved = service
-            .partial_update(&w.id, patch(&[("name", serde_json::json!("b")), ("secret_hash", serde_json::json!("h0"))]))
+            .partial_update(
+                &w.id,
+                patch(&[
+                    ("name", serde_json::json!("b")),
+                    ("secret_hash", serde_json::json!("h0")),
+                ]),
+            )
             .await
             .unwrap()
             .unwrap();
@@ -2401,27 +2773,59 @@ mod tests {
     #[tokio::test]
     async fn patch_sets_and_clears_an_optional_field_that_is_not_serialized_when_empty() {
         let service = svc();
-        let w = service.create(CreateWidgetDto { name: "a".into() }).await.unwrap();
+        let w = service
+            .create(CreateWidgetDto { name: "a".into() })
+            .await
+            .unwrap();
 
-        let set = service.partial_update(&w.id, patch(&[("note", serde_json::json!("hi"))])).await.unwrap().unwrap();
+        let set = service
+            .partial_update(&w.id, patch(&[("note", serde_json::json!("hi"))]))
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(set.note.as_deref(), Some("hi"));
-        let cleared = service.partial_update(&w.id, patch(&[("note", serde_json::Value::Null)])).await.unwrap().unwrap();
+        let cleared = service
+            .partial_update(&w.id, patch(&[("note", serde_json::Value::Null)]))
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(cleared.note, None);
     }
 
     #[tokio::test]
     async fn put_rejects_changing_a_field_the_entity_protects() {
-        let service: RekeyService = GenericCrudService::with_repository(Arc::new(InMemoryWidgetRepo::new()));
-        let w = service.create(CreateWidgetDto { name: "a".into() }).await.unwrap();
+        let service: RekeyService =
+            GenericCrudService::with_repository(Arc::new(InMemoryWidgetRepo::new()));
+        let w = service
+            .create(CreateWidgetDto { name: "a".into() })
+            .await
+            .unwrap();
 
         let msg = validation_message(
-            service.update(&w.id, RekeyWidgetDto { name: "b".into(), secret_hash: "h1".into() }).await,
+            service
+                .update(
+                    &w.id,
+                    RekeyWidgetDto {
+                        name: "b".into(),
+                        secret_hash: "h1".into(),
+                    },
+                )
+                .await,
         );
-        assert!(msg.contains("field_not_writable") && msg.contains("secret_hash"), "{msg}");
+        assert!(
+            msg.contains("field_not_writable") && msg.contains("secret_hash"),
+            "{msg}"
+        );
 
         // The same form echoing the stored value is an ordinary edit.
         let saved = service
-            .update(&w.id, RekeyWidgetDto { name: "b".into(), secret_hash: "h0".into() })
+            .update(
+                &w.id,
+                RekeyWidgetDto {
+                    name: "b".into(),
+                    secret_hash: "h0".into(),
+                },
+            )
             .await
             .unwrap()
             .unwrap();
@@ -2430,14 +2834,33 @@ mod tests {
 
     #[tokio::test]
     async fn bulk_update_rejects_a_protected_change_before_writing_any_row() {
-        let service: RekeyService = GenericCrudService::with_repository(Arc::new(InMemoryWidgetRepo::new()));
-        let a = service.create(CreateWidgetDto { name: "a".into() }).await.unwrap();
-        let b = service.create(CreateWidgetDto { name: "b".into() }).await.unwrap();
+        let service: RekeyService =
+            GenericCrudService::with_repository(Arc::new(InMemoryWidgetRepo::new()));
+        let a = service
+            .create(CreateWidgetDto { name: "a".into() })
+            .await
+            .unwrap();
+        let b = service
+            .create(CreateWidgetDto { name: "b".into() })
+            .await
+            .unwrap();
 
         let res = service
             .bulk_update(vec![
-                (a.id.clone(), RekeyWidgetDto { name: "a2".into(), secret_hash: "h0".into() }),
-                (b.id.clone(), RekeyWidgetDto { name: "b2".into(), secret_hash: "h1".into() }),
+                (
+                    a.id.clone(),
+                    RekeyWidgetDto {
+                        name: "a2".into(),
+                        secret_hash: "h0".into(),
+                    },
+                ),
+                (
+                    b.id.clone(),
+                    RekeyWidgetDto {
+                        name: "b2".into(),
+                        secret_hash: "h1".into(),
+                    },
+                ),
             ])
             .await;
         assert!(validation_message(res).contains("field_not_writable"));
@@ -2447,13 +2870,22 @@ mod tests {
     #[tokio::test]
     async fn bulk_partial_update_rejects_a_protected_change_before_writing_any_row() {
         let service = svc();
-        let a = service.create(CreateWidgetDto { name: "a".into() }).await.unwrap();
-        let b = service.create(CreateWidgetDto { name: "b".into() }).await.unwrap();
+        let a = service
+            .create(CreateWidgetDto { name: "a".into() })
+            .await
+            .unwrap();
+        let b = service
+            .create(CreateWidgetDto { name: "b".into() })
+            .await
+            .unwrap();
 
         let res = service
             .bulk_partial_update(vec![
                 (a.id.clone(), patch(&[("name", serde_json::json!("a2"))])),
-                (b.id.clone(), patch(&[("secret_hash", serde_json::json!("h1"))])),
+                (
+                    b.id.clone(),
+                    patch(&[("secret_hash", serde_json::json!("h1"))]),
+                ),
             ])
             .await;
         assert!(validation_message(res).contains("field_not_writable"));
@@ -2463,13 +2895,22 @@ mod tests {
     #[tokio::test]
     async fn a_bulk_preview_says_what_each_row_would_do_and_writes_nothing() {
         let service = svc();
-        let a = service.create(CreateWidgetDto { name: "a".into() }).await.unwrap();
-        let b = service.create(CreateWidgetDto { name: "b".into() }).await.unwrap();
+        let a = service
+            .create(CreateWidgetDto { name: "a".into() })
+            .await
+            .unwrap();
+        let b = service
+            .create(CreateWidgetDto { name: "b".into() })
+            .await
+            .unwrap();
 
         let rows = service
             .preview_bulk_partial_update(vec![
                 (a.id.clone(), patch(&[("name", serde_json::json!("a2"))])),
-                (b.id.clone(), patch(&[("secret_hash", serde_json::json!("h1"))])),
+                (
+                    b.id.clone(),
+                    patch(&[("secret_hash", serde_json::json!("h1"))]),
+                ),
                 ("missing".into(), patch(&[("name", serde_json::json!("x"))])),
             ])
             .await
@@ -2479,7 +2920,10 @@ mod tests {
         assert_eq!((before.name.as_str(), after.name.as_str()), ("a", "a2"));
         let refused = rows[1].outcome.as_ref().err().unwrap().to_string();
         assert!(refused.contains("field_not_writable"), "{refused}");
-        assert!(rows[2].outcome.is_err(), "a row that is not there is refused, not dropped");
+        assert!(
+            rows[2].outcome.is_err(),
+            "a row that is not there is refused, not dropped"
+        );
         // One refused row does not refuse the others, and nothing was written.
         assert_eq!(service.get_by_id(&a.id).await.unwrap().unwrap().name, "a");
     }
@@ -2487,7 +2931,10 @@ mod tests {
     #[tokio::test]
     async fn a_bulk_preview_refuses_a_batch_the_write_would_refuse_whole() {
         let service = svc();
-        let a = service.create(CreateWidgetDto { name: "a".into() }).await.unwrap();
+        let a = service
+            .create(CreateWidgetDto { name: "a".into() })
+            .await
+            .unwrap();
         let res = service
             .preview_bulk_partial_update(vec![
                 (a.id.clone(), patch(&[("name", serde_json::json!("a2"))])),
@@ -2500,9 +2947,17 @@ mod tests {
     #[tokio::test]
     async fn bulk_partial_update_rejects_an_unknown_field() {
         let service = svc();
-        let a = service.create(CreateWidgetDto { name: "a".into() }).await.unwrap();
+        let a = service
+            .create(CreateWidgetDto { name: "a".into() })
+            .await
+            .unwrap();
 
-        let res = service.bulk_partial_update(vec![(a.id.clone(), patch(&[("colour", serde_json::json!("red"))]))]).await;
+        let res = service
+            .bulk_partial_update(vec![(
+                a.id.clone(),
+                patch(&[("colour", serde_json::json!("red"))]),
+            )])
+            .await;
         assert!(validation_message(res).contains("unknown_field"));
     }
 
@@ -2515,7 +2970,10 @@ mod tests {
 
     #[async_trait]
     impl CrudEventPublisher<Widget> for RecordingPublisher {
-        async fn publish(&self, event: CrudEvent<Widget>) -> Result<(), backbone_messaging::EventError> {
+        async fn publish(
+            &self,
+            event: CrudEvent<Widget>,
+        ) -> Result<(), backbone_messaging::EventError> {
             let kind = match event {
                 CrudEvent::Updated { .. } => "updated",
                 CrudEvent::Patched { .. } => "patched",
@@ -2530,10 +2988,16 @@ mod tests {
     async fn patch_publishes_an_updated_event() {
         let publisher = Arc::new(RecordingPublisher::default());
         let service = svc().with_event_publisher(publisher.clone());
-        let w = service.create(CreateWidgetDto { name: "a".into() }).await.unwrap();
+        let w = service
+            .create(CreateWidgetDto { name: "a".into() })
+            .await
+            .unwrap();
         publisher.kinds.lock().await.clear();
 
-        service.partial_update(&w.id, patch(&[("name", serde_json::json!("b"))])).await.unwrap();
+        service
+            .partial_update(&w.id, patch(&[("name", serde_json::json!("b"))]))
+            .await
+            .unwrap();
         assert_eq!(*publisher.kinds.lock().await, vec!["updated"]);
     }
 
@@ -2560,16 +3024,32 @@ mod tests {
     #[tokio::test]
     async fn every_trash_operation_consults_the_lifecycle() {
         let repo = Arc::new(InMemoryWidgetRepo::new());
-        let service: GenericCrudService<Widget, CreateWidgetDto, UpdateWidgetDto, InMemoryWidgetRepo> =
-            GenericCrudService::with_lifecycle(repo, Arc::new(RefuseTrash));
-        let w = service.create(CreateWidgetDto { name: "a".into() }).await.unwrap();
+        let service: GenericCrudService<
+            Widget,
+            CreateWidgetDto,
+            UpdateWidgetDto,
+            InMemoryWidgetRepo,
+        > = GenericCrudService::with_lifecycle(repo, Arc::new(RefuseTrash));
+        let w = service
+            .create(CreateWidgetDto { name: "a".into() })
+            .await
+            .unwrap();
         service.soft_delete(&w.id).await.unwrap();
 
         assert!(service.restore(&w.id).await.is_err(), "restore");
-        assert!(service.bulk_restore(vec![w.id.clone()]).await.is_err(), "bulk restore");
+        assert!(
+            service.bulk_restore(vec![w.id.clone()]).await.is_err(),
+            "bulk restore"
+        );
         assert!(service.restore_all().await.is_err(), "restore all");
         assert!(service.hard_delete(&w.id).await.is_err(), "hard delete");
-        assert!(service.bulk_permanent_delete(vec![w.id.clone()]).await.is_err(), "bulk permanent delete");
+        assert!(
+            service
+                .bulk_permanent_delete(vec![w.id.clone()])
+                .await
+                .is_err(),
+            "bulk permanent delete"
+        );
         assert!(service.empty_trash().await.is_err(), "empty trash");
 
         // Nothing moved: the row is still in the trash.
@@ -2582,21 +3062,47 @@ mod tests {
     #[tokio::test]
     async fn a_refused_field_is_a_violation_naming_its_path_and_code() {
         let service = svc();
-        let w = service.create(CreateWidgetDto { name: "a".into() }).await.unwrap();
+        let w = service
+            .create(CreateWidgetDto { name: "a".into() })
+            .await
+            .unwrap();
 
         let err = service
-            .partial_update(&w.id, patch(&[("secret_hash", serde_json::json!("h1")), ("colour", serde_json::json!("red"))]))
+            .partial_update(
+                &w.id,
+                patch(&[
+                    ("secret_hash", serde_json::json!("h1")),
+                    ("colour", serde_json::json!("red")),
+                ]),
+            )
             .await
             .unwrap_err();
-        let ServiceError::Violations(v) = &err else { panic!("expected violations, got {err:?}") };
-        let pairs: Vec<(&str, &str)> = v.iter().map(|x| (x.path.as_str(), x.code.as_str())).collect();
+        let ServiceError::Violations(v) = &err else {
+            panic!("expected violations, got {err:?}")
+        };
+        let pairs: Vec<(&str, &str)> = v
+            .iter()
+            .map(|x| (x.path.as_str(), x.code.as_str()))
+            .collect();
         assert_eq!(pairs, vec![("colour", "unknown_field")]);
         // The sentence clients already read is unchanged.
-        assert!(err.to_string().starts_with("validation failed: unknown_field: `colour`"), "{err}");
+        assert!(
+            err.to_string()
+                .starts_with("validation failed: unknown_field: `colour`"),
+            "{err}"
+        );
 
-        let err = service.partial_update(&w.id, patch(&[("secret_hash", serde_json::json!("h1"))])).await.unwrap_err();
-        let ServiceError::Violations(v) = &err else { panic!("expected violations, got {err:?}") };
-        assert_eq!((v[0].path.as_str(), v[0].code.as_str()), ("secret_hash", "field_not_writable"));
+        let err = service
+            .partial_update(&w.id, patch(&[("secret_hash", serde_json::json!("h1"))]))
+            .await
+            .unwrap_err();
+        let ServiceError::Violations(v) = &err else {
+            panic!("expected violations, got {err:?}")
+        };
+        assert_eq!(
+            (v[0].path.as_str(), v[0].code.as_str()),
+            ("secret_hash", "field_not_writable")
+        );
     }
 
     /// Refuses any write whose resulting widget is named `forbidden`, and
@@ -2608,20 +3114,33 @@ mod tests {
 
     #[async_trait]
     impl crate::write_guard::WriteGuard<Widget> for NameGuard {
-        async fn check(&self, ctx: &crate::write_guard::WriteCtx<'_, Widget>) -> crate::write_guard::GuardOutcome {
+        async fn check(
+            &self,
+            ctx: &crate::write_guard::WriteCtx<'_, Widget>,
+        ) -> crate::write_guard::GuardOutcome {
             self.seen.lock().unwrap().push(ctx.kind);
             let row = ctx.after.or(ctx.before).expect("a write concerns a row");
             let mut out = crate::write_guard::GuardOutcome::default();
             match row.name.as_str() {
-                "forbidden" => out.refuse.push(crate::violation::Violation::new("name", "name_forbidden", "this name is refused")),
-                "watched" => out.shadow.push(crate::violation::Violation::new("name", "name_watched", "would be refused")),
+                "forbidden" => out.refuse.push(crate::violation::Violation::new(
+                    "name",
+                    "name_forbidden",
+                    "this name is refused",
+                )),
+                "watched" => out.shadow.push(crate::violation::Violation::new(
+                    "name",
+                    "name_watched",
+                    "would be refused",
+                )),
                 _ => {}
             }
             out
         }
     }
 
-    fn guarded(guard: Arc<NameGuard>) -> GenericCrudService<Widget, CreateWidgetDto, UpdateWidgetDto, InMemoryWidgetRepo> {
+    fn guarded(
+        guard: Arc<NameGuard>,
+    ) -> GenericCrudService<Widget, CreateWidgetDto, UpdateWidgetDto, InMemoryWidgetRepo> {
         svc().with_guard(guard)
     }
 
@@ -2630,15 +3149,48 @@ mod tests {
         let guard = Arc::new(NameGuard::default());
         let service = guarded(guard.clone());
 
-        let err = service.create(CreateWidgetDto { name: "forbidden".into() }).await.unwrap_err();
-        assert!(matches!(&err, ServiceError::Violations(v) if v[0].code == "name_forbidden"), "{err:?}");
-        assert!(service.list(1, 20, Default::default()).await.unwrap().0.is_empty(), "nothing created");
+        let err = service
+            .create(CreateWidgetDto {
+                name: "forbidden".into(),
+            })
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(&err, ServiceError::Violations(v) if v[0].code == "name_forbidden"),
+            "{err:?}"
+        );
+        assert!(
+            service
+                .list(1, 20, Default::default())
+                .await
+                .unwrap()
+                .0
+                .is_empty(),
+            "nothing created"
+        );
 
-        let w = service.create(CreateWidgetDto { name: "ok".into() }).await.unwrap();
-        assert!(service.update(&w.id, UpdateWidgetDto { name: "forbidden".into() }).await.is_err());
-        assert!(service.partial_update(&w.id, patch(&[("name", serde_json::json!("forbidden"))])).await.is_err());
+        let w = service
+            .create(CreateWidgetDto { name: "ok".into() })
+            .await
+            .unwrap();
         assert!(service
-            .bulk_partial_update(vec![(w.id.clone(), patch(&[("name", serde_json::json!("forbidden"))]))])
+            .update(
+                &w.id,
+                UpdateWidgetDto {
+                    name: "forbidden".into()
+                }
+            )
+            .await
+            .is_err());
+        assert!(service
+            .partial_update(&w.id, patch(&[("name", serde_json::json!("forbidden"))]))
+            .await
+            .is_err());
+        assert!(service
+            .bulk_partial_update(vec![(
+                w.id.clone(),
+                patch(&[("name", serde_json::json!("forbidden"))])
+            )])
             .await
             .is_err());
         assert_eq!(service.get_by_id(&w.id).await.unwrap().unwrap().name, "ok");
@@ -2647,8 +3199,16 @@ mod tests {
     #[tokio::test]
     async fn a_shadowed_rule_lets_the_write_through() {
         let service = guarded(Arc::new(NameGuard::default()));
-        let w = service.create(CreateWidgetDto { name: "watched".into() }).await.unwrap();
-        assert_eq!(service.get_by_id(&w.id).await.unwrap().unwrap().name, "watched");
+        let w = service
+            .create(CreateWidgetDto {
+                name: "watched".into(),
+            })
+            .await
+            .unwrap();
+        assert_eq!(
+            service.get_by_id(&w.id).await.unwrap().unwrap().name,
+            "watched"
+        );
     }
 
     #[tokio::test]
@@ -2656,14 +3216,26 @@ mod tests {
         use crate::write_guard::WriteKind::*;
         let guard = Arc::new(NameGuard::default());
         let service = guarded(guard.clone());
-        let w = service.create(CreateWidgetDto { name: "a".into() }).await.unwrap();
-        service.update(&w.id, UpdateWidgetDto { name: "b".into() }).await.unwrap();
-        service.partial_update(&w.id, patch(&[("name", serde_json::json!("c"))])).await.unwrap();
+        let w = service
+            .create(CreateWidgetDto { name: "a".into() })
+            .await
+            .unwrap();
+        service
+            .update(&w.id, UpdateWidgetDto { name: "b".into() })
+            .await
+            .unwrap();
+        service
+            .partial_update(&w.id, patch(&[("name", serde_json::json!("c"))]))
+            .await
+            .unwrap();
         service.soft_delete(&w.id).await.unwrap();
         service.restore(&w.id).await.unwrap();
         service.soft_delete(&w.id).await.unwrap();
         service.hard_delete(&w.id).await.unwrap();
-        assert_eq!(*guard.seen.lock().unwrap(), vec![Create, Update, Update, Delete, Restore, Delete, HardDelete]);
+        assert_eq!(
+            *guard.seen.lock().unwrap(),
+            vec![Create, Update, Update, Delete, Restore, Delete, HardDelete]
+        );
     }
 
     #[test]
@@ -2671,11 +3243,24 @@ mod tests {
         use crate::http::CrudService;
         type S = GenericCrudService<Widget, CreateWidgetDto, UpdateWidgetDto, InMemoryWidgetRepo>;
         let v = vec![crate::violation::Violation::new("name", "x", "y")];
-        assert_eq!(<S as CrudService<Widget, CreateWidgetDto, UpdateWidgetDto>>::violations_of(&ServiceError::Violations(v.clone())), Some(v.clone()));
-        assert_eq!(<S as CrudService<Widget, CreateWidgetDto, UpdateWidgetDto>>::violations_of(&ServiceError::NotFound), None);
+        assert_eq!(
+            <S as CrudService<Widget, CreateWidgetDto, UpdateWidgetDto>>::violations_of(
+                &ServiceError::Violations(v.clone())
+            ),
+            Some(v.clone())
+        );
+        assert_eq!(
+            <S as CrudService<Widget, CreateWidgetDto, UpdateWidgetDto>>::violations_of(
+                &ServiceError::NotFound
+            ),
+            None
+        );
         // A constraint the database refused with reaches the HTTP layer as the same 422.
         let db = ServiceError::Repository(RepositoryError::Violations(v.clone()));
-        assert_eq!(<S as CrudService<Widget, CreateWidgetDto, UpdateWidgetDto>>::violations_of(&db), Some(v));
+        assert_eq!(
+            <S as CrudService<Widget, CreateWidgetDto, UpdateWidgetDto>>::violations_of(&db),
+            Some(v)
+        );
     }
 
     // ── References point only at rows the caller can see ─────────────────
@@ -2691,27 +3276,75 @@ mod tests {
     async fn a_reference_to_a_hidden_row_is_refused_on_every_write_kind() {
         let service = svc();
         // Create: a hidden owner is refused as missing, and nothing is written.
-        let v = only_violation(service.create(CreateWidgetDto { name: "owned-by:theirs".into() }).await);
-        assert_eq!((v.path.as_str(), v.code.as_str()), ("owner_id", "reference_missing"));
+        let v = only_violation(
+            service
+                .create(CreateWidgetDto {
+                    name: "owned-by:theirs".into(),
+                })
+                .await,
+        );
+        assert_eq!(
+            (v.path.as_str(), v.code.as_str()),
+            ("owner_id", "reference_missing")
+        );
         assert!(!v.message.contains("owners"), "{}", v.message);
         assert_eq!(service.count().await.unwrap(), 0);
         // A visible owner and no owner are let through.
-        let w = service.create(CreateWidgetDto { name: "owned-by:mine".into() }).await.unwrap();
-        service.create(CreateWidgetDto { name: "plain".into() }).await.unwrap();
+        let w = service
+            .create(CreateWidgetDto {
+                name: "owned-by:mine".into(),
+            })
+            .await
+            .unwrap();
+        service
+            .create(CreateWidgetDto {
+                name: "plain".into(),
+            })
+            .await
+            .unwrap();
 
         // PATCH that moves the reference to a hidden row.
-        let v = only_violation(service.partial_update(&w.id, patch(&[("owner_id", serde_json::json!("theirs"))])).await);
-        assert_eq!((v.path.as_str(), v.code.as_str()), ("owner_id", "reference_missing"));
-        assert_eq!(service.get_by_id(&w.id).await.unwrap().unwrap().owner_id.as_deref(), Some("mine"));
+        let v = only_violation(
+            service
+                .partial_update(&w.id, patch(&[("owner_id", serde_json::json!("theirs"))]))
+                .await,
+        );
+        assert_eq!(
+            (v.path.as_str(), v.code.as_str()),
+            ("owner_id", "reference_missing")
+        );
+        assert_eq!(
+            service
+                .get_by_id(&w.id)
+                .await
+                .unwrap()
+                .unwrap()
+                .owner_id
+                .as_deref(),
+            Some("mine")
+        );
         // Bulk create and bulk PATCH name the item.
         let v = only_violation(
             service
-                .bulk_create(vec![CreateWidgetDto { name: "x".into() }, CreateWidgetDto { name: "owned-by:theirs".into() }])
+                .bulk_create(vec![
+                    CreateWidgetDto { name: "x".into() },
+                    CreateWidgetDto {
+                        name: "owned-by:theirs".into(),
+                    },
+                ])
                 .await,
         );
-        assert_eq!((v.path.as_str(), v.code.as_str()), ("1/owner_id", "reference_missing"));
+        assert_eq!(
+            (v.path.as_str(), v.code.as_str()),
+            ("1/owner_id", "reference_missing")
+        );
         let v = only_violation(
-            service.bulk_partial_update(vec![(w.id.clone(), patch(&[("owner_id", serde_json::json!("theirs"))]))]).await,
+            service
+                .bulk_partial_update(vec![(
+                    w.id.clone(),
+                    patch(&[("owner_id", serde_json::json!("theirs"))]),
+                )])
+                .await,
         );
         assert_eq!(v.path, "0/owner_id");
     }
@@ -2719,12 +3352,30 @@ mod tests {
     #[tokio::test]
     async fn an_unchanged_reference_is_not_checked_again() {
         let service = svc();
-        let w = service.create(CreateWidgetDto { name: "owned-by:mine".into() }).await.unwrap();
+        let w = service
+            .create(CreateWidgetDto {
+                name: "owned-by:mine".into(),
+            })
+            .await
+            .unwrap();
         // The owner becomes invisible; an edit that leaves it alone still goes through.
         service.repository().visible_owners.lock().unwrap().clear();
-        let saved = service.partial_update(&w.id, patch(&[("note", serde_json::json!("x"))])).await.unwrap().unwrap();
+        let saved = service
+            .partial_update(&w.id, patch(&[("note", serde_json::json!("x"))]))
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(saved.owner_id.as_deref(), Some("mine"));
-        let saved = service.update(&w.id, UpdateWidgetDto { name: "renamed".into() }).await.unwrap().unwrap();
+        let saved = service
+            .update(
+                &w.id,
+                UpdateWidgetDto {
+                    name: "renamed".into(),
+                },
+            )
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(saved.name, "renamed");
     }
 
@@ -2733,10 +3384,24 @@ mod tests {
     #[tokio::test]
     async fn a_patch_of_the_wrong_type_or_a_null_required_field_is_a_violation_on_its_path() {
         let service = svc();
-        let w = service.create(CreateWidgetDto { name: "a".into() }).await.unwrap();
-        let v = only_violation(service.partial_update(&w.id, patch(&[("name", serde_json::json!(5))])).await);
-        assert_eq!((v.path.as_str(), v.code.as_str()), ("name", "invalid_value"));
-        let v = only_violation(service.partial_update(&w.id, patch(&[("name", serde_json::Value::Null)])).await);
+        let w = service
+            .create(CreateWidgetDto { name: "a".into() })
+            .await
+            .unwrap();
+        let v = only_violation(
+            service
+                .partial_update(&w.id, patch(&[("name", serde_json::json!(5))]))
+                .await,
+        );
+        assert_eq!(
+            (v.path.as_str(), v.code.as_str()),
+            ("name", "invalid_value")
+        );
+        let v = only_violation(
+            service
+                .partial_update(&w.id, patch(&[("name", serde_json::Value::Null)]))
+                .await,
+        );
         assert_eq!((v.path.as_str(), v.code.as_str()), ("name", "required"));
         assert_eq!(service.get_by_id(&w.id).await.unwrap().unwrap().name, "a");
     }
@@ -2745,9 +3410,19 @@ mod tests {
     async fn a_patch_setting_an_empty_protected_field_is_refused() {
         // An `@exclude_from_dto` field reaches the generic service as a protected one.
         let service = svc();
-        let w = service.create(CreateWidgetDto { name: "a".into() }).await.unwrap();
-        let v = only_violation(service.partial_update(&w.id, patch(&[("secret_hash", serde_json::json!("set"))])).await);
-        assert_eq!((v.path.as_str(), v.code.as_str()), ("secret_hash", "field_not_writable"));
+        let w = service
+            .create(CreateWidgetDto { name: "a".into() })
+            .await
+            .unwrap();
+        let v = only_violation(
+            service
+                .partial_update(&w.id, patch(&[("secret_hash", serde_json::json!("set"))]))
+                .await,
+        );
+        assert_eq!(
+            (v.path.as_str(), v.code.as_str()),
+            ("secret_hash", "field_not_writable")
+        );
     }
 
     #[tokio::test]
@@ -2755,7 +3430,15 @@ mod tests {
         let service = svc();
         let mut ids = Vec::new();
         for i in 0..150 {
-            ids.push(service.create(CreateWidgetDto { name: format!("w{i}") }).await.unwrap().id);
+            ids.push(
+                service
+                    .create(CreateWidgetDto {
+                        name: format!("w{i}"),
+                    })
+                    .await
+                    .unwrap()
+                    .id,
+            );
         }
         service.bulk_soft_delete(ids).await.unwrap();
         // The in-memory repository caps a page at 100 as the generated ones do, so this proves
@@ -2768,7 +3451,10 @@ mod tests {
     fn the_entity_name_never_carries_the_module_path() {
         use crate::http::CrudService;
         type S = GenericCrudService<Widget, CreateWidgetDto, UpdateWidgetDto, InMemoryWidgetRepo>;
-        assert_eq!(<S as CrudService<Widget, CreateWidgetDto, UpdateWidgetDto>>::entity_name(), "Widget");
+        assert_eq!(
+            <S as CrudService<Widget, CreateWidgetDto, UpdateWidgetDto>>::entity_name(),
+            "Widget"
+        );
     }
 
     // ── Trash-wide writes ask the guard about every row ───────────────────
@@ -2777,9 +3463,20 @@ mod tests {
     async fn trash_with_a_refused_row(
         service: &GenericCrudService<Widget, CreateWidgetDto, UpdateWidgetDto, InMemoryWidgetRepo>,
     ) -> (String, String) {
-        let a = service.create(CreateWidgetDto { name: "a".into() }).await.unwrap().id;
-        let b = service.create(CreateWidgetDto { name: "b".into() }).await.unwrap().id;
-        service.bulk_soft_delete(vec![a.clone(), b.clone()]).await.unwrap();
+        let a = service
+            .create(CreateWidgetDto { name: "a".into() })
+            .await
+            .unwrap()
+            .id;
+        let b = service
+            .create(CreateWidgetDto { name: "b".into() })
+            .await
+            .unwrap()
+            .id;
+        service
+            .bulk_soft_delete(vec![a.clone(), b.clone()])
+            .await
+            .unwrap();
         let mut data = service.repository().data.lock().await;
         data.iter_mut().find(|w| w.id == b).unwrap().name = "forbidden".into();
         (a, b)
@@ -2792,9 +3489,20 @@ mod tests {
         trash_with_a_refused_row(&service).await;
 
         let err = service.restore_all().await.unwrap_err();
-        assert!(matches!(&err, ServiceError::Violations(v) if v[0].code == "name_forbidden"), "{err:?}");
-        assert_eq!(service.count_deleted().await.unwrap(), 2, "nothing restored");
-        assert!(guard.seen.lock().unwrap().contains(&crate::write_guard::WriteKind::Restore));
+        assert!(
+            matches!(&err, ServiceError::Violations(v) if v[0].code == "name_forbidden"),
+            "{err:?}"
+        );
+        assert_eq!(
+            service.count_deleted().await.unwrap(),
+            2,
+            "nothing restored"
+        );
+        assert!(guard
+            .seen
+            .lock()
+            .unwrap()
+            .contains(&crate::write_guard::WriteKind::Restore));
     }
 
     #[tokio::test]
@@ -2804,13 +3512,24 @@ mod tests {
         trash_with_a_refused_row(&service).await;
 
         let err = service.empty_trash().await.unwrap_err();
-        assert!(matches!(&err, ServiceError::Violations(v) if v[0].code == "name_forbidden"), "{err:?}");
+        assert!(
+            matches!(&err, ServiceError::Violations(v) if v[0].code == "name_forbidden"),
+            "{err:?}"
+        );
         assert_eq!(service.count_deleted().await.unwrap(), 2, "nothing deleted");
-        assert!(guard.seen.lock().unwrap().contains(&crate::write_guard::WriteKind::HardDelete));
+        assert!(guard
+            .seen
+            .lock()
+            .unwrap()
+            .contains(&crate::write_guard::WriteKind::HardDelete));
 
         // Without the refused row the trash empties.
         let service = svc();
-        let a = service.create(CreateWidgetDto { name: "a".into() }).await.unwrap().id;
+        let a = service
+            .create(CreateWidgetDto { name: "a".into() })
+            .await
+            .unwrap()
+            .id;
         service.soft_delete(&a).await.unwrap();
         assert_eq!(service.empty_trash().await.unwrap(), 1);
         assert_eq!(service.count_deleted().await.unwrap(), 0);
@@ -2823,10 +3542,20 @@ mod tests {
         use crate::http::CrudService;
         type S = GenericCrudService<Widget, CreateWidgetDto, UpdateWidgetDto, InMemoryWidgetRepo>;
         let service = svc();
-        assert!(service.upsert(CreateWidgetDto { name: "a".into() }).await.is_err());
-        assert!(service.upsert(CreateWidgetDto { name: "a".into() }).await.is_err());
+        assert!(service
+            .upsert(CreateWidgetDto { name: "a".into() })
+            .await
+            .is_err());
+        assert!(service
+            .upsert(CreateWidgetDto { name: "a".into() })
+            .await
+            .is_err());
         assert_eq!(service.count().await.unwrap(), 0, "nothing created");
-        assert!(!<S as CrudService<Widget, CreateWidgetDto, UpdateWidgetDto>>::supports_upsert());
+        assert!(!<S as CrudService<
+            Widget,
+            CreateWidgetDto,
+            UpdateWidgetDto,
+        >>::supports_upsert());
     }
 
     // ── Bulk create: capped, one repository call, the failed item named ───
@@ -2836,20 +3565,38 @@ mod tests {
         let service = guarded(Arc::new(NameGuard::default()));
         let names = ["a", "forbidden", "c"];
         let err = service
-            .bulk_create(names.iter().map(|n| CreateWidgetDto { name: n.to_string() }).collect())
+            .bulk_create(
+                names
+                    .iter()
+                    .map(|n| CreateWidgetDto {
+                        name: n.to_string(),
+                    })
+                    .collect(),
+            )
             .await
             .unwrap_err();
-        let ServiceError::Violations(v) = &err else { panic!("expected violations, got {err:?}") };
-        assert_eq!((v[0].path.as_str(), v[0].code.as_str()), ("1/name", "name_forbidden"));
+        let ServiceError::Violations(v) = &err else {
+            panic!("expected violations, got {err:?}")
+        };
+        assert_eq!(
+            (v[0].path.as_str(), v[0].code.as_str()),
+            ("1/name", "name_forbidden")
+        );
         assert_eq!(service.count().await.unwrap(), 0, "nothing created");
 
         let created = service
-            .bulk_create(vec![CreateWidgetDto { name: "a".into() }, CreateWidgetDto { name: "b".into() }])
+            .bulk_create(vec![
+                CreateWidgetDto { name: "a".into() },
+                CreateWidgetDto { name: "b".into() },
+            ])
             .await
             .unwrap();
         assert_eq!(created.len(), 2);
         assert_eq!(
-            service.repository().bulk_creates.load(std::sync::atomic::Ordering::SeqCst),
+            service
+                .repository()
+                .bulk_creates
+                .load(std::sync::atomic::Ordering::SeqCst),
             1,
             "the batch is written by one all-or-nothing repository call"
         );
@@ -2858,8 +3605,15 @@ mod tests {
     #[tokio::test]
     async fn bulk_create_refuses_an_oversized_batch() {
         let service = svc();
-        let dtos = (0..=MAX_BATCH_SIZE).map(|n| CreateWidgetDto { name: format!("w{n}") }).collect();
-        assert!(matches!(service.bulk_create(dtos).await, Err(ServiceError::Validation(_))));
+        let dtos = (0..=MAX_BATCH_SIZE)
+            .map(|n| CreateWidgetDto {
+                name: format!("w{n}"),
+            })
+            .collect();
+        assert!(matches!(
+            service.bulk_create(dtos).await,
+            Err(ServiceError::Validation(_))
+        ));
         assert_eq!(service.count().await.unwrap(), 0);
     }
 
@@ -2868,8 +3622,16 @@ mod tests {
     #[tokio::test]
     async fn bulk_updates_write_through_the_changed_columns_path() {
         let service = svc();
-        let a = service.create(CreateWidgetDto { name: "a".into() }).await.unwrap().id;
-        let b = service.create(CreateWidgetDto { name: "b".into() }).await.unwrap().id;
+        let a = service
+            .create(CreateWidgetDto { name: "a".into() })
+            .await
+            .unwrap()
+            .id;
+        let b = service
+            .create(CreateWidgetDto { name: "b".into() })
+            .await
+            .unwrap()
+            .id;
         service
             .bulk_update(vec![
                 (a.clone(), UpdateWidgetDto { name: "a2".into() }),
@@ -2878,12 +3640,19 @@ mod tests {
             .await
             .unwrap();
         service
-            .bulk_partial_update(vec![(a.clone(), patch(&[("name", serde_json::json!("a3"))]))])
+            .bulk_partial_update(vec![(
+                a.clone(),
+                patch(&[("name", serde_json::json!("a3"))]),
+            )])
             .await
             .unwrap();
         let repo = service.repository();
         assert_eq!(repo.changed_writes.lock().unwrap().len(), 3);
-        assert_eq!(repo.full_writes.load(std::sync::atomic::Ordering::SeqCst), 0, "no full-row write");
+        assert_eq!(
+            repo.full_writes.load(std::sync::atomic::Ordering::SeqCst),
+            0,
+            "no full-row write"
+        );
         assert_eq!(service.get_by_id(&a).await.unwrap().unwrap().name, "a3");
     }
 
@@ -2892,8 +3661,16 @@ mod tests {
     #[tokio::test]
     async fn the_trash_list_applies_filters() {
         let service = svc();
-        let a = service.create(CreateWidgetDto { name: "a".into() }).await.unwrap().id;
-        let b = service.create(CreateWidgetDto { name: "b".into() }).await.unwrap().id;
+        let a = service
+            .create(CreateWidgetDto { name: "a".into() })
+            .await
+            .unwrap()
+            .id;
+        let b = service
+            .create(CreateWidgetDto { name: "b".into() })
+            .await
+            .unwrap()
+            .id;
         service.bulk_soft_delete(vec![a, b]).await.unwrap();
         let filters = HashMap::from([("name".to_string(), "b".to_string())]);
         let (rows, total) = service.list_deleted_filtered(1, 20, filters).await.unwrap();
@@ -2913,22 +3690,34 @@ mod tests {
 
         fn app() -> (axum::Router, Arc<Svc>) {
             let service = Arc::new(svc());
-            let router = crate::http::BackboneCrudHandler::<Svc, Widget, CreateWidgetDto, UpdateWidgetDto, Widget>::routes(
-                service.clone(),
-                "/widgets",
-            );
+            let router = crate::http::BackboneCrudHandler::<
+                Svc,
+                Widget,
+                CreateWidgetDto,
+                UpdateWidgetDto,
+                Widget,
+            >::routes(service.clone(), "/widgets");
             (router, service)
         }
 
-        async fn call(app: &axum::Router, method: &str, uri: &str, body: Option<&str>) -> (StatusCode, serde_json::Value) {
+        async fn call(
+            app: &axum::Router,
+            method: &str,
+            uri: &str,
+            body: Option<&str>,
+        ) -> (StatusCode, serde_json::Value) {
             let mut req = Request::builder().method(method).uri(uri);
             if body.is_some() {
                 req = req.header("content-type", "application/json");
             }
-            let req = req.body(Body::from(body.unwrap_or("").to_string())).unwrap();
+            let req = req
+                .body(Body::from(body.unwrap_or("").to_string()))
+                .unwrap();
             let res = app.clone().oneshot(req).await.unwrap();
             let status = res.status();
-            let bytes = axum::body::to_bytes(res.into_body(), usize::MAX).await.unwrap();
+            let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
+                .await
+                .unwrap();
             let json = if bytes.is_empty() {
                 serde_json::Value::Null
             } else {
@@ -2942,7 +3731,10 @@ mod tests {
         #[tokio::test]
         async fn a_malformed_path_id_is_a_400_naming_the_id() {
             let (app, _) = app();
-            for (method, uri) in [("GET", "/widgets/not-a-uuid"), ("DELETE", "/widgets/not-a-uuid")] {
+            for (method, uri) in [
+                ("GET", "/widgets/not-a-uuid"),
+                ("DELETE", "/widgets/not-a-uuid"),
+            ] {
                 let (status, body) = call(&app, method, uri, None).await;
                 assert_eq!(status, StatusCode::BAD_REQUEST, "{method} {uri}");
                 assert_eq!(body["violations"][0]["code"], "invalid_id");
@@ -2970,7 +3762,10 @@ mod tests {
         #[tokio::test]
         async fn a_list_page_is_clamped_and_page_zero_reads_as_the_first() {
             let (app, service) = app();
-            service.create(CreateWidgetDto { name: "a".into() }).await.unwrap();
+            service
+                .create(CreateWidgetDto { name: "a".into() })
+                .await
+                .unwrap();
             let (status, body) = call(&app, "GET", "/widgets?limit=1000&page=0", None).await;
             assert_eq!(status, StatusCode::OK, "{body}");
             assert_eq!(body["meta"]["limit"], crate::http::MAX_PER_PAGE);
@@ -2989,18 +3784,33 @@ mod tests {
         #[tokio::test]
         async fn a_list_parameter_the_request_got_wrong_is_refused_by_name() {
             let (app, service) = app();
-            service.create(CreateWidgetDto { name: "a".into() }).await.unwrap();
+            service
+                .create(CreateWidgetDto { name: "a".into() })
+                .await
+                .unwrap();
             for (uri, parameter, reason) in [
                 ("/widgets?page=abc", "page", "not_a_number"),
                 ("/widgets?limit=-1", "limit", "not_a_number"),
                 ("/widgets/trash?page=x", "page", "not_a_number"),
                 ("/widgets/count?limit=x", "limit", "not_a_number"),
                 ("/widgets/aggregate?page=x", "page", "not_a_number"),
-                ("/widgets?sort_order=sideways", "sort_order", "invalid_value"),
-                ("/widgets/trash?sort_order=up", "sort_order", "invalid_value"),
+                (
+                    "/widgets?sort_order=sideways",
+                    "sort_order",
+                    "invalid_value",
+                ),
+                (
+                    "/widgets/trash?sort_order=up",
+                    "sort_order",
+                    "invalid_value",
+                ),
                 ("/widgets?include=nothing", "include", "unknown_relation"),
                 ("/widgets?with=nothing", "with", "unknown_relation"),
-                ("/widgets/trash?include=nothing", "include", "unknown_relation"),
+                (
+                    "/widgets/trash?include=nothing",
+                    "include",
+                    "unknown_relation",
+                ),
                 ("/widgets?fields=id,na%20me", "fields", "invalid_field_name"),
             ] {
                 let (status, body) = call(&app, "GET", uri, None).await;
@@ -3010,17 +3820,33 @@ mod tests {
                 assert_eq!(v["path"], parameter, "{uri}: {body}");
                 assert_eq!(v["params"]["parameter"], parameter, "{uri}: {body}");
                 assert_eq!(v["params"]["reason"], reason, "{uri}: {body}");
-                assert!(v["message"].as_str().unwrap().contains(parameter), "{uri}: {body}");
+                assert!(
+                    v["message"].as_str().unwrap().contains(parameter),
+                    "{uri}: {body}"
+                );
                 assert_eq!(body["error"], v["message"], "{uri}: {body}");
             }
             // The same parameters, well formed, are served.
-            for uri in ["/widgets?page=1&limit=5&sort_order=DESC", "/widgets?fields=id,name", "/widgets/count"] {
+            for uri in [
+                "/widgets?page=1&limit=5&sort_order=DESC",
+                "/widgets?fields=id,name",
+                "/widgets/count",
+            ] {
                 let (status, body) = call(&app, "GET", uri, None).await;
                 assert_eq!(status, StatusCode::OK, "{uri}: {body}");
             }
             // A single record's `include` is read the same way.
-            let w = service.create(CreateWidgetDto { name: "b".into() }).await.unwrap();
-            let (status, body) = call(&app, "GET", &format!("/widgets/{}?include=nothing", w.id), None).await;
+            let w = service
+                .create(CreateWidgetDto { name: "b".into() })
+                .await
+                .unwrap();
+            let (status, body) = call(
+                &app,
+                "GET",
+                &format!("/widgets/{}?include=nothing", w.id),
+                None,
+            )
+            .await;
             assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
             assert_eq!(body["violations"][0]["path"], "include");
         }
@@ -3028,13 +3854,28 @@ mod tests {
         #[tokio::test]
         async fn a_refusal_that_names_no_rule_still_carries_a_code() {
             let (app, service) = app();
-            let w = service.create(CreateWidgetDto { name: "a".into() }).await.unwrap();
+            let w = service
+                .create(CreateWidgetDto { name: "a".into() })
+                .await
+                .unwrap();
             // A duplicate the service reports as such: 409, coded.
-            let (status, body) = call(&app, "PATCH", &format!("/widgets/{}", w.id), Some(r#"{"name":"taken"}"#)).await;
+            let (status, body) = call(
+                &app,
+                "PATCH",
+                &format!("/widgets/{}", w.id),
+                Some(r#"{"name":"taken"}"#),
+            )
+            .await;
             assert_eq!(status, StatusCode::CONFLICT);
             assert_eq!(body["violations"][0]["code"], "conflict", "{body}");
             // A patch of the wrong type: 422 on the field.
-            let (status, body) = call(&app, "PATCH", &format!("/widgets/{}", w.id), Some(r#"{"name":7}"#)).await;
+            let (status, body) = call(
+                &app,
+                "PATCH",
+                &format!("/widgets/{}", w.id),
+                Some(r#"{"name":7}"#),
+            )
+            .await;
             assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
             assert_eq!(body["violations"][0]["path"], "name");
         }
@@ -3051,7 +3892,10 @@ mod tests {
         #[tokio::test]
         async fn a_duplicate_on_put_and_patch_is_a_409_like_on_create() {
             let (app, service) = app();
-            let w = service.create(CreateWidgetDto { name: "a".into() }).await.unwrap();
+            let w = service
+                .create(CreateWidgetDto { name: "a".into() })
+                .await
+                .unwrap();
             let uri = format!("/widgets/{}", w.id);
             let (status, _) = call(&app, "PUT", &uri, Some(r#"{"name":"taken"}"#)).await;
             assert_eq!(status, StatusCode::CONFLICT);
@@ -3062,22 +3906,51 @@ mod tests {
         #[tokio::test]
         async fn an_unknown_key_is_refused_on_create_put_and_bulk() {
             let (app, service) = app();
-            let (status, body) = call(&app, "POST", "/widgets", Some(r#"{"name":"a","colour":"red"}"#)).await;
+            let (status, body) = call(
+                &app,
+                "POST",
+                "/widgets",
+                Some(r#"{"name":"a","colour":"red"}"#),
+            )
+            .await;
             assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
             assert_eq!(body["violations"][0]["code"], "unknown_field");
             assert_eq!(body["violations"][0]["path"], "colour");
             assert_eq!(service.count().await.unwrap(), 0, "nothing created");
 
             // What the record's own response carries is tolerated.
-            let (status, _) = call(&app, "POST", "/widgets", Some(r#"{"name":"a","id":"x","metadata":{}}"#)).await;
+            let (status, _) = call(
+                &app,
+                "POST",
+                "/widgets",
+                Some(r#"{"name":"a","id":"x","metadata":{}}"#),
+            )
+            .await;
             assert_eq!(status, StatusCode::CREATED);
 
-            let w = service.list(1, 1, HashMap::new()).await.unwrap().0.remove(0);
-            let (status, body) = call(&app, "PUT", &format!("/widgets/{}", w.id), Some(r#"{"name":"b","colour":"red"}"#)).await;
+            let w = service
+                .list(1, 1, HashMap::new())
+                .await
+                .unwrap()
+                .0
+                .remove(0);
+            let (status, body) = call(
+                &app,
+                "PUT",
+                &format!("/widgets/{}", w.id),
+                Some(r#"{"name":"b","colour":"red"}"#),
+            )
+            .await;
             assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
             assert_eq!(body["violations"][0]["path"], "colour");
 
-            let (status, body) = call(&app, "POST", "/widgets/bulk", Some(r#"[{"name":"x"},{"name":"y","colour":"red"}]"#)).await;
+            let (status, body) = call(
+                &app,
+                "POST",
+                "/widgets/bulk",
+                Some(r#"[{"name":"x"},{"name":"y","colour":"red"}]"#),
+            )
+            .await;
             assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
             assert_eq!(body["violations"][0]["path"], "1/colour");
 
@@ -3085,7 +3958,11 @@ mod tests {
             let (status, body) = call(&app, "PUT", "/widgets/bulk", Some(&bulk)).await;
             assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
             assert_eq!(body["violations"][0]["path"], "0/colour");
-            assert_eq!(service.get_by_id(&w.id).await.unwrap().unwrap().name, "a", "nothing written");
+            assert_eq!(
+                service.get_by_id(&w.id).await.unwrap().unwrap().name,
+                "a",
+                "nothing written"
+            );
         }
 
         #[tokio::test]
@@ -3112,8 +3989,16 @@ mod tests {
         #[tokio::test]
         async fn the_trash_route_reads_the_filters() {
             let (app, service) = app();
-            let a = service.create(CreateWidgetDto { name: "a".into() }).await.unwrap().id;
-            let b = service.create(CreateWidgetDto { name: "b".into() }).await.unwrap().id;
+            let a = service
+                .create(CreateWidgetDto { name: "a".into() })
+                .await
+                .unwrap()
+                .id;
+            let b = service
+                .create(CreateWidgetDto { name: "b".into() })
+                .await
+                .unwrap()
+                .id;
             service.bulk_soft_delete(vec![a, b]).await.unwrap();
             let (status, body) = call(&app, "GET", "/widgets/trash?name=b", None).await;
             assert_eq!(status, StatusCode::OK);

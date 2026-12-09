@@ -27,12 +27,15 @@ impl RedisPermissionCache {
 
     /// Create a Redis permission cache with a custom key prefix
     pub async fn with_prefix(redis_url: &str, prefix: &str) -> Result<Self, CacheError> {
-        let client = redis::Client::open(redis_url)
-            .map_err(|e| CacheError::ConnectionError(format!("Failed to create Redis client: {}", e)))?;
+        let client = redis::Client::open(redis_url).map_err(|e| {
+            CacheError::ConnectionError(format!("Failed to create Redis client: {}", e))
+        })?;
 
         let connection = redis::aio::ConnectionManager::new(client)
             .await
-            .map_err(|e| CacheError::ConnectionError(format!("Failed to connect to Redis: {}", e)))?;
+            .map_err(|e| {
+                CacheError::ConnectionError(format!("Failed to connect to Redis: {}", e))
+            })?;
 
         Ok(Self {
             connection,
@@ -51,13 +54,20 @@ impl PermissionCacheBackend for RedisPermissionCache {
         let key = self.build_key(user_id);
         let mut conn = self.connection.clone();
 
-        let value: Option<String> = conn.get(&key).await
+        let value: Option<String> = conn
+            .get(&key)
+            .await
             .map_err(|e| CacheError::OperationFailed(format!("Redis GET failed: {}", e)))?;
 
         match value {
             Some(json) => {
-                let permissions: HashSet<Permission> = serde_json::from_str(&json)
-                    .map_err(|e| CacheError::SerializationError(format!("Failed to deserialize permissions: {}", e)))?;
+                let permissions: HashSet<Permission> =
+                    serde_json::from_str(&json).map_err(|e| {
+                        CacheError::SerializationError(format!(
+                            "Failed to deserialize permissions: {}",
+                            e
+                        ))
+                    })?;
                 Ok(Some(permissions))
             }
             None => Ok(None),
@@ -71,8 +81,9 @@ impl PermissionCacheBackend for RedisPermissionCache {
         ttl_seconds: u64,
     ) -> Result<(), CacheError> {
         let key = self.build_key(user_id);
-        let json = serde_json::to_string(permissions)
-            .map_err(|e| CacheError::SerializationError(format!("Failed to serialize permissions: {}", e)))?;
+        let json = serde_json::to_string(permissions).map_err(|e| {
+            CacheError::SerializationError(format!("Failed to serialize permissions: {}", e))
+        })?;
 
         let mut conn = self.connection.clone();
         conn.set_ex::<_, _, ()>(&key, &json, ttl_seconds)
@@ -86,7 +97,8 @@ impl PermissionCacheBackend for RedisPermissionCache {
         let key = self.build_key(user_id);
         let mut conn = self.connection.clone();
 
-        conn.del::<_, ()>(&key).await
+        conn.del::<_, ()>(&key)
+            .await
             .map_err(|e| CacheError::OperationFailed(format!("Redis DEL failed: {}", e)))?;
 
         Ok(())
@@ -104,7 +116,8 @@ impl PermissionCacheBackend for RedisPermissionCache {
 
         if !keys.is_empty() {
             for key in &keys {
-                conn.del::<_, ()>(key).await
+                conn.del::<_, ()>(key)
+                    .await
                     .map_err(|e| CacheError::OperationFailed(format!("Redis DEL failed: {}", e)))?;
             }
         }

@@ -3,19 +3,19 @@
 //! Provides administrative operations for managing queues,
 //! including creation, configuration, monitoring, and maintenance.
 
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
-use chrono::{DateTime, Utc};
-use serde::{Serialize, Deserialize};
 use tokio::sync::RwLock;
 use tracing::info;
 
 use crate::{
-    QueueService, QueueResult, QueueStats, QueueHealthCheck, QueueError,
-    monitoring::{QueueMonitorService, QueueMetrics, AlertThresholds},
-    compression::{MessageCompressor, CompressionConfig},
-    fifo::{FifoQueueServiceWrapper, FifoQueueConfig, FifoQueueService, utils::MessageVolume},
+    compression::{CompressionConfig, MessageCompressor},
+    fifo::{utils::MessageVolume, FifoQueueConfig, FifoQueueService, FifoQueueServiceWrapper},
+    monitoring::{AlertThresholds, QueueMetrics, QueueMonitorService},
+    QueueError, QueueHealthCheck, QueueResult, QueueService, QueueStats,
 };
 
 /// Queue configuration information
@@ -176,8 +176,7 @@ impl QueueManager {
         config: QueueConfig,
     ) -> QueueResult<()> {
         // Validate configuration
-        config.validate()
-            .map_err(QueueError::ConfigError)?;
+        config.validate().map_err(QueueError::ConfigError)?;
 
         let queue_name = config.name.clone();
 
@@ -213,9 +212,7 @@ impl QueueManager {
 
         // Initialize compressor if enabled
         if config.compression_enabled {
-            let compressor_config = config.compression_config
-                .clone()
-                .unwrap_or_default();
+            let compressor_config = config.compression_config.clone().unwrap_or_default();
 
             let compressor = Arc::new(MessageCompressor::new(compressor_config));
 
@@ -225,9 +222,9 @@ impl QueueManager {
 
         // Initialize FIFO wrapper if enabled
         if config.fifo_enabled {
-            let fifo_config = config.fifo_config
-                .clone()
-                .unwrap_or_else(|| crate::fifo::utils::get_recommended_config(MessageVolume::Medium));
+            let fifo_config = config.fifo_config.clone().unwrap_or_else(|| {
+                crate::fifo::utils::get_recommended_config(MessageVolume::Medium)
+            });
 
             let fifo_wrapper = Arc::new(FifoQueueServiceWrapper::new(queue.clone(), fifo_config));
 
@@ -274,34 +271,47 @@ impl QueueManager {
     }
 
     /// Get queue
-    pub async fn get_queue(&self, queue_name: &str) -> QueueResult<Arc<dyn QueueService + Send + Sync>> {
+    pub async fn get_queue(
+        &self,
+        queue_name: &str,
+    ) -> QueueResult<Arc<dyn QueueService + Send + Sync>> {
         let queues = self.queues.read().await;
-        queues.get(queue_name)
+        queues
+            .get(queue_name)
             .cloned()
             .ok_or_else(|| QueueError::NotFound(format!("Queue '{}' not found", queue_name)))
     }
 
     /// Get FIFO queue wrapper
-    pub async fn get_fifo_queue(&self, queue_name: &str) -> QueueResult<Arc<FifoQueueServiceWrapper>> {
+    pub async fn get_fifo_queue(
+        &self,
+        queue_name: &str,
+    ) -> QueueResult<Arc<FifoQueueServiceWrapper>> {
         let fifo_wrappers = self.fifo_wrappers.read().await;
-        fifo_wrappers.get(queue_name)
-            .cloned()
-            .ok_or_else(|| QueueError::NotFound(format!("FIFO wrapper for queue '{}' not found", queue_name)))
+        fifo_wrappers.get(queue_name).cloned().ok_or_else(|| {
+            QueueError::NotFound(format!("FIFO wrapper for queue '{}' not found", queue_name))
+        })
     }
 
     /// Get queue configuration
     pub async fn get_config(&self, queue_name: &str) -> QueueResult<QueueConfig> {
         let configs = self.configs.read().await;
-        configs.get(queue_name)
-            .cloned()
-            .ok_or_else(|| QueueError::NotFound(format!("Configuration for queue '{}' not found", queue_name)))
+        configs.get(queue_name).cloned().ok_or_else(|| {
+            QueueError::NotFound(format!(
+                "Configuration for queue '{}' not found",
+                queue_name
+            ))
+        })
     }
 
     /// Update queue configuration
-    pub async fn update_config(&self, queue_name: &str, mut config: QueueConfig) -> QueueResult<()> {
+    pub async fn update_config(
+        &self,
+        queue_name: &str,
+        mut config: QueueConfig,
+    ) -> QueueResult<()> {
         // Validate configuration
-        config.validate()
-            .map_err(QueueError::ConfigError)?;
+        config.validate().map_err(QueueError::ConfigError)?;
 
         config.touch();
 
@@ -310,7 +320,10 @@ impl QueueManager {
             configs.insert(queue_name.to_string(), config);
         }
 
-        info!("Configuration for queue '{}' updated successfully", queue_name);
+        info!(
+            "Configuration for queue '{}' updated successfully",
+            queue_name
+        );
         Ok(())
     }
 
@@ -344,7 +357,10 @@ impl QueueManager {
         if let Some(monitor) = monitors.get(queue_name) {
             Ok(monitor.get_metrics().await)
         } else {
-            Err(QueueError::NotFound(format!("Monitoring for queue '{}' not found", queue_name)))
+            Err(QueueError::NotFound(format!(
+                "Monitoring for queue '{}' not found",
+                queue_name
+            )))
         }
     }
 
@@ -455,7 +471,10 @@ impl QueueManager {
 
             // Implementation would depend on backend capabilities
             // For now, just log that cleanup was requested
-            info!("Cleanup requested for queue '{}' (messages older than {})", queue_name, cutoff_time);
+            info!(
+                "Cleanup requested for queue '{}' (messages older than {})",
+                queue_name, cutoff_time
+            );
         }
 
         Ok(0) // Placeholder
@@ -464,9 +483,9 @@ impl QueueManager {
     /// Get monitor for a queue
     async fn get_monitor(&self, queue_name: &str) -> QueueResult<Arc<QueueMonitorService>> {
         let monitors = self.monitors.read().await;
-        monitors.get(queue_name)
-            .cloned()
-            .ok_or_else(|| QueueError::NotFound(format!("Monitor for queue '{}' not found", queue_name)))
+        monitors.get(queue_name).cloned().ok_or_else(|| {
+            QueueError::NotFound(format!("Monitor for queue '{}' not found", queue_name))
+        })
     }
 }
 
@@ -545,7 +564,10 @@ pub trait QueueAdminService: Send + Sync {
     async fn purge_queue(&self, queue_name: &str) -> QueueResult<()>;
 
     /// Perform maintenance
-    async fn perform_maintenance(&self, queue_name: Option<&str>) -> QueueResult<Vec<MaintenanceResult>>;
+    async fn perform_maintenance(
+        &self,
+        queue_name: Option<&str>,
+    ) -> QueueResult<Vec<MaintenanceResult>>;
 }
 
 #[async_trait::async_trait]
@@ -559,15 +581,22 @@ impl QueueAdminService for QueueManager {
             "redis" => {
                 // Create Redis queue implementation
                 // This would require the Redis queue builder
-                return Err(QueueError::ConfigError("Redis queue creation not implemented in manager".to_string()));
+                return Err(QueueError::ConfigError(
+                    "Redis queue creation not implemented in manager".to_string(),
+                ));
             }
             "sqs" => {
                 // Create SQS queue implementation
                 // This would require the SQS queue builder
-                return Err(QueueError::ConfigError("SQS queue creation not implemented in manager".to_string()));
+                return Err(QueueError::ConfigError(
+                    "SQS queue creation not implemented in manager".to_string(),
+                ));
             }
             _ => {
-                return Err(QueueError::ConfigError(format!("Unsupported queue type: {}", config.queue_type)));
+                return Err(QueueError::ConfigError(format!(
+                    "Unsupported queue type: {}",
+                    config.queue_type
+                )));
             }
         }
     }
@@ -600,7 +629,10 @@ impl QueueAdminService for QueueManager {
         self.purge_queue(queue_name).await
     }
 
-    async fn perform_maintenance(&self, queue_name: Option<&str>) -> QueueResult<Vec<MaintenanceResult>> {
+    async fn perform_maintenance(
+        &self,
+        queue_name: Option<&str>,
+    ) -> QueueResult<Vec<MaintenanceResult>> {
         if let Some(name) = queue_name {
             Ok(vec![self.perform_queue_maintenance(name).await])
         } else {
@@ -608,4 +640,3 @@ impl QueueAdminService for QueueManager {
         }
     }
 }
-

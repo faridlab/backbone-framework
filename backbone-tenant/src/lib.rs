@@ -153,19 +153,20 @@ impl<F: TenantRuntimeFactory> TenantRegistry<F> {
         let cell = {
             let mut inner = self.inner.lock().await;
             let tick = inner.tick;
-            let entry = inner.entries.entry(tenant.clone()).or_insert_with(|| Entry {
-                cell: Arc::new(OnceCell::new()),
-                last: tick,
-            });
+            let entry = inner
+                .entries
+                .entry(tenant.clone())
+                .or_insert_with(|| Entry {
+                    cell: Arc::new(OnceCell::new()),
+                    last: tick,
+                });
             Arc::clone(&entry.cell)
         };
 
         // Phase 2 (unlocked): build-once. `get_or_try_init` runs the factory for the first caller and
         // makes the rest await it; on error the cell stays empty and a later call retries.
         let built = cell
-            .get_or_try_init(|| async {
-                self.factory.build(tenant).await.map(Arc::new)
-            })
+            .get_or_try_init(|| async { self.factory.build(tenant).await.map(Arc::new) })
             .await;
         let runtime = match built {
             Ok(runtime) => Arc::clone(runtime),
@@ -208,16 +209,23 @@ impl<F: TenantRuntimeFactory> TenantRegistry<F> {
         let tick = inner.tick;
         // A failed concurrent caller may have removed the entry between our build and this
         // lock; the build succeeded, so put it back rather than lose it.
-        let entry = inner.entries.entry(tenant.clone()).or_insert_with(|| Entry {
-            cell: Arc::clone(cell),
-            last: tick,
-        });
+        let entry = inner
+            .entries
+            .entry(tenant.clone())
+            .or_insert_with(|| Entry {
+                cell: Arc::clone(cell),
+                last: tick,
+            });
         entry.last = tick;
 
         // Only built tenants count against the bound and only they are eviction victims; an
         // entry mid-build is transient (it is either built or removed when its build ends).
         loop {
-            let resident = inner.entries.values().filter(|e| e.cell.initialized()).count();
+            let resident = inner
+                .entries
+                .values()
+                .filter(|e| e.cell.initialized())
+                .count();
             if resident <= self.max_tenants {
                 break;
             }

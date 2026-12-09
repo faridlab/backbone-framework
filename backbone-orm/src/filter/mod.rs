@@ -34,24 +34,24 @@
 //! | `isnotnull` | Is not null | `field IS NOT NULL` |
 //! | `or` | OR condition | `OR field = value` |
 
+mod condition;
+pub mod cursor;
+mod error;
+mod parser;
+mod query;
 mod types;
 mod validation;
-mod error;
-mod condition;
-mod query;
-mod parser;
-pub mod cursor;
 
-pub use types::{FilterOperator, FilterValue, FilterLogical, SortDirection, SortSpec};
-pub use validation::{FilterableEntity, is_valid_field, sanitize_field_name};
+pub use condition::FilterCondition;
+pub use cursor::{decode_cursor, encode_cursor, CursorError, CursorPayload};
 pub use error::{
     attribute_operator_error, attribute_query_error, undefined_operator, QueryParamError,
     QueryParamReason,
 };
-pub use condition::FilterCondition;
-pub use query::QueryFilter;
 pub use parser::{is_internal_key, parse_filters};
-pub use cursor::{CursorPayload, CursorError, encode_cursor, decode_cursor};
+pub use query::QueryFilter;
+pub use types::{FilterLogical, FilterOperator, FilterValue, SortDirection, SortSpec};
+pub use validation::{is_valid_field, sanitize_field_name, FilterableEntity};
 
 #[cfg(test)]
 mod tests;

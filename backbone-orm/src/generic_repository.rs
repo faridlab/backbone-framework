@@ -160,7 +160,9 @@ pub struct MissingCompanyScope {
 /// input) and `Uuid`'s `Display` can only produce hex and dashes, so neither side can
 /// carry a quote. A base condition is code-authored SQL with no parameter slot, the
 /// same seam the soft-delete guard uses.
-pub fn company_fence<T: EntityRepoMeta>(company: Option<Uuid>) -> Result<Option<String>, MissingCompanyScope> {
+pub fn company_fence<T: EntityRepoMeta>(
+    company: Option<Uuid>,
+) -> Result<Option<String>, MissingCompanyScope> {
     match (T::company_field(), company) {
         (None, _) => Ok(None),
         (Some(column), None) => Err(MissingCompanyScope { column }),
@@ -333,7 +335,9 @@ where
     ) -> Result<Option<T>> {
         let query = format!(
             "SELECT * FROM {} WHERE {} = $1{}",
-            self.table_name(), field, extra
+            self.table_name(),
+            field,
+            extra
         );
         let result = crate::company_scope::fetch_optional_scoped(
             self.pool(),
@@ -352,7 +356,9 @@ where
     ) -> Result<bool> {
         let query = format!(
             "SELECT 1 FROM {} WHERE {} = $1{} LIMIT 1",
-            self.table_name(), field, extra
+            self.table_name(),
+            field,
+            extra
         );
         let result = crate::company_scope::fetch_optional_scalar_scoped(
             self.pool(),
@@ -371,7 +377,9 @@ where
     ) -> Result<Option<T>> {
         let query = format!(
             "SELECT * FROM {} WHERE {} = $1{}",
-            self.table_name(), field, extra
+            self.table_name(),
+            field,
+            extra
         );
         let result = crate::company_scope::fetch_optional_scoped(
             self.pool(),
@@ -390,7 +398,9 @@ where
     ) -> Result<bool> {
         let query = format!(
             "SELECT 1 FROM {} WHERE {} = $1{} LIMIT 1",
-            self.table_name(), field, extra
+            self.table_name(),
+            field,
+            extra
         );
         let result = crate::company_scope::fetch_optional_scalar_scoped(
             self.pool(),
@@ -485,22 +495,26 @@ where
     ///
     /// Filters `metadata->>'deleted_at' IS NULL` automatically.
     pub async fn find_by_text_field(&self, field: &str, value: &str) -> Result<Option<T>> {
-        self.find_by_text_field_with_cond(field, value, " AND metadata->>'deleted_at' IS NULL").await
+        self.find_by_text_field_with_cond(field, value, " AND metadata->>'deleted_at' IS NULL")
+            .await
     }
 
     /// Check existence by a unique text field (active records only).
     pub async fn exists_by_text_field(&self, field: &str, value: &str) -> Result<bool> {
-        self.exists_by_text_field_with_cond(field, value, " AND metadata->>'deleted_at' IS NULL").await
+        self.exists_by_text_field_with_cond(field, value, " AND metadata->>'deleted_at' IS NULL")
+            .await
     }
 
     /// Find an active entity by a unique UUID field.
     pub async fn find_by_uuid_field(&self, field: &str, value: Uuid) -> Result<Option<T>> {
-        self.find_by_uuid_field_with_cond(field, value, " AND metadata->>'deleted_at' IS NULL").await
+        self.find_by_uuid_field_with_cond(field, value, " AND metadata->>'deleted_at' IS NULL")
+            .await
     }
 
     /// Check existence by a unique UUID field (active records only).
     pub async fn exists_by_uuid_field(&self, field: &str, value: Uuid) -> Result<bool> {
-        self.exists_by_uuid_field_with_cond(field, value, " AND metadata->>'deleted_at' IS NULL").await
+        self.exists_by_uuid_field_with_cond(field, value, " AND metadata->>'deleted_at' IS NULL")
+            .await
     }
 
     // ── Filtered pagination (requires EntityRepoMeta on T) ────────────────────
@@ -525,7 +539,8 @@ where
             &filters_map,
             &column_types,
             &search_fields_owned,
-        ).await
+        )
+        .await
     }
 
     /// Group and reduce active entities, skipping the soft-deleted.
@@ -540,7 +555,14 @@ where
         let filters_map = filters.cloned().unwrap_or_default();
         let column_types = T::column_types();
         let search_fields_owned: Vec<&'static str> = T::search_fields().iter().copied().collect();
-        self.run_aggregate_query(spec, Some("metadata->>'deleted_at' IS NULL"), &filters_map, &column_types, &search_fields_owned).await
+        self.run_aggregate_query(
+            spec,
+            Some("metadata->>'deleted_at' IS NULL"),
+            &filters_map,
+            &column_types,
+            &search_fields_owned,
+        )
+        .await
     }
 
     /// Paginate active entities, fenced to `company`.
@@ -624,7 +646,8 @@ where
             &filters_map,
             &column_types,
             &search_fields,
-        ).await
+        )
+        .await
     }
 
     /// Find an active (non-deleted) entity by primary key.
@@ -647,11 +670,9 @@ where
             "SELECT * FROM {} WHERE metadata->>'deleted_at' IS NULL",
             self.table_name()
         );
-        let results = crate::company_scope::fetch_all_scoped(
-            self.pool(),
-            sqlx::query_as::<_, T>(&query),
-        )
-        .await?;
+        let results =
+            crate::company_scope::fetch_all_scoped(self.pool(), sqlx::query_as::<_, T>(&query))
+                .await?;
         Ok(results)
     }
 
@@ -721,7 +742,9 @@ where
         );
         let data = crate::company_scope::fetch_all_scoped(
             self.pool(),
-            sqlx::query_as::<_, T>(&query).bind(limit as i64).bind(offset as i64),
+            sqlx::query_as::<_, T>(&query)
+                .bind(limit as i64)
+                .bind(offset as i64),
         )
         .await?;
         let total = self.count_active().await?;
@@ -743,11 +766,8 @@ where
              ) WHERE id = $1::uuid AND (metadata->>'deleted_at') IS NULL",
             self.table_name()
         );
-        let result = crate::company_scope::execute_scoped(
-            self.pool(),
-            sqlx::query(&query).bind(id),
-        )
-        .await?;
+        let result =
+            crate::company_scope::execute_scoped(self.pool(), sqlx::query(&query).bind(id)).await?;
         Ok(result.rows_affected() > 0)
     }
 
@@ -779,7 +799,9 @@ where
         );
         let data = crate::company_scope::fetch_all_scoped(
             self.pool(),
-            sqlx::query_as::<_, T>(&query).bind(limit as i64).bind(offset as i64),
+            sqlx::query_as::<_, T>(&query)
+                .bind(limit as i64)
+                .bind(offset as i64),
         )
         .await?;
         let count_query = format!(
@@ -827,11 +849,8 @@ where
             "DELETE FROM {} WHERE id = $1::uuid AND (metadata->>'deleted_at') IS NOT NULL",
             self.table_name()
         );
-        let result = crate::company_scope::execute_scoped(
-            self.pool(),
-            sqlx::query(&query).bind(id),
-        )
-        .await?;
+        let result =
+            crate::company_scope::execute_scoped(self.pool(), sqlx::query(&query).bind(id)).await?;
         Ok(result.rows_affected() > 0)
     }
 
@@ -978,11 +997,9 @@ where
              RETURNING *",
             self.table_name()
         );
-        let rows = crate::company_scope::fetch_all_scoped(
-            self.pool(),
-            sqlx::query_as::<_, T>(&query),
-        )
-        .await?;
+        let rows =
+            crate::company_scope::fetch_all_scoped(self.pool(), sqlx::query_as::<_, T>(&query))
+                .await?;
         Ok(rows)
     }
 
@@ -992,13 +1009,7 @@ where
     where
         T: Serialize + Send + Sync,
     {
-        bulk_update_rows(
-            self.pool(),
-            self.table_name(),
-            ACTIVE_ROW_GUARD,
-            entities,
-        )
-        .await
+        bulk_update_rows(self.pool(), self.table_name(), ACTIVE_ROW_GUARD, entities).await
     }
 
     /// Update many active rows from `(before, after)` pairs atomically, writing only the
@@ -1008,7 +1019,8 @@ where
     where
         T: Serialize + Send + Sync,
     {
-        self.bulk_update_changed_guarded(pairs, ACTIVE_ROW_GUARD).await
+        self.bulk_update_changed_guarded(pairs, ACTIVE_ROW_GUARD)
+            .await
     }
 }
 
@@ -1035,7 +1047,11 @@ pub struct BatchItemError {
 
 impl std::fmt::Display for BatchItemError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "item {} of the batch: {}; rolled back", self.index, self.error)
+        write!(
+            f,
+            "item {} of the batch: {}; rolled back",
+            self.index, self.error
+        )
     }
 }
 
@@ -1046,7 +1062,11 @@ impl std::error::Error for BatchItemError {
 }
 
 /// Insert each entity on `conn` (an open transaction), stopping at the first failure.
-async fn insert_each<T>(conn: &mut sqlx::PgConnection, table: &str, entities: &[T]) -> Result<Vec<T>>
+async fn insert_each<T>(
+    conn: &mut sqlx::PgConnection,
+    table: &str,
+    entities: &[T],
+) -> Result<Vec<T>>
 where
     T: for<'r> FromRow<'r, PgRow> + Serialize + Send + Sync + Unpin,
 {
@@ -1058,10 +1078,13 @@ where
             Some(json) => sqlx::query_as::<_, T>(&query).bind(json),
             None => sqlx::query_as::<_, T>(&query),
         };
-        let row = statement.fetch_one(&mut *conn).await.map_err(|e| BatchItemError {
-            index,
-            error: crate::repository::explain_unknown_column(e, table),
-        })?;
+        let row = statement
+            .fetch_one(&mut *conn)
+            .await
+            .map_err(|e| BatchItemError {
+                index,
+                error: crate::repository::explain_unknown_column(e, table),
+            })?;
         out.push(row);
     }
     Ok(out)
@@ -1087,24 +1110,30 @@ where
                 Some(serde_json::Value::String(id)) => id.clone(),
                 _ => return Err(item(anyhow::anyhow!("entity missing string 'id' field")).into()),
             },
-            _ => return Err(item(anyhow::anyhow!("entity must serialize to a JSON object")).into()),
+            _ => {
+                return Err(item(anyhow::anyhow!("entity must serialize to a JSON object")).into())
+            }
         };
         let changed = crate::repository::changed_columns(before, after).map_err(item)?;
-        let updated = match crate::repository::update_statement(table, after, Some(&changed), guard)
-            .map_err(item)?
-        {
-            UpdateStatement::Unchanged(query) => {
-                sqlx::query_as::<_, T>(&query).bind(&id).fetch_optional(&mut *conn).await
+        let updated =
+            match crate::repository::update_statement(table, after, Some(&changed), guard)
+                .map_err(item)?
+            {
+                UpdateStatement::Unchanged(query) => {
+                    sqlx::query_as::<_, T>(&query)
+                        .bind(&id)
+                        .fetch_optional(&mut *conn)
+                        .await
+                }
+                UpdateStatement::Update { query, json } => {
+                    sqlx::query_as::<_, T>(&query)
+                        .bind(json)
+                        .bind(&id)
+                        .fetch_optional(&mut *conn)
+                        .await
+                }
             }
-            UpdateStatement::Update { query, json } => {
-                sqlx::query_as::<_, T>(&query)
-                    .bind(json)
-                    .bind(&id)
-                    .fetch_optional(&mut *conn)
-                    .await
-            }
-        }
-        .map_err(|e| item(e.into()))?;
+            .map_err(|e| item(e.into()))?;
         match updated {
             Some(row) => out.push(row),
             None => {
@@ -1180,7 +1209,14 @@ where
         let filters_map = filters.cloned().unwrap_or_default();
         let column_types = T::column_types();
         let search_fields_owned: Vec<&'static str> = T::search_fields().iter().copied().collect();
-        self.run_filtered_query(pagination, None, &filters_map, &column_types, &search_fields_owned).await
+        self.run_filtered_query(
+            pagination,
+            None,
+            &filters_map,
+            &column_types,
+            &search_fields_owned,
+        )
+        .await
     }
 
     /// Group and reduce entities. This mode has no trash to exclude.
@@ -1195,7 +1231,14 @@ where
         let filters_map = filters.cloned().unwrap_or_default();
         let column_types = T::column_types();
         let search_fields_owned: Vec<&'static str> = T::search_fields().iter().copied().collect();
-        self.run_aggregate_query(spec, None, &filters_map, &column_types, &search_fields_owned).await
+        self.run_aggregate_query(
+            spec,
+            None,
+            &filters_map,
+            &column_types,
+            &search_fields_owned,
+        )
+        .await
     }
 
     /// Find an entity by primary key.
@@ -1206,11 +1249,9 @@ where
     /// Return all entities.
     pub async fn find_all(&self) -> Result<Vec<T>> {
         let query = format!("SELECT * FROM {}", self.table_name());
-        let results = crate::company_scope::fetch_all_scoped(
-            self.pool(),
-            sqlx::query_as::<_, T>(&query),
-        )
-        .await?;
+        let results =
+            crate::company_scope::fetch_all_scoped(self.pool(), sqlx::query_as::<_, T>(&query))
+                .await?;
         Ok(results)
     }
 
@@ -1270,7 +1311,9 @@ where
         );
         let data = crate::company_scope::fetch_all_scoped(
             self.pool(),
-            sqlx::query_as::<_, T>(&query).bind(limit as i64).bind(offset as i64),
+            sqlx::query_as::<_, T>(&query)
+                .bind(limit as i64)
+                .bind(offset as i64),
         )
         .await?;
         let total = self.count().await?;
@@ -1412,7 +1455,9 @@ pub async fn reference_visible(
     value: &serde_json::Value,
 ) -> Result<Option<bool>> {
     let plain = |s: &str, dot: bool| {
-        !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || (dot && c == '.'))
+        !s.is_empty()
+            && s.chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_' || (dot && c == '.'))
     };
     if !plain(table, true) || !plain(column, false) {
         anyhow::bail!("reference target `{table}`.`{column}` is not a plain identifier");
@@ -1447,11 +1492,13 @@ async fn row_visible(
     let probe = serde_json::json!({ column: value });
     // A missing table fails this statement and the caller tries another spelling. Inside a write
     // transaction that failure would abort it, so the lookup runs as a savepoint of it.
-    Ok(crate::write_tx::within_savepoint(crate::company_scope::fetch_one_scalar_scoped(
-        pool,
-        sqlx::query_scalar::<_, bool>(&query).bind(probe),
-    ))
-    .await?)
+    Ok(
+        crate::write_tx::within_savepoint(crate::company_scope::fetch_one_scalar_scoped(
+            pool,
+            sqlx::query_scalar::<_, bool>(&query).bind(probe),
+        ))
+        .await?,
+    )
 }
 
 /// The scoped fetch behind [`fetch_by_ids_as_json`] — one relation, one table

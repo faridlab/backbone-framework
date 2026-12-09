@@ -119,18 +119,31 @@ fn tenant_statements(role: &str) -> Vec<String> {
              WITH CHECK (org_unit_id = ANY(string_to_array(current_setting('app.scope_unit_ids', true), ',')::uuid[]))"
             .to_string(),
     ];
-    stmts.push(format!("GRANT USAGE ON SCHEMA organization, tenant_router_live TO {role}"));
+    stmts.push(format!(
+        "GRANT USAGE ON SCHEMA organization, tenant_router_live TO {role}"
+    ));
     stmts.push(format!("GRANT SELECT ON organization.org_units TO {role}"));
-    stmts.push(format!("GRANT SELECT, INSERT, UPDATE, DELETE ON tenant_router_live.items TO {role}"));
+    stmts.push(format!(
+        "GRANT SELECT, INSERT, UPDATE, DELETE ON tenant_router_live.items TO {role}"
+    ));
     stmts
 }
 
 /// Seed the org tree and one row per unit (as the admin user, which bypasses RLS). The row at
 /// the root is the tenant-wide shared row every session sees; the sister-company row is what
 /// only an `entitled_units` claim can reach.
-async fn seed_tenant(provisioner: &TenantProvisioner, tenant: &TenantId, fx: &TenantFixtures, tag: &str) {
+async fn seed_tenant(
+    provisioner: &TenantProvisioner,
+    tenant: &TenantId,
+    fx: &TenantFixtures,
+    tag: &str,
+) {
     let dsn = provisioner.tenant_dsn(tenant).unwrap();
-    let admin = PgPoolOptions::new().max_connections(2).connect(&dsn).await.unwrap();
+    let admin = PgPoolOptions::new()
+        .max_connections(2)
+        .connect(&dsn)
+        .await
+        .unwrap();
     sqlx::query(
         "INSERT INTO organization.org_units (id, kind, parent_id, code, name) VALUES \
              ($1, 'root',    NULL, 'ROOT', 'Tenant root'), \
@@ -147,13 +160,15 @@ async fn seed_tenant(provisioner: &TenantProvisioner, tenant: &TenantId, fx: &Te
     .unwrap();
 
     async fn row(admin: &PgPool, unit: Uuid, code: &str) {
-        sqlx::query("INSERT INTO tenant_router_live.items (id, org_unit_id, code) VALUES ($1, $2, $3)")
-            .bind(Uuid::new_v4())
-            .bind(unit)
-            .bind(code)
-            .execute(admin)
-            .await
-            .unwrap();
+        sqlx::query(
+            "INSERT INTO tenant_router_live.items (id, org_unit_id, code) VALUES ($1, $2, $3)",
+        )
+        .bind(Uuid::new_v4())
+        .bind(unit)
+        .bind(code)
+        .execute(admin)
+        .await
+        .unwrap();
     }
     row(&admin, fx.root, "ROOT-SHARED").await;
     row(&admin, fx.company, &format!("{tag}-CO")).await;
@@ -213,7 +228,11 @@ async fn two_tenants_one_app_the_fence_holds() {
     let globex_id = TenantId::from(globex.slug.as_str());
 
     let provisioner = TenantProvisioner::new(&admin_dsn);
-    let admin = PgPoolOptions::new().max_connections(4).connect(&admin_dsn).await.unwrap();
+    let admin = PgPoolOptions::new()
+        .max_connections(4)
+        .connect(&admin_dsn)
+        .await
+        .unwrap();
 
     // The shared runtime login the tenant databases grant to — NOT the provisioning admin, so
     // RLS actually binds the runtime pools' connections.
@@ -225,7 +244,10 @@ async fn two_tenants_one_app_the_fence_holds() {
     let owned_statements = tenant_statements(&role);
     let statements: Vec<&str> = owned_statements.iter().map(|s| s.as_str()).collect();
     provisioner.provision(&acme_id, &statements).await.unwrap();
-    provisioner.provision(&globex_id, &statements).await.unwrap();
+    provisioner
+        .provision(&globex_id, &statements)
+        .await
+        .unwrap();
     seed_tenant(&provisioner, &acme_id, &acme, "ACME").await;
     seed_tenant(&provisioner, &globex_id, &globex, "GLOBEX").await;
 
@@ -235,7 +257,8 @@ async fn two_tenants_one_app_the_fence_holds() {
         .connect_as(&role, "routerpw")
         .max_connections(2);
     let registry = Arc::new(TenantRegistry::new(factory, 8));
-    let router_state = TenantRouter::with_registry(HostResolver::new(BASE_DOMAIN), registry.clone());
+    let router_state =
+        TenantRouter::with_registry(HostResolver::new(BASE_DOMAIN), registry.clone());
 
     // tenant_route is added LAST so it is the OUTERMOST layer: it picks the tenant (and the
     // pool) before org_auth scopes over it.
@@ -268,19 +291,35 @@ async fn two_tenants_one_app_the_fence_holds() {
     assert_eq!(status, StatusCode::OK, "acme request: {body}");
     assert_eq!(body["codes"], serde_json::json!(["ACME-BR", "ROOT-SHARED"]));
 
-    let (status, body) = send(&app, &globex.host(), Some(&branch_token(globex.branch, &[]))).await;
+    let (status, body) = send(
+        &app,
+        &globex.host(),
+        Some(&branch_token(globex.branch, &[])),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "globex request: {body}");
-    assert_eq!(body["codes"], serde_json::json!(["GLOBEX-BR", "ROOT-SHARED"]));
+    assert_eq!(
+        body["codes"],
+        serde_json::json!(["GLOBEX-BR", "ROOT-SHARED"])
+    );
 
     // 2. Cross-tenant: acme's token is a valid identity carrying a unit that is not in globex's
     //    tree. The guard must refuse (403), never open a narrower session.
     let (status, _) = send(&app, &globex.host(), Some(&branch_token(acme.branch, &[]))).await;
-    assert_eq!(status, StatusCode::FORBIDDEN, "acme token on globex host must be refused");
+    assert_eq!(
+        status,
+        StatusCode::FORBIDDEN,
+        "acme token on globex host must be refused"
+    );
 
     // 3. Entitlement union: the same acting branch, plus the sister company, widens the fence
     //    to the sister's rows — still only within acme's tree.
-    let (status, body) =
-        send(&app, &acme.host(), Some(&branch_token(acme.branch, &[acme.sister]))).await;
+    let (status, body) = send(
+        &app,
+        &acme.host(),
+        Some(&branch_token(acme.branch, &[acme.sister])),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "entitled request: {body}");
     assert_eq!(
         body["codes"],
@@ -289,7 +328,12 @@ async fn two_tenants_one_app_the_fence_holds() {
     );
 
     // 4. Routing fails closed before auth: an unknown host never reaches a handler.
-    let (status, _) = send(&app, "nowhere.example.org", Some(&branch_token(acme.branch, &[]))).await;
+    let (status, _) = send(
+        &app,
+        "nowhere.example.org",
+        Some(&branch_token(acme.branch, &[])),
+    )
+    .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 
     // 5. Auth fails closed: no token, no session.
@@ -302,6 +346,9 @@ async fn two_tenants_one_app_the_fence_holds() {
     // Residue-free teardown: databases first (drops the grants), then the role.
     provisioner.deprovision(&acme_id).await.unwrap();
     provisioner.deprovision(&globex_id).await.unwrap();
-    sqlx::query(&format!("DROP ROLE {role}")).execute(&admin).await.unwrap();
+    sqlx::query(&format!("DROP ROLE {role}"))
+        .execute(&admin)
+        .await
+        .unwrap();
     admin.close().await;
 }

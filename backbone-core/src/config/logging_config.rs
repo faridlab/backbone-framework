@@ -24,10 +24,18 @@ pub struct LoggingConfig {
     pub file: Option<LoggingFileConfig>,
 }
 
-fn default_true() -> bool { true }
-fn default_log_level() -> String { "info".to_string() }
-fn default_log_format() -> String { "json".to_string() }
-fn default_log_targets() -> Vec<String> { vec!["console".to_string()] }
+fn default_true() -> bool {
+    true
+}
+fn default_log_level() -> String {
+    "info".to_string()
+}
+fn default_log_format() -> String {
+    "json".to_string()
+}
+fn default_log_targets() -> Vec<String> {
+    vec!["console".to_string()]
+}
 
 impl Default for LoggingConfig {
     fn default() -> Self {

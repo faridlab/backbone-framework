@@ -36,7 +36,7 @@
 //! **The task-local is not the fence.** RLS is. Unscoped statements see the variables unset and
 //! match zero rows — fail-closed, identical to the ADR-0008 contract.
 
-use crate::audit_context::{AUDIT_CONTEXT_VARS, RequestAuditContext};
+use crate::audit_context::{RequestAuditContext, AUDIT_CONTEXT_VARS};
 use sqlx::PgPool;
 use std::fmt;
 use std::future::Future;
@@ -153,7 +153,10 @@ impl fmt::Display for OrgScopeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::UnknownActingUnit(id) => {
-                write!(f, "org scope: acting unit {id} is not an organization.org_units node")
+                write!(
+                    f,
+                    "org scope: acting unit {id} is not an organization.org_units node"
+                )
             }
             Self::MissingSpineHelpers => write!(
                 f,
@@ -211,8 +214,9 @@ pub async fn resolve_org_scope(
     .map_err(|e| {
         // 42883 undefined_function / 42P01 undefined_table both mean the spine is absent.
         match &e {
-            sqlx::Error::Database(db) if db.code().as_deref() == Some("42883")
-                || db.code().as_deref() == Some("42P01") =>
+            sqlx::Error::Database(db)
+                if db.code().as_deref() == Some("42883")
+                    || db.code().as_deref() == Some("42P01") =>
             {
                 OrgScopeError::MissingSpineHelpers
             }
@@ -231,9 +235,9 @@ pub async fn resolve_org_scope(
 
     // Walk up from the acting node to the governing company node for the legacy fence.
     let legacy_company_id: Option<Uuid> = sqlx::query_scalar(NEAREST_COMPANY_SQL)
-    .bind(acting_unit)
-    .fetch_optional(&mut *conn)
-    .await?;
+        .bind(acting_unit)
+        .fetch_optional(&mut *conn)
+        .await?;
 
     let mut sorted = scope_unit_ids;
     sorted.sort_unstable();
@@ -258,7 +262,11 @@ pub async fn resolve_org_scope(
 /// all three variables are cleared unconditionally before the connection returns to the pool,
 /// even when a `REQUEST_CONN` clone outlives the scope — a clone that runs queries after the
 /// reset does so unscoped (fail-closed), never with the previous session's scope.
-pub async fn with_org_request_scope<F, R>(pool: &PgPool, scope: OrgScope, f: F) -> Result<R, sqlx::Error>
+pub async fn with_org_request_scope<F, R>(
+    pool: &PgPool,
+    scope: OrgScope,
+    f: F,
+) -> Result<R, sqlx::Error>
 where
     F: Future<Output = R>,
 {
@@ -427,19 +435,27 @@ where
     let result = ORG_SCOPE_POOL
         .scope(
             pool_identity,
-            ORG_SCOPE_CONN.scope(holder.clone(), ORG_SCOPE.scope(scope_arc.clone(), async {
-                crate::company_scope::with_company_scope_internal(scope_arc.legacy_company_id, async {
-                    let inner =
-                        crate::company_scope::with_request_conn_internal(holder.clone(), make(holder.clone()));
-                    match audit_owned {
-                        Some(audit) => {
-                            crate::audit_context::with_request_audit(audit, inner).await
-                        }
-                        None => inner.await,
-                    }
-                })
-                .await
-            })),
+            ORG_SCOPE_CONN.scope(
+                holder.clone(),
+                ORG_SCOPE.scope(scope_arc.clone(), async {
+                    crate::company_scope::with_company_scope_internal(
+                        scope_arc.legacy_company_id,
+                        async {
+                            let inner = crate::company_scope::with_request_conn_internal(
+                                holder.clone(),
+                                make(holder.clone()),
+                            );
+                            match audit_owned {
+                                Some(audit) => {
+                                    crate::audit_context::with_request_audit(audit, inner).await
+                                }
+                                None => inner.await,
+                            }
+                        },
+                    )
+                    .await
+                }),
+            ),
         )
         .await;
 
@@ -476,7 +492,12 @@ pub async fn bind_org_scope_on(
         .execute(&mut *conn)
         .await?;
     sqlx::query("SELECT set_config('app.company_id', $1, true)")
-        .bind(scope.legacy_company_id.map(|id| id.to_string()).unwrap_or_default())
+        .bind(
+            scope
+                .legacy_company_id
+                .map(|id| id.to_string())
+                .unwrap_or_default(),
+        )
         .execute(&mut *conn)
         .await?;
     sqlx::query("SELECT set_config('app.acting_unit_id', $1, true)")
@@ -598,22 +619,40 @@ mod tests {
     }
 
     async fn admin_pool(dsn: &str) -> PgPool {
-        PgPoolOptions::new().max_connections(4).connect(dsn).await.unwrap()
+        PgPoolOptions::new()
+            .max_connections(4)
+            .connect(dsn)
+            .await
+            .unwrap()
     }
 
     async fn app_pool(dsn: &str, role: &str) -> PgPool {
         let after_at = dsn.rsplit('@').next().unwrap();
         let url = format!("postgresql://{role}:orgpw@{after_at}");
-        PgPoolOptions::new().max_connections(1).connect(&url).await.unwrap()
+        PgPoolOptions::new()
+            .max_connections(1)
+            .connect(&url)
+            .await
+            .unwrap()
     }
 
     /// Mint the per-run role name — a fixed name breaks on shared dev clusters (`DROP ROLE`
     /// fails while the role holds grants in another database), a fresh one can never collide.
     fn role_name() -> String {
-        format!("org_scope_app_{}", &Uuid::new_v4().simple().to_string()[..8])
+        format!(
+            "org_scope_app_{}",
+            &Uuid::new_v4().simple().to_string()[..8]
+        )
     }
 
-    async fn setup(admin: &PgPool, role: &str, root: Uuid, company: Uuid, branch: Uuid, other: Uuid) {
+    async fn setup(
+        admin: &PgPool,
+        role: &str,
+        root: Uuid,
+        company: Uuid,
+        branch: Uuid,
+        other: Uuid,
+    ) {
         sqlx::raw_sql(&format!(
             "DROP SCHEMA IF EXISTS organization CASCADE; \
              DROP SCHEMA IF EXISTS org_scope_test CASCADE; \
@@ -671,7 +710,10 @@ mod tests {
     /// unit, rather than reuse the legacy one and insert with no org unit.
     #[tokio::test]
     async fn a_nested_company_scope_never_lends_its_connection_to_an_org_scope() {
-        let Some(dsn) = dsn() else { eprintln!("skipping: set BACKBONE_ORM_RLS_DSN"); return };
+        let Some(dsn) = dsn() else {
+            eprintln!("skipping: set BACKBONE_ORM_RLS_DSN");
+            return;
+        };
         let pool = admin_pool(&dsn).await;
         let unit = Uuid::new_v4();
         let scope = super::OrgScope::for_company_unit(unit);
@@ -700,7 +742,10 @@ mod tests {
 
     #[tokio::test]
     async fn resolver_and_fence_shape() {
-        let Some(dsn) = dsn() else { eprintln!("skipping: set BACKBONE_ORM_RLS_DSN"); return };
+        let Some(dsn) = dsn() else {
+            eprintln!("skipping: set BACKBONE_ORM_RLS_DSN");
+            return;
+        };
         let root = Uuid::new_v4();
         let company = Uuid::new_v4();
         let branch = Uuid::new_v4();
@@ -730,7 +775,9 @@ mod tests {
         assert_eq!(scope.legacy_company_id(), Some(company));
 
         // Union entitlement: branch acting + sister company entitled.
-        let scope_union = resolve_org_scope(&mut conn, branch, &[other]).await.unwrap();
+        let scope_union = resolve_org_scope(&mut conn, branch, &[other])
+            .await
+            .unwrap();
         assert!(scope_union.scope_unit_ids().contains(&other));
 
         // Unknown acting node is a loud error, not a narrower scope.
@@ -745,7 +792,9 @@ mod tests {
             with_org_request_scope(&pool, scope, async {
                 let codes: Vec<String> = crate::company_scope::fetch_all_scoped(
                     &pool,
-                    sqlx::query_as::<_, (String,)>("SELECT code FROM org_scope_test.t ORDER BY code"),
+                    sqlx::query_as::<_, (String,)>(
+                        "SELECT code FROM org_scope_test.t ORDER BY code",
+                    ),
                 )
                 .await
                 .unwrap()
@@ -784,10 +833,7 @@ mod tests {
             .into_iter()
             .map(|r| r.get::<String, usize>(0))
             .collect();
-        assert!(
-            bare.is_empty(),
-            "a bare pool read must not see fenced rows"
-        );
+        assert!(bare.is_empty(), "a bare pool read must not see fenced rows");
 
         // After the scope, the pooled connection is clean (fail-closed for the next acquire).
         let mut after = pool.acquire().await.unwrap();
@@ -915,11 +961,8 @@ mod tests {
             resource_path: "/api/v1/probe/widgets".to_string(),
         };
         let inserted = Uuid::new_v4();
-        let settings: Vec<(String, String)> = with_org_request_scope_and_audit(
-            &pool,
-            scope.clone(),
-            audit.clone(),
-            async {
+        let settings: Vec<(String, String)> =
+            with_org_request_scope_and_audit(&pool, scope.clone(), audit.clone(), async {
                 crate::company_scope::execute_scoped(
                     &pool,
                     sqlx::query("INSERT INTO org_scope_test.t (id, code) VALUES ($1, 'AUDITED')")
@@ -937,10 +980,9 @@ mod tests {
                 )
                 .await
                 .unwrap()
-            },
-        )
-        .await
-        .unwrap();
+            })
+            .await
+            .unwrap();
         for (var, want) in audit.pairs() {
             let got = settings
                 .iter()
@@ -950,19 +992,24 @@ mod tests {
             assert_eq!(got, want, "{var} must ride the request connection");
         }
         // The fence still works under the audited twin: the acting-unit DEFAULT filled the row.
-        let landed: Uuid = sqlx::query_scalar("SELECT org_unit_id FROM org_scope_test.t WHERE id = $1")
-            .bind(inserted)
-            .fetch_one(&admin)
-            .await
-            .unwrap();
-        assert_eq!(landed, company, "audit channel must not disturb the fence");
-        let probe: (String, String) =
-            sqlx::query_as("SELECT actor, correlation_id FROM org_scope_test.audit_probe ORDER BY id DESC LIMIT 1")
+        let landed: Uuid =
+            sqlx::query_scalar("SELECT org_unit_id FROM org_scope_test.t WHERE id = $1")
+                .bind(inserted)
                 .fetch_one(&admin)
                 .await
                 .unwrap();
-        assert_eq!(probe, ("user-77".to_string(), "corr-77".to_string()),
-            "a row-level trigger on the insert must read the bound attribution");
+        assert_eq!(landed, company, "audit channel must not disturb the fence");
+        let probe: (String, String) = sqlx::query_as(
+            "SELECT actor, correlation_id FROM org_scope_test.audit_probe ORDER BY id DESC LIMIT 1",
+        )
+        .fetch_one(&admin)
+        .await
+        .unwrap();
+        assert_eq!(
+            probe,
+            ("user-77".to_string(), "corr-77".to_string()),
+            "a row-level trigger on the insert must read the bound attribution"
+        );
 
         // 2. Pool hygiene: after the scope, no audit variable survives on the pooled connection.
         let mut after = pool.acquire().await.unwrap();
@@ -990,13 +1037,17 @@ mod tests {
         })
         .await
         .unwrap();
-        let probe: (String, String) =
-            sqlx::query_as("SELECT actor, correlation_id FROM org_scope_test.audit_probe ORDER BY id DESC LIMIT 1")
-                .fetch_one(&admin)
-                .await
-                .unwrap();
-        assert_eq!(probe, (String::new(), String::new()),
-            "without an audit context the channel reads empty, never the previous request's");
+        let probe: (String, String) = sqlx::query_as(
+            "SELECT actor, correlation_id FROM org_scope_test.audit_probe ORDER BY id DESC LIMIT 1",
+        )
+        .fetch_one(&admin)
+        .await
+        .unwrap();
+        assert_eq!(
+            probe,
+            (String::new(), String::new()),
+            "without an audit context the channel reads empty, never the previous request's"
+        );
 
         // Zero residue: schemas + role in the proof database, then the database itself.
         sqlx::raw_sql(&format!(

@@ -1,14 +1,14 @@
 //! Axum middleware for rate limiting
 
 use crate::limiter::RateLimiter;
-use crate::storage::{InMemoryStorage, StorageBackend};
 use crate::proxy::TrustedProxies;
+use crate::storage::{InMemoryStorage, StorageBackend};
 use crate::types::{RateLimitConfig, RateLimitResponse};
 use axum::{
     extract::{ConnectInfo, Request, State},
     http::{header, HeaderValue, StatusCode},
-    response::{IntoResponse, Json, Response},
     middleware::Next,
+    response::{IntoResponse, Json, Response},
 };
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -175,9 +175,7 @@ pub async fn rate_limit_middleware<B: StorageBackend + 'static>(
     let key = middleware.client_key(&req);
 
     match middleware.check(&key).await {
-        Ok(response) if response.allowed => {
-            Ok(next.run(req).await)
-        }
+        Ok(response) if response.allowed => Ok(next.run(req).await),
         Ok(response) => {
             let mut res = Json(response).into_response();
             *res.status_mut() = StatusCode::TOO_MANY_REQUESTS;
@@ -196,7 +194,8 @@ pub async fn rate_limit_middleware<B: StorageBackend + 'static>(
                 });
                 let mut res = Json(body).into_response();
                 *res.status_mut() = StatusCode::SERVICE_UNAVAILABLE;
-                res.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from_static("5"));
+                res.headers_mut()
+                    .insert(header::RETRY_AFTER, HeaderValue::from_static("5"));
                 Err(res)
             }
         },

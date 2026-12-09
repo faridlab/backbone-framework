@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::SystemTime;
 use thiserror::Error;
 
@@ -118,9 +118,12 @@ impl LogBuffer {
         }
     }
 
-    /// Push a log entry to the buffer
+    /// Push a log entry to the buffer.
+    ///
+    /// A panic while the buffer lock was held leaves a valid queue (every change is one push,
+    /// pop or drain), so the buffer recovers the lock instead of panicking on every later log.
     pub fn push(&self, entry: LogEntry) {
-        let mut buffer = self.buffer.lock().unwrap();
+        let mut buffer = self.buffer.lock().unwrap_or_else(PoisonError::into_inner);
         // Drop oldest if buffer is full
         if buffer.len() >= self.config.buffer_size {
             buffer.pop_front();
@@ -130,14 +133,14 @@ impl LogBuffer {
 
     /// Get all buffered log entries
     pub fn drain(&self) -> Vec<LogEntry> {
-        let mut buffer = self.buffer.lock().unwrap();
+        let mut buffer = self.buffer.lock().unwrap_or_else(PoisonError::into_inner);
         let entries: Vec<LogEntry> = buffer.drain(..).collect();
         entries
     }
 
     /// Get current buffer length
     pub fn len(&self) -> usize {
-        let buffer = self.buffer.lock().unwrap();
+        let buffer = self.buffer.lock().unwrap_or_else(PoisonError::into_inner);
         buffer.len()
     }
 }
@@ -174,24 +177,21 @@ pub fn create_log_entry(
         span_id,
         trace_id,
         request_id: None, // Would be extracted from span fields
-        user_id: None,   // Would be extracted from span fields
+        user_id: None,    // Would be extracted from span fields
         fields: HashMap::new(),
     }
 }
 
 /// Get hostname safely
 fn get_hostname() -> String {
-    std::env::var("HOSTNAME")
-        .unwrap_or_else(|_| "localhost".to_string())
+    std::env::var("HOSTNAME").unwrap_or_else(|_| "localhost".to_string())
 }
 
 /// Format timestamp as ISO 8601
 fn format_timestamp(time: SystemTime) -> String {
     use std::time::UNIX_EPOCH;
 
-    let duration = time
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default();
+    let duration = time.duration_since(UNIX_EPOCH).unwrap_or_default();
 
     let secs = duration.as_secs();
     let millis = duration.as_millis();
@@ -240,12 +240,11 @@ pub fn init_structured_logging(
     environment: &str,
     log_level: &str,
 ) -> Result<LogBuffer, LoggingError> {
-    use tracing_subscriber::{Registry, EnvFilter, layer::SubscriberExt};
     use tracing_subscriber::fmt;
     use tracing_subscriber::Layer;
+    use tracing_subscriber::{layer::SubscriberExt, EnvFilter, Registry};
 
-    let filter = EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| EnvFilter::new(log_level));
+    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(log_level));
 
     if config.json_format {
         // JSON formatter for production
@@ -259,9 +258,7 @@ pub fn init_structured_logging(
             .with_span_events(fmt::format::FmtSpan::CLOSE)
             .boxed();
 
-        let subscriber = Registry::default()
-            .with(filter)
-            .with(json_layer);
+        let subscriber = Registry::default().with(filter).with(json_layer);
 
         tracing::subscriber::set_global_default(subscriber)
             .map_err(|e| LoggingError::SetupError(e.to_string()))?;
@@ -273,9 +270,7 @@ pub fn init_structured_logging(
             .with_span_events(fmt::format::FmtSpan::CLOSE)
             .boxed();
 
-        let subscriber = Registry::default()
-            .with(filter)
-            .with(fmt_layer);
+        let subscriber = Registry::default().with(filter).with(fmt_layer);
 
         tracing::subscriber::set_global_default(subscriber)
             .map_err(|e| LoggingError::SetupError(e.to_string()))?;
@@ -304,10 +299,13 @@ pub fn get_aggregated_logs(buffer: &LogBuffer) -> Vec<LogEntry> {
 pub fn create_request_id() -> String {
     use std::time::SystemTime;
     // Simple nanosecond-based ID
-    format!("{:x}", SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_nanos())
+    format!(
+        "{:x}",
+        SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos()
+    )
 }
 
 /// Request ID extension for tracing spans
@@ -328,6 +326,10 @@ macro_rules! request_span {
         )
     };
 }
+
+#[cfg(test)]
+#[path = "logging_tests.rs"]
+mod poison_tests;
 
 #[cfg(test)]
 mod tests {

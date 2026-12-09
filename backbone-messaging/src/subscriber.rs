@@ -29,8 +29,9 @@ use crate::handler::EventHandler;
 // ─── SubscriberCallback (kept for SubscriberRegistry convenience) ─────────────
 
 /// Callback type for closure-based event subscribers.
-pub type SubscriberCallback<Event> =
-    Arc<dyn Fn(Event) -> Pin<Box<dyn Future<Output = Result<(), EventError>> + Send>> + Send + Sync>;
+pub type SubscriberCallback<Event> = Arc<
+    dyn Fn(Event) -> Pin<Box<dyn Future<Output = Result<(), EventError>> + Send>> + Send + Sync,
+>;
 
 // ─── GenericEventSubscriber ───────────────────────────────────────────────────
 
@@ -227,7 +228,10 @@ mod tests {
         assert!(subscriber.is_interested("created"));
         assert!(!subscriber.is_interested("deleted"));
 
-        let event = FakeEvent { event_type: "created", id: "e1".into() };
+        let event = FakeEvent {
+            event_type: "created",
+            id: "e1".into(),
+        };
         subscriber.dispatch(event).await.unwrap();
         assert_eq!(*count.lock().await, 1);
     }
@@ -242,7 +246,10 @@ mod tests {
             vec![handler as Arc<dyn EventHandler<FakeEvent>>],
         );
 
-        let event = FakeEvent { event_type: "deleted", id: "e1".into() };
+        let event = FakeEvent {
+            event_type: "deleted",
+            id: "e1".into(),
+        };
         subscriber.dispatch(event).await.unwrap();
         // Not interested in "deleted" → handler NOT called
         assert_eq!(*count.lock().await, 0);
@@ -265,7 +272,10 @@ mod tests {
         }
 
         let errors = registry
-            .dispatch_all(FakeEvent { event_type: "created", id: "1".into() })
+            .dispatch_all(FakeEvent {
+                event_type: "created",
+                id: "1".into(),
+            })
             .await;
         assert!(errors.is_empty());
         assert_eq!(*counter.lock().await, 3);

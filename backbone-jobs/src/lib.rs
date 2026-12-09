@@ -34,7 +34,10 @@ pub mod job_types {
     /// Create a daily backup job
     pub fn daily_backup() -> Result<Job> {
         Ok(JobBuilder::new()
-            .id(JobId::from_string(format!("daily_backup_{}", Utc::now().date_naive())))
+            .id(JobId::from_string(format!(
+                "daily_backup_{}",
+                Utc::now().date_naive()
+            )))
             .name("Daily Database Backup")
             .description("Backup all database tables")
             .cron("0 2 * * *") // Daily at 2 AM
@@ -180,7 +183,7 @@ pub mod scheduler;
 pub mod types;
 
 // Re-export commonly used types for convenience
-pub use job_storage::{JobStorage};
+pub use job_storage::JobStorage;
 
 // Re-export main types for convenience
 pub use builder::JobSchedulerBuilder;

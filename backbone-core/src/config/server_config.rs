@@ -31,12 +31,24 @@ pub struct ServerConfig {
     pub write_timeout: u64,
 }
 
-fn default_host() -> String { "0.0.0.0".to_string() }
-fn default_port() -> u16 { 3000 }
-fn default_shutdown_timeout() -> u64 { 30 }
-fn default_keep_alive() -> u64 { 75 }
-fn default_read_timeout() -> u64 { 30 }
-fn default_write_timeout() -> u64 { 30 }
+fn default_host() -> String {
+    "0.0.0.0".to_string()
+}
+fn default_port() -> u16 {
+    3000
+}
+fn default_shutdown_timeout() -> u64 {
+    30
+}
+fn default_keep_alive() -> u64 {
+    75
+}
+fn default_read_timeout() -> u64 {
+    30
+}
+fn default_write_timeout() -> u64 {
+    30
+}
 
 impl Default for ServerConfig {
     fn default() -> Self {

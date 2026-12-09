@@ -4,8 +4,12 @@
 
 use serde::{Deserialize, Serialize};
 
-fn default_true() -> bool { true }
-fn default_false() -> bool { false }
+fn default_true() -> bool {
+    true
+}
+fn default_false() -> bool {
+    false
+}
 
 /// Feature flags configuration
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -65,9 +69,15 @@ pub struct RateLimitingConfig {
     pub storage: String,
 }
 
-fn default_rate_limit() -> u32 { 1000 }
-fn default_burst_limit() -> u32 { 100 }
-fn default_rate_storage() -> String { "redis".to_string() }
+fn default_rate_limit() -> u32 {
+    1000
+}
+fn default_burst_limit() -> u32 {
+    100
+}
+fn default_rate_storage() -> String {
+    "redis".to_string()
+}
 
 impl Default for RateLimitingConfig {
     fn default() -> Self {

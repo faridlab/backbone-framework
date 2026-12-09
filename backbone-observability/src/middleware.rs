@@ -2,17 +2,17 @@
 //!
 //! Provides Tower middleware for metrics and tracing.
 
-use std::time::Instant;
+use http::{Method, Request, Response, StatusCode, Uri};
 use std::future::Future;
 use std::pin::Pin;
-use std::task::{Context, Poll};
 use std::sync::OnceLock;
-use http::{Method, StatusCode, Response, Uri, Request};
+use std::task::{Context, Poll};
+use std::time::Instant;
 use tracing::Span;
 
 // Global metrics when prometheus feature is enabled
 #[cfg(feature = "prometheus-metrics")]
-use prometheus::{IntCounterVec, HistogramVec, Opts, HistogramOpts};
+use prometheus::{HistogramOpts, HistogramVec, IntCounterVec, Opts};
 
 /// Metrics and tracing middleware for HTTP requests
 ///
@@ -90,12 +90,7 @@ where
                 let status = response.status();
 
                 // Record metrics
-                record_http_metrics(
-                    &self.method,
-                    &self.path,
-                    status,
-                    duration.as_secs_f64(),
-                );
+                record_http_metrics(&self.method, &self.path, status, duration.as_secs_f64());
 
                 // Complete the span
                 self.span.record("status", status.as_u16());
@@ -218,12 +213,7 @@ where
             let duration = start.elapsed();
             let status = response.status();
 
-            record_http_metrics(
-                &method,
-                &path,
-                status,
-                duration.as_secs_f64(),
-            );
+            record_http_metrics(&method, &path, status, duration.as_secs_f64());
 
             // Complete the span
             span.record("status", status.as_u16());
@@ -296,7 +286,10 @@ fn looks_like_id(s: &str) -> bool {
         }
         // Exclude common path segments
         let lower = s.to_lowercase();
-        if matches!(lower.as_str(), "api" | "v1" | "v2" | "admin" | "users" | "public" | "health" | "metrics") {
+        if matches!(
+            lower.as_str(),
+            "api" | "v1" | "v2" | "admin" | "users" | "public" | "health" | "metrics"
+        ) {
             return false;
         }
         return true;
@@ -309,6 +302,7 @@ fn looks_like_id(s: &str) -> bool {
 fn record_http_metrics(method: &Method, path: &str, status: StatusCode, duration_secs: f64) {
     // Get or initialize metrics
     let counter = HTTP_REQUESTS_TOTAL.get_or_init(|| {
+        #[allow(clippy::expect_used, reason = "a constant metric name, help text and label set; prometheus refuses only invalid names")]
         let metric = IntCounterVec::new(
             Opts::new("http_requests_total", "Total number of HTTP requests"),
             &["method", "path", "status"]
@@ -318,6 +312,7 @@ fn record_http_metrics(method: &Method, path: &str, status: StatusCode, duration
     });
 
     let histogram = HTTP_REQUEST_DURATION_SECONDS.get_or_init(|| {
+        #[allow(clippy::expect_used, reason = "a constant metric name, help text and label set; prometheus refuses only invalid names")]
         let metric = HistogramVec::new(
             HistogramOpts::new("http_request_duration_seconds", "HTTP request latency in seconds")
                 .buckets(vec![0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0])

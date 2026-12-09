@@ -11,10 +11,7 @@ pub enum EventError {
 
     /// Event handler returned an error
     #[error("Handler '{handler}' failed: {message}")]
-    HandlerError {
-        handler: String,
-        message: String,
-    },
+    HandlerError { handler: String, message: String },
 
     /// Failed to serialize/deserialize event
     #[error("Serialization error: {0}")]

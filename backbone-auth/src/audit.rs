@@ -38,33 +38,22 @@ pub enum AuditEvent {
     },
 
     /// Token generated
-    TokenGenerated {
-        user_id: String,
-        token_type: String,
-    },
+    TokenGenerated { user_id: String, token_type: String },
 
     /// Token validated successfully
-    TokenValidated {
-        user_id: String,
-    },
+    TokenValidated { user_id: String },
 
     /// Token validation failed
-    TokenValidationFailed {
-        reason: String,
-    },
+    TokenValidationFailed { reason: String },
 
     /// Password hashed (no sensitive data included)
     PasswordHashed,
 
     /// Password verification completed
-    PasswordVerified {
-        success: bool,
-    },
+    PasswordVerified { success: bool },
 
     /// Password validation failed requirements
-    PasswordValidationFailed {
-        reason: String,
-    },
+    PasswordValidationFailed { reason: String },
 
     /// Account status checked during auth flow
     AccountStatusChecked {
@@ -74,14 +63,10 @@ pub enum AuditEvent {
     },
 
     /// Two-factor authentication required
-    TwoFactorRequired {
-        user_id: String,
-    },
+    TwoFactorRequired { user_id: String },
 
     /// New device detected during login
-    NewDeviceDetected {
-        user_id: String,
-    },
+    NewDeviceDetected { user_id: String },
 }
 
 impl AuditEvent {
@@ -154,7 +139,8 @@ mod tests {
                 user_id: "123".to_string(),
                 ip_address: None,
                 risk_score: None,
-            }.description(),
+            }
+            .description(),
             "Authentication successful"
         );
         assert_eq!(
@@ -162,13 +148,15 @@ mod tests {
                 email: "test@test.com".to_string(),
                 reason: "locked".to_string(),
                 ip_address: None,
-            }.description(),
+            }
+            .description(),
             "Authentication failed"
         );
         assert_eq!(
             AuditEvent::TwoFactorRequired {
                 user_id: "123".to_string(),
-            }.description(),
+            }
+            .description(),
             "Two-factor authentication required"
         );
     }

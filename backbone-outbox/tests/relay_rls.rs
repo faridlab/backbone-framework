@@ -35,7 +35,9 @@ fn admin_url() -> String {
 }
 
 async fn admin_pool() -> PgPool {
-    PgPool::connect(&admin_url()).await.expect("connect admin (needs superuser/role-create)")
+    PgPool::connect(&admin_url())
+        .await
+        .expect("connect admin (needs superuser/role-create)")
 }
 
 /// Bind the org scope on a tx-local basis: the entitlement union the fence reads, and the acting
@@ -66,35 +68,66 @@ async fn fence_hides_rows_from_unscoped_app_but_relay_drains_all() {
 
     // 1. Clean slate + create/reset the two NOBYPASSRLS roles (passwords are set — disposable DB only).
     sqlx::query(&format!("DROP SCHEMA IF EXISTS {SCHEMA} CASCADE"))
-        .execute(&admin).await.unwrap();
+        .execute(&admin)
+        .await
+        .unwrap();
     let _ = sqlx::query(&format!(
         "CREATE ROLE {APP_ROLE} LOGIN PASSWORD '{APP_PW}' NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE"
     )).execute(&admin).await; // may already exist
-    sqlx::query(&format!("ALTER ROLE {APP_ROLE} LOGIN PASSWORD '{APP_PW}' NOSUPERUSER NOBYPASSRLS"))
-        .execute(&admin).await.unwrap();
+    sqlx::query(&format!(
+        "ALTER ROLE {APP_ROLE} LOGIN PASSWORD '{APP_PW}' NOSUPERUSER NOBYPASSRLS"
+    ))
+    .execute(&admin)
+    .await
+    .unwrap();
     let _ = sqlx::query(&format!(
         "CREATE ROLE {RELAY_ROLE} LOGIN PASSWORD '{RELAY_PW}' NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE"
     )).execute(&admin).await;
-    sqlx::query(&format!("ALTER ROLE {RELAY_ROLE} LOGIN PASSWORD '{RELAY_PW}' NOSUPERUSER NOBYPASSRLS"))
-        .execute(&admin).await.unwrap();
+    sqlx::query(&format!(
+        "ALTER ROLE {RELAY_ROLE} LOGIN PASSWORD '{RELAY_PW}' NOSUPERUSER NOBYPASSRLS"
+    ))
+    .execute(&admin)
+    .await
+    .unwrap();
 
     // 2. migrate() with the feature ON → fenced outbox_events + the relay-bypass policy.
     outbox::migrate(&admin, SCHEMA).await.unwrap();
 
     // 3. Grants: app = USAGE + full DML on outbox_events; relay = USAGE + SELECT/UPDATE only.
-    sqlx::query(&format!("GRANT CONNECT ON DATABASE {} TO {APP_ROLE}, {RELAY_ROLE}", current_db(&admin).await))
-        .execute(&admin).await.unwrap();
-    sqlx::query(&format!("GRANT USAGE ON SCHEMA {SCHEMA} TO {APP_ROLE}, {RELAY_ROLE}"))
-        .execute(&admin).await.unwrap();
-    sqlx::query(&format!("GRANT SELECT, INSERT, UPDATE, DELETE ON {SCHEMA}.outbox_events TO {APP_ROLE}"))
-        .execute(&admin).await.unwrap();
-    sqlx::query(&format!("GRANT SELECT, UPDATE ON {SCHEMA}.outbox_events TO {RELAY_ROLE}"))
-        .execute(&admin).await.unwrap();
+    sqlx::query(&format!(
+        "GRANT CONNECT ON DATABASE {} TO {APP_ROLE}, {RELAY_ROLE}",
+        current_db(&admin).await
+    ))
+    .execute(&admin)
+    .await
+    .unwrap();
+    sqlx::query(&format!(
+        "GRANT USAGE ON SCHEMA {SCHEMA} TO {APP_ROLE}, {RELAY_ROLE}"
+    ))
+    .execute(&admin)
+    .await
+    .unwrap();
+    sqlx::query(&format!(
+        "GRANT SELECT, INSERT, UPDATE, DELETE ON {SCHEMA}.outbox_events TO {APP_ROLE}"
+    ))
+    .execute(&admin)
+    .await
+    .unwrap();
+    sqlx::query(&format!(
+        "GRANT SELECT, UPDATE ON {SCHEMA}.outbox_events TO {RELAY_ROLE}"
+    ))
+    .execute(&admin)
+    .await
+    .unwrap();
 
     // 4. Connect as each role (real login — not SET ROLE — so RLS behaves exactly as in production).
     let base = PgConnectOptions::from_str(&admin_url()).unwrap();
-    let app = PgPool::connect_with(base.clone().username(APP_ROLE).password(APP_PW)).await.unwrap();
-    let relay = PgPool::connect_with(base.clone().username(RELAY_ROLE).password(RELAY_PW)).await.unwrap();
+    let app = PgPool::connect_with(base.clone().username(APP_ROLE).password(APP_PW))
+        .await
+        .unwrap();
+    let relay = PgPool::connect_with(base.clone().username(RELAY_ROLE).password(RELAY_PW))
+        .await
+        .unwrap();
 
     let unit_a = Uuid::new_v4();
     let unit_b = Uuid::new_v4();
@@ -104,7 +137,14 @@ async fn fence_hides_rows_from_unscoped_app_but_relay_drains_all() {
     {
         let mut tx = app.begin().await.unwrap();
         scope(&mut tx, unit_a).await;
-        let rec = OutboxRecord::new("TestEvent", "Thing", "1", unit_a, serde_json::json!({"k":"v"}), chrono::Utc::now());
+        let rec = OutboxRecord::new(
+            "TestEvent",
+            "Thing",
+            "1",
+            unit_a,
+            serde_json::json!({"k":"v"}),
+            chrono::Utc::now(),
+        );
         outbox::stage(&mut *tx, SCHEMA, &rec).await.unwrap();
         tx.commit().await.unwrap();
     }
@@ -113,7 +153,10 @@ async fn fence_hides_rows_from_unscoped_app_but_relay_drains_all() {
     let mut c = app.acquire().await.unwrap();
     let n_unscoped = count(&mut c).await;
     drop(c);
-    assert_eq!(n_unscoped, 0, "unscoped app role must see zero rows under the fence");
+    assert_eq!(
+        n_unscoped, 0,
+        "unscoped app role must see zero rows under the fence"
+    );
 
     // 7. APP role scoped to A sees 1; scoped to B sees 0 (tenant isolation).
     {
@@ -133,9 +176,17 @@ async fn fence_hides_rows_from_unscoped_app_but_relay_drains_all() {
     let sink = delivered.clone();
     let n = relay::drain_once(&relay, SCHEMA, 10, move |rec: OutboxRecord| {
         let sink = sink.clone();
-        async move { sink.lock().unwrap().push(rec); Ok(()) }
-    }).await.unwrap();
-    assert_eq!(n, 1, "relay must drain the fenced row via the current_user bypass");
+        async move {
+            sink.lock().unwrap().push(rec);
+            Ok(())
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        n, 1,
+        "relay must drain the fenced row via the current_user bypass"
+    );
     {
         let got = delivered.lock().unwrap();
         assert_eq!(got.len(), 1);
@@ -144,13 +195,21 @@ async fn fence_hides_rows_from_unscoped_app_but_relay_drains_all() {
     }
 
     // 9. A second drain finds nothing (the row is now published).
-    let n2 = relay::drain_once(&relay, SCHEMA, 10, |_| async { Ok(()) }).await.unwrap();
+    let n2 = relay::drain_once(&relay, SCHEMA, 10, |_| async { Ok(()) })
+        .await
+        .unwrap();
     assert_eq!(n2, 0);
 
-    sqlx::query(&format!("DROP SCHEMA IF EXISTS {SCHEMA} CASCADE")).execute(&admin).await.unwrap();
+    sqlx::query(&format!("DROP SCHEMA IF EXISTS {SCHEMA} CASCADE"))
+        .execute(&admin)
+        .await
+        .unwrap();
 }
 
 async fn current_db(pool: &PgPool) -> String {
-    let row = sqlx::query("SELECT current_database() AS db").fetch_one(pool).await.unwrap();
+    let row = sqlx::query("SELECT current_database() AS db")
+        .fetch_one(pool)
+        .await
+        .unwrap();
     row.get::<String, _>("db")
 }

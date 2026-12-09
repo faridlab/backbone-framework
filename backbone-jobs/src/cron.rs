@@ -16,7 +16,8 @@ impl CronScheduler {
     /// Create a new cron scheduler with the given expression and timezone
     pub fn new(expression: &str, timezone: &str) -> JobResult<Self> {
         let cron_expr = CronExpression::parse(expression)?;
-        let tz = timezone.parse::<chrono_tz::Tz>()
+        let tz = timezone
+            .parse::<chrono_tz::Tz>()
             .map_err(|_| JobError::time_zone(&format!("Invalid timezone: {}", timezone)))?;
 
         Ok(Self {
@@ -91,13 +92,11 @@ impl CronExpression {
         let parts: Vec<&str> = expression.split_whitespace().collect();
 
         if parts.len() != 5 {
-            return Err(JobError::cron_parsing(
-                &format!(
-                    "Cron expression must have 5 fields, got {}: '{}'",
-                    parts.len(),
-                    expression
-                )
-            ));
+            return Err(JobError::cron_parsing(&format!(
+                "Cron expression must have 5 fields, got {}: '{}'",
+                parts.len(),
+                expression
+            )));
         }
 
         Ok(Self {
@@ -110,12 +109,19 @@ impl CronExpression {
     }
 
     /// Get the next execution time after the given datetime
-    pub fn next_after(&self, after: DateTime<Utc>, timezone: &chrono_tz::Tz) -> JobResult<DateTime<Utc>> {
+    pub fn next_after(
+        &self,
+        after: DateTime<Utc>,
+        timezone: &chrono_tz::Tz,
+    ) -> JobResult<DateTime<Utc>> {
         // Cron has minute resolution: always advance to the start of the next
         // minute so we never return the same minute we were called with.
-        let mut current = (after + Duration::seconds(60 - after.second() as i64))
-            .with_nanosecond(0)
-            .unwrap();
+        let mut current = after
+            .checked_add_signed(Duration::seconds(60 - i64::from(after.second())))
+            .and_then(|next_minute| next_minute.with_nanosecond(0))
+            .ok_or_else(|| {
+                JobError::cron_parsing("The next minute is past the latest representable time")
+            })?;
         let mut attempts = 0;
         const MAX_ATTEMPTS: u32 = 100_000; // covers up to ~2 months at minute resolution
 
@@ -128,7 +134,9 @@ impl CronExpression {
             attempts += 1;
         }
 
-        Err(JobError::cron_parsing("Could not find next execution time within reasonable bounds"))
+        Err(JobError::cron_parsing(
+            "Could not find next execution time within reasonable bounds",
+        ))
     }
 
     /// Check if the given datetime matches the cron expression
@@ -139,9 +147,10 @@ impl CronExpression {
             && self.hour.matches(local.hour())
             && self.day_of_month.matches(local.day())
             && self.month.matches(local.month())
-            && self.day_of_week.matches(local.weekday().num_days_from_sunday())
+            && self
+                .day_of_week
+                .matches(local.weekday().num_days_from_sunday())
     }
-
 }
 
 impl std::fmt::Display for CronExpression {
@@ -178,7 +187,8 @@ impl CronField {
 
         // Handle step values
         if let Some((base, step)) = value.split_once('/') {
-            let step_val = step.parse::<u32>()
+            let step_val = step
+                .parse::<u32>()
                 .map_err(|_| JobError::cron_parsing(&format!("Invalid step value: {}", step)))?;
 
             if step_val == 0 {
@@ -191,9 +201,11 @@ impl CronField {
 
         // Handle ranges
         if let Some((start, end)) = value.split_once('-') {
-            let start_val = start.parse::<u32>()
+            let start_val = start
+                .parse::<u32>()
                 .map_err(|_| JobError::cron_parsing(&format!("Invalid range start: {}", start)))?;
-            let end_val = end.parse::<u32>()
+            let end_val = end
+                .parse::<u32>()
                 .map_err(|_| JobError::cron_parsing(&format!("Invalid range end: {}", end)))?;
 
             if start_val < min || end_val > max || start_val > end_val {
@@ -211,9 +223,8 @@ impl CronField {
             let values: Result<HashSet<u32>, _> = value
                 .split(',')
                 .map(|v| {
-                    v.parse::<u32>().map_err(|_| {
-                        JobError::cron_parsing(&format!("Invalid list value: {}", v))
-                    })
+                    v.parse::<u32>()
+                        .map_err(|_| JobError::cron_parsing(&format!("Invalid list value: {}", v)))
                 })
                 .collect();
 
@@ -230,7 +241,8 @@ impl CronField {
         }
 
         // Single value
-        let single_val = value.parse::<u32>()
+        let single_val = value
+            .parse::<u32>()
             .map_err(|_| JobError::cron_parsing(&format!("Invalid value: {}", value)))?;
 
         if single_val < min || single_val > max {
@@ -266,7 +278,6 @@ impl CronField {
             }
         }
     }
-
 }
 
 impl std::fmt::Display for CronField {
@@ -278,7 +289,15 @@ impl std::fmt::Display for CronField {
             CronField::List(values) => {
                 let mut sorted: Vec<_> = values.iter().collect();
                 sorted.sort();
-                write!(f, "{}", sorted.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(","))
+                write!(
+                    f,
+                    "{}",
+                    sorted
+                        .iter()
+                        .map(|v| v.to_string())
+                        .collect::<Vec<_>>()
+                        .join(",")
+                )
             }
             CronField::Step(base, step) => write!(f, "{}/{}", base, step),
         }
@@ -287,7 +306,6 @@ impl std::fmt::Display for CronField {
 
 /// Common cron expression templates
 pub mod templates {
-    
 
     /// Every minute
     pub const EVERY_MINUTE: &str = "* * * * *";
@@ -369,8 +387,10 @@ pub mod helpers {
         let month_desc = describe_field(&cron.month, "month");
         let weekday_desc = describe_field(&cron.day_of_week, "weekday");
 
-        Ok(format!("Runs {} at {} on the {} of {}",
-            weekday_desc, hour_desc, day_desc, month_desc))
+        Ok(format!(
+            "Runs {} at {} on the {} of {}",
+            weekday_desc, hour_desc, day_desc, month_desc
+        ))
     }
 
     fn describe_field(field: &CronField, field_name: &str) -> String {
@@ -388,7 +408,14 @@ pub mod helpers {
             CronField::List(values) => {
                 let mut sorted: Vec<_> = values.iter().collect();
                 sorted.sort();
-                format!("at {}", sorted.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(", "))
+                format!(
+                    "at {}",
+                    sorted
+                        .iter()
+                        .map(|v| v.to_string())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )
             }
             CronField::Step(base, step) => match **base {
                 CronField::All => format!("every {} {}", step, field_name),

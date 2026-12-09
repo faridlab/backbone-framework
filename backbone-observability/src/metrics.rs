@@ -2,14 +2,14 @@
 //!
 //! Provides production-ready metrics collection with Prometheus HTTP endpoint.
 
+use crate::config::MetricsConfig;
 use std::net::SocketAddr;
 use std::sync::OnceLock;
 use thiserror::Error;
-use crate::config::MetricsConfig;
 use tokio::sync::oneshot;
 
 // Re-export http types used in middleware
-pub use http::{Method, StatusCode, Response, Request};
+pub use http::{Method, Request, Response, StatusCode};
 
 // Prometheus registry (available when feature is enabled)
 #[cfg(feature = "prometheus-metrics")]
@@ -90,21 +90,19 @@ pub fn init_metrics(config: &MetricsConfig) -> Result<MetricsHandle, MetricsErro
     if !config.enabled {
         return Ok(MetricsHandle {
             shutdown_tx: None,
-            metrics_addr: DEFAULT_METRICS_ADDR
-                .parse()
-                .map_err(|e| MetricsError::InvalidConfig(format!("Invalid default metrics address: {}", e)))?,
+            metrics_addr: DEFAULT_METRICS_ADDR.parse().map_err(|e| {
+                MetricsError::InvalidConfig(format!("Invalid default metrics address: {}", e))
+            })?,
         });
     }
 
     match config.exporter {
-        crate::config::MetricsExporterType::Prometheus => {
-            init_prometheus(config)
-        }
+        crate::config::MetricsExporterType::Prometheus => init_prometheus(config),
         crate::config::MetricsExporterType::Stdout => {
             tracing::info!("Metrics exporter: stdout (logging via tracing)");
             Ok(MetricsHandle {
                 shutdown_tx: None,
-                metrics_addr: "0.0.0.0:0".parse().unwrap(),
+                metrics_addr: SocketAddr::from(([0, 0, 0, 0], 0)),
             })
         }
     }
@@ -147,11 +145,7 @@ fn init_prometheus(config: &MetricsConfig) -> Result<MetricsHandle, MetricsError
 
 /// Metrics server task
 #[cfg(feature = "prometheus-metrics")]
-async fn metrics_server_task(
-    registry: Registry,
-    port: u16,
-    shutdown_rx: oneshot::Receiver<()>,
-) {
+async fn metrics_server_task(registry: Registry, port: u16, shutdown_rx: oneshot::Receiver<()>) {
     use axum::{routing::get, Router};
     use tokio::net::TcpListener;
 
@@ -162,7 +156,10 @@ async fn metrics_server_task(
         Ok(listener) => {
             let actual_addr = listener.local_addr().unwrap_or(addr);
 
-            tracing::info!("Prometheus metrics server listening on http://{}", actual_addr);
+            tracing::info!(
+                "Prometheus metrics server listening on http://{}",
+                actual_addr
+            );
             tracing::info!("Metrics endpoint: http://{}/metrics", actual_addr);
 
             // Build the metrics router
@@ -192,10 +189,7 @@ async fn metrics_server_task(
 /// database query monitoring, and connection state.
 #[cfg(feature = "prometheus-metrics")]
 fn setup_default_metrics(registry: &Registry) -> Result<(), MetricsError> {
-    use prometheus::{
-        IntCounterVec, Histogram, IntGaugeVec,
-        Opts, HistogramOpts,
-    };
+    use prometheus::{Histogram, HistogramOpts, IntCounterVec, IntGaugeVec, Opts};
 
     // NOTE: the LIVE HTTP metrics (`http_requests_total` counter and
     // `http_request_duration_seconds` histogram) are NOT registered here.
@@ -208,30 +202,52 @@ fn setup_default_metrics(registry: &Registry) -> Result<(), MetricsError> {
     // Database query counter
     let _db_queries_total = IntCounterVec::new(
         Opts::new("db_queries_total", "Total number of database queries"),
-        &["operation", "table"]
+        &["operation", "table"],
     )
     .map_err(|e| MetricsError::SetupError(format!("Failed to create db_queries_total: {}", e)))?;
-    registry.register(Box::new(_db_queries_total.clone()))
-        .map_err(|e| MetricsError::SetupError(format!("Failed to register db_queries_total: {}", e)))?;
+    registry
+        .register(Box::new(_db_queries_total.clone()))
+        .map_err(|e| {
+            MetricsError::SetupError(format!("Failed to register db_queries_total: {}", e))
+        })?;
 
     // Database query duration histogram
     let _db_query_duration_seconds = Histogram::with_opts(
-        HistogramOpts::new("db_query_duration_seconds", "Database query latency in seconds")
-            .buckets(vec![0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0])
-            .into(),
+        HistogramOpts::new(
+            "db_query_duration_seconds",
+            "Database query latency in seconds",
+        )
+        .buckets(vec![0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0])
+        .into(),
     )
-    .map_err(|e| MetricsError::SetupError(format!("Failed to create db_query_duration_seconds: {}", e)))?;
-    registry.register(Box::new(_db_query_duration_seconds.clone()))
-        .map_err(|e| MetricsError::SetupError(format!("Failed to register db_query_duration_seconds: {}", e)))?;
+    .map_err(|e| {
+        MetricsError::SetupError(format!("Failed to create db_query_duration_seconds: {}", e))
+    })?;
+    registry
+        .register(Box::new(_db_query_duration_seconds.clone()))
+        .map_err(|e| {
+            MetricsError::SetupError(format!(
+                "Failed to register db_query_duration_seconds: {}",
+                e
+            ))
+        })?;
 
     // Active connections gauge
     let _http_active_connections = IntGaugeVec::new(
-        Opts::new("http_active_connections", "Number of active HTTP connections"),
-        &["state"]
+        Opts::new(
+            "http_active_connections",
+            "Number of active HTTP connections",
+        ),
+        &["state"],
     )
-    .map_err(|e| MetricsError::SetupError(format!("Failed to create http_active_connections: {}", e)))?;
-    registry.register(Box::new(_http_active_connections.clone()))
-        .map_err(|e| MetricsError::SetupError(format!("Failed to register http_active_connections: {}", e)))?;
+    .map_err(|e| {
+        MetricsError::SetupError(format!("Failed to create http_active_connections: {}", e))
+    })?;
+    registry
+        .register(Box::new(_http_active_connections.clone()))
+        .map_err(|e| {
+            MetricsError::SetupError(format!("Failed to register http_active_connections: {}", e))
+        })?;
 
     tracing::debug!("Default Prometheus metrics registered successfully");
 
@@ -243,8 +259,8 @@ fn setup_default_metrics(registry: &Registry) -> Result<(), MetricsError> {
 async fn metrics_handler(
     axum::extract::State(registry): axum::extract::State<Registry>,
 ) -> Result<axum::response::Response, String> {
-    use prometheus::{Encoder, TextEncoder};
     use http::header;
+    use prometheus::{Encoder, TextEncoder};
 
     let metrics_families = registry.gather();
     let encoder = TextEncoder::new();
@@ -254,11 +270,13 @@ async fn metrics_handler(
         .encode(&metrics_families, &mut buffer)
         .map_err(|e| format!("Failed to encode metrics: {}", e))?;
 
-    Ok(axum::response::Response::builder()
-        .status(axum::http::StatusCode::OK)
-        .header(header::CONTENT_TYPE, encoder.format_type())
-        .body(axum::body::Body::from(buffer))
-        .unwrap())
+    let content_type = header::HeaderValue::from_str(encoder.format_type())
+        .map_err(|e| format!("Invalid metrics content type: {}", e))?;
+    let mut response = axum::response::Response::new(axum::body::Body::from(buffer));
+    response
+        .headers_mut()
+        .insert(header::CONTENT_TYPE, content_type);
+    Ok(response)
 }
 
 /// Health check endpoint for metrics server
@@ -274,7 +292,7 @@ fn init_prometheus(_config: &MetricsConfig) -> Result<MetricsHandle, MetricsErro
     tracing::warn!("Enable with: cargo build --features prometheus-metrics");
     Ok(MetricsHandle {
         shutdown_tx: None,
-        metrics_addr: "0.0.0.0:0".parse().unwrap(),
+        metrics_addr: SocketAddr::from(([0, 0, 0, 0], 0)),
     })
 }
 
@@ -326,6 +344,7 @@ pub fn record_pool_metrics_named(pool_name: &str, stats: &PoolStats) {
     use prometheus::{IntGaugeVec, Opts};
 
     let total = DB_POOL_TOTAL.get_or_init(|| {
+        #[allow(clippy::expect_used, reason = "a constant metric name, help text and label set; prometheus refuses only invalid names")]
         let metric = IntGaugeVec::new(
             Opts::new(common::DB_POOL_CONNECTIONS_TOTAL, "Total connections in database pool"),
             &[common::LABEL_POOL],
@@ -335,6 +354,7 @@ pub fn record_pool_metrics_named(pool_name: &str, stats: &PoolStats) {
     });
 
     let active = DB_POOL_ACTIVE.get_or_init(|| {
+        #[allow(clippy::expect_used, reason = "a constant metric name, help text and label set; prometheus refuses only invalid names")]
         let metric = IntGaugeVec::new(
             Opts::new(common::DB_POOL_CONNECTIONS_ACTIVE, "Active connections in database pool"),
             &[common::LABEL_POOL],
@@ -344,6 +364,7 @@ pub fn record_pool_metrics_named(pool_name: &str, stats: &PoolStats) {
     });
 
     let idle = DB_POOL_IDLE.get_or_init(|| {
+        #[allow(clippy::expect_used, reason = "a constant metric name, help text and label set; prometheus refuses only invalid names")]
         let metric = IntGaugeVec::new(
             Opts::new(common::DB_POOL_CONNECTIONS_IDLE, "Idle connections in database pool"),
             &[common::LABEL_POOL],
@@ -353,6 +374,7 @@ pub fn record_pool_metrics_named(pool_name: &str, stats: &PoolStats) {
     });
 
     let max = DB_POOL_MAX.get_or_init(|| {
+        #[allow(clippy::expect_used, reason = "a constant metric name, help text and label set; prometheus refuses only invalid names")]
         let metric = IntGaugeVec::new(
             Opts::new(common::DB_POOL_MAX_CONNECTIONS, "Max configured connections for database pool"),
             &[common::LABEL_POOL],
@@ -361,8 +383,12 @@ pub fn record_pool_metrics_named(pool_name: &str, stats: &PoolStats) {
         metric
     });
 
-    total.with_label_values(&[pool_name]).set(stats.total as i64);
-    active.with_label_values(&[pool_name]).set(stats.active as i64);
+    total
+        .with_label_values(&[pool_name])
+        .set(stats.total as i64);
+    active
+        .with_label_values(&[pool_name])
+        .set(stats.active as i64);
     idle.with_label_values(&[pool_name]).set(stats.idle as i64);
     max.with_label_values(&[pool_name]).set(stats.max as i64);
 }
