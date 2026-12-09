@@ -16,6 +16,33 @@ back to the `## [Unreleased]` section.
 
 ## [Unreleased]
 
+## [3.22.0] - 2026-12-09
+
+### Changed
+
+- **Framework library code no longer panics on a poisoned lock or an absent value.** The in-memory
+  repository, the maintenance gate and the log buffer recover a poisoned lock instead of panicking on
+  every later call. The SMTP message build, the next cron run and the company-binding rollback return
+  their crate's error instead of unwrapping, and response building, option handling and slug checks no
+  longer unwrap. Constant regexes, metric definitions and the Argon2 parameters keep their `expect`
+  under a documented `#[allow]`. No public signature changes.
+- **Every crate forbids unsafe code** (`#![forbid(unsafe_code)]`), so an unsafe block cannot be added
+  without a deliberate lint change. No crate used unsafe code.
+- The whole workspace is formatted with rustfmt, so `cargo fmt --check` passes.
+
+### Added
+
+- `scripts/rust-gate.py`, the shared Rust ratchet for modules and services, can count findings per
+  folder, keep generated files apart, check that every `#[allow]` gives a reason, count inline test
+  modules and refuse a change that raises a ratchet file against `origin/main`. Every option is off by
+  default, so existing baselines keep their meaning. A committed baseline for the framework crates
+  starts the ratchet here.
+
+### Fixed
+
+- The workflow engine's live test compiles only with the `postgres` feature, and the Rust gate's
+  clippy counts are the same on every run.
+
 ## [3.21.0] - 2026-12-08
 
 ### Changed

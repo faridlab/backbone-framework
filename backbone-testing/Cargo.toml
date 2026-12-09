@@ -1,6 +1,6 @@
 [package]
 name = "backbone-testing"
-version = "3.21.0"
+version = "3.22.0"
 edition = "2021"
 description = "Test harness for Backbone modules: an isolated Postgres database per test, cloned from a template built once from the module's migrations."
 license = "MIT OR Apache-2.0"
@@ -21,7 +21,7 @@ thiserror = "1.0"
 sha2 = "0.10"
 uuid = { version = "1.0", optional = true }
 # Only for `in_company_scope`, which binds the same ambient org scope a composing service binds per request.
-backbone-orm = { path = "../backbone-orm", version = "3.21.0", optional = true }
+backbone-orm = { path = "../backbone-orm", version = "3.22.0", optional = true }
 
 [features]
 default = ["org-scope"]
