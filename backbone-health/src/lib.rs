@@ -36,14 +36,14 @@ pub mod routes;
 
 // Re-export components with a cleaner name
 pub use components_simple as components;
-pub mod status;
 pub mod health_server;
+pub mod status;
 
 // Re-export commonly used types
 pub use checker::*;
 pub use components::*;
-pub use status::{HealthCheck, *}; // Export HealthCheck trait explicitly
 pub use health_server::*;
+pub use status::{HealthCheck, *}; // Export HealthCheck trait explicitly
 
 /// Health module version
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

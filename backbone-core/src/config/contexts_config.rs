@@ -21,9 +21,15 @@ pub struct ContextsConfig {
     pub redis_event_bus: Option<RedisEventBusConfig>,
 }
 
-fn default_event_bus() -> String { "in_memory".to_string() }
-fn default_auth_context() -> String { "sapiens".to_string() }
-fn default_storage_context() -> String { "bucket".to_string() }
+fn default_event_bus() -> String {
+    "in_memory".to_string()
+}
+fn default_auth_context() -> String {
+    "sapiens".to_string()
+}
+fn default_storage_context() -> String {
+    "bucket".to_string()
+}
 
 impl Default for ContextsConfig {
     fn default() -> Self {

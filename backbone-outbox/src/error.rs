@@ -33,8 +33,14 @@ pub type Result<T> = std::result::Result<T, OutboxError>;
 pub(crate) fn validate_schema(schema: &str) -> Result<()> {
     let ok = !schema.is_empty()
         && schema.len() <= 63
-        && schema.bytes().next().map(|b| b == b'_' || b.is_ascii_lowercase()).unwrap_or(false)
-        && schema.bytes().all(|b| b == b'_' || b.is_ascii_lowercase() || b.is_ascii_digit());
+        && schema
+            .bytes()
+            .next()
+            .map(|b| b == b'_' || b.is_ascii_lowercase())
+            .unwrap_or(false)
+        && schema
+            .bytes()
+            .all(|b| b == b'_' || b.is_ascii_lowercase() || b.is_ascii_digit());
     if ok {
         Ok(())
     } else {

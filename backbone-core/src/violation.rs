@@ -36,8 +36,17 @@ pub struct Violation {
 }
 
 impl Violation {
-    pub fn new(path: impl Into<String>, code: impl Into<String>, message: impl Into<String>) -> Self {
-        Self { path: path.into(), code: code.into(), params: serde_json::Map::new(), message: message.into() }
+    pub fn new(
+        path: impl Into<String>,
+        code: impl Into<String>,
+        message: impl Into<String>,
+    ) -> Self {
+        Self {
+            path: path.into(),
+            code: code.into(),
+            params: serde_json::Map::new(),
+            message: message.into(),
+        }
     }
 
     /// A refused query parameter: the code [`INVALID_QUERY`] on the parameter's path, with the
@@ -49,7 +58,11 @@ impl Violation {
     }
 
     /// Add one checked-against value.
-    pub fn with_param(mut self, name: impl Into<String>, value: impl Into<serde_json::Value>) -> Self {
+    pub fn with_param(
+        mut self,
+        name: impl Into<String>,
+        value: impl Into<serde_json::Value>,
+    ) -> Self {
         self.params.insert(name.into(), value.into());
         self
     }
@@ -92,18 +105,31 @@ mod tests {
 
     #[test]
     fn a_generated_constraint_name_carries_its_rule_code() {
-        assert_eq!(code_from_constraint("ck_journals__unbalanced"), "unbalanced");
-        assert_eq!(code_from_constraint("uq_accounts__account_code_taken"), "account_code_taken");
-        assert_eq!(code_from_constraint("ex_tax_rates__overlapping_validity"), "overlapping_validity");
+        assert_eq!(
+            code_from_constraint("ck_journals__unbalanced"),
+            "unbalanced"
+        );
+        assert_eq!(
+            code_from_constraint("uq_accounts__account_code_taken"),
+            "account_code_taken"
+        );
+        assert_eq!(
+            code_from_constraint("ex_tax_rates__overlapping_validity"),
+            "overlapping_validity"
+        );
         // A constraint named for reading is its own code.
-        assert_eq!(code_from_constraint("fiscal_period_status_transition"), "fiscal_period_status_transition");
+        assert_eq!(
+            code_from_constraint("fiscal_period_status_transition"),
+            "fiscal_period_status_transition"
+        );
         // A prefix without the separator is not a generated name.
         assert_eq!(code_from_constraint("ck_legacy"), "ck_legacy");
     }
 
     #[test]
     fn a_refused_query_parameter_names_itself_and_its_reason() {
-        let v = Violation::invalid_query("sort_by", "unknown_column", "`sort_by`: `x` is not a field");
+        let v =
+            Violation::invalid_query("sort_by", "unknown_column", "`sort_by`: `x` is not a field");
         assert_eq!(
             serde_json::to_value(&v).unwrap(),
             serde_json::json!({
@@ -117,12 +143,19 @@ mod tests {
 
     #[test]
     fn a_violation_serializes_without_empty_params() {
-        let v = Violation::new("status", "field_not_writable", "`status` changes only through its verbs");
+        let v = Violation::new(
+            "status",
+            "field_not_writable",
+            "`status` changes only through its verbs",
+        );
         assert_eq!(
             serde_json::to_value(&v).unwrap(),
             serde_json::json!({ "path": "status", "code": "field_not_writable", "message": "`status` changes only through its verbs" })
         );
         let v = Violation::new("name", "max_length", "too long").with_param("max", 255);
-        assert_eq!(serde_json::to_value(&v).unwrap()["params"], serde_json::json!({ "max": 255 }));
+        assert_eq!(
+            serde_json::to_value(&v).unwrap()["params"],
+            serde_json::json!({ "max": 255 })
+        );
     }
 }

@@ -156,8 +156,7 @@ impl<T> Default for IdentityAdapter<T> {
 }
 
 #[async_trait]
-impl<T: Clone + Send + Sync + 'static> ModuleAdapter<T, T> for IdentityAdapter<T>
-{
+impl<T: Clone + Send + Sync + 'static> ModuleAdapter<T, T> for IdentityAdapter<T> {
     type Error = IntegrationError;
 
     async fn to_internal(&self, external: T) -> Result<T, Self::Error> {
@@ -197,8 +196,7 @@ mod tests {
     struct UserToCustomerAdapter;
 
     #[async_trait]
-    impl ModuleAdapter<ExternalUserEvent, InternalCustomerEvent> for UserToCustomerAdapter
-    {
+    impl ModuleAdapter<ExternalUserEvent, InternalCustomerEvent> for UserToCustomerAdapter {
         type Error = IntegrationError;
 
         fn source_module() -> &'static str {

@@ -105,9 +105,7 @@ impl ConfigError {
 
     /// Create an environment variable error
     pub fn env_var<S: Into<String>>(var: S) -> Self {
-        Self::EnvVarError {
-            var: var.into(),
-        }
+        Self::EnvVarError { var: var.into() }
     }
 
     /// Create a substitution error

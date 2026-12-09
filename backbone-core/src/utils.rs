@@ -3,7 +3,7 @@
 //! Common utility functions and helpers for the Backbone framework.
 //! These utilities are designed to be reused across modules.
 
-use chrono::{DateTime, Utc, Duration};
+use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 
 // ============================================================
@@ -110,7 +110,11 @@ impl PaginationParams {
         let limit = limit.clamp(1, 100); // Max 100 per page
         let offset = (page - 1).saturating_mul(limit);
 
-        Self { page, limit, offset }
+        Self {
+            page,
+            limit,
+            offset,
+        }
     }
 
     /// Default pagination (page 1, 20 items)
@@ -187,7 +191,9 @@ pub fn is_valid_username(username: &str) -> bool {
         return false;
     }
 
-    username.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-')
+    username
+        .chars()
+        .all(|c| c.is_alphanumeric() || c == '_' || c == '-')
 }
 
 // ============================================================

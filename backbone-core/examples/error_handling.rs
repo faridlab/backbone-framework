@@ -3,12 +3,12 @@
 //! This example demonstrates various error handling patterns
 //! and best practices when working with Backbone Core.
 
-use backbone_core::http::*;
+use anyhow::{anyhow, bail, Context, Result};
 use backbone_core::entity::*;
-use serde::{Serialize, Deserialize};
-use uuid::Uuid;
+use backbone_core::http::*;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use anyhow::{Result, anyhow, bail, Context};
+use uuid::Uuid;
 
 // Define a Task entity
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -43,10 +43,18 @@ enum TaskPriority {
 }
 
 impl Entity for Task {
-    fn id(&self) -> &Uuid { &self.id }
-    fn created_at(&self) -> chrono::DateTime<chrono::Utc> { self.created_at }
-    fn updated_at(&self) -> chrono::DateTime<chrono::Utc> { self.updated_at }
-    fn deleted_at(&self) -> Option<chrono::DateTime<chrono::Utc>> { self.deleted_at }
+    fn id(&self) -> &Uuid {
+        &self.id
+    }
+    fn created_at(&self) -> chrono::DateTime<chrono::Utc> {
+        self.created_at
+    }
+    fn updated_at(&self) -> chrono::DateTime<chrono::Utc> {
+        self.updated_at
+    }
+    fn deleted_at(&self) -> Option<chrono::DateTime<chrono::Utc>> {
+        self.deleted_at
+    }
 }
 
 // Custom error types for better error handling
@@ -115,10 +123,18 @@ impl User {
 }
 
 impl Entity for User {
-    fn id(&self) -> &Uuid { &self.id }
-    fn created_at(&self) -> chrono::DateTime<chrono::Utc> { self.created_at }
-    fn updated_at(&self) -> chrono::DateTime<chrono::Utc> { self.updated_at }
-    fn deleted_at(&self) -> Option<chrono::DateTime<chrono::Utc>> { self.deleted_at }
+    fn id(&self) -> &Uuid {
+        &self.id
+    }
+    fn created_at(&self) -> chrono::DateTime<chrono::Utc> {
+        self.created_at
+    }
+    fn updated_at(&self) -> chrono::DateTime<chrono::Utc> {
+        self.updated_at
+    }
+    fn deleted_at(&self) -> Option<chrono::DateTime<chrono::Utc>> {
+        self.deleted_at
+    }
 }
 
 impl UserService {
@@ -129,9 +145,18 @@ impl UserService {
 
         {
             let mut users = service.users.lock().unwrap();
-            users.push(User::new("John Doe".to_string(), "john@example.com".to_string()));
-            users.push(User::new("Jane Smith".to_string(), "jane@example.com".to_string()));
-            users.push(User::new("Bob Wilson".to_string(), "bob@example.com".to_string()));
+            users.push(User::new(
+                "John Doe".to_string(),
+                "john@example.com".to_string(),
+            ));
+            users.push(User::new(
+                "Jane Smith".to_string(),
+                "jane@example.com".to_string(),
+            ));
+            users.push(User::new(
+                "Bob Wilson".to_string(),
+                "bob@example.com".to_string(),
+            ));
         }
 
         service
@@ -139,7 +164,8 @@ impl UserService {
 
     fn user_exists(&self, user_id: &Uuid) -> Result<bool> {
         let users = self.users.lock().unwrap();
-        let exists = users.iter()
+        let exists = users
+            .iter()
             .any(|u| u.id == *user_id && u.is_active && !u.is_deleted());
 
         println!("🔍 Checking user existence: {} -> {}", user_id, exists);
@@ -148,7 +174,8 @@ impl UserService {
 
     fn get_user(&self, user_id: &Uuid) -> Result<User> {
         let users = self.users.lock().unwrap();
-        users.iter()
+        users
+            .iter()
             .find(|u| u.id == *user_id && u.is_active && !u.is_deleted())
             .cloned()
             .ok_or_else(|| anyhow!("User not found: {}", user_id))
@@ -178,7 +205,10 @@ impl TaskService {
         }
 
         if title.len() > 200 {
-            bail!(TaskError::TitleTooLong { max: 200, actual: title.len() });
+            bail!(TaskError::TitleTooLong {
+                max: 200,
+                actual: title.len()
+            });
         }
 
         if title.contains(char::is_control) {
@@ -192,8 +222,15 @@ impl TaskService {
         Ok(())
     }
 
-    fn validate_task_status_transition(&self, current: &TaskStatus, new: &TaskStatus) -> Result<()> {
-        println!("🔍 Validating status transition: {:?} -> {:?}", current, new);
+    fn validate_task_status_transition(
+        &self,
+        current: &TaskStatus,
+        new: &TaskStatus,
+    ) -> Result<()> {
+        println!(
+            "🔍 Validating status transition: {:?} -> {:?}",
+            current, new
+        );
 
         let valid_transitions = match current {
             TaskStatus::Todo => vec![TaskStatus::InProgress, TaskStatus::Cancelled],
@@ -228,12 +265,17 @@ impl TaskService {
     }
 
     fn validate_edit_permissions(&self, task: &Task) -> Result<()> {
-        println!("🔍 Validating edit permissions for task status: {:?}", task.status);
+        println!(
+            "🔍 Validating edit permissions for task status: {:?}",
+            task.status
+        );
 
         match task.status {
             TaskStatus::Done | TaskStatus::Cancelled => {
-                bail!(TaskError::CannotEdit { status: task.status.clone() });
-            },
+                bail!(TaskError::CannotEdit {
+                    status: task.status.clone()
+                });
+            }
             _ => {
                 println!("✅ Edit permissions validation passed");
                 Ok(())
@@ -242,7 +284,12 @@ impl TaskService {
     }
 
     // Create task with comprehensive validation
-    fn create_task_with_validation(&self, title: String, description: String, priority: TaskPriority) -> Result<Task> {
+    fn create_task_with_validation(
+        &self,
+        title: String,
+        description: String,
+        priority: TaskPriority,
+    ) -> Result<Task> {
         println!("\n🚀 Creating new task with validation...");
 
         // Validate title
@@ -268,7 +315,7 @@ impl TaskService {
             Ok(_) => {
                 println!("✅ Task created successfully: {}", task.title);
                 Ok(task)
-            },
+            }
             Err(e) => {
                 let db_error = TaskError::DatabaseError {
                     operation: "create".to_string(),
@@ -289,7 +336,8 @@ impl TaskService {
         task.id.hash(&mut hasher);
         let hash = hasher.finish();
 
-        if hash % 10 == 0 { // 10% chance of database error
+        if hash % 10 == 0 {
+            // 10% chance of database error
             Err(anyhow!("Database connection timeout"))
         } else {
             let mut tasks = self.tasks.lock().unwrap();
@@ -303,7 +351,8 @@ impl TaskService {
         println!("\n🔄 Updating task status: {} -> {:?}", task_id, new_status);
 
         let mut tasks = self.tasks.lock().unwrap();
-        let task = tasks.iter_mut()
+        let task = tasks
+            .iter_mut()
             .find(|t| t.id == *task_id && !t.is_deleted())
             .ok_or_else(|| TaskError::NotFound { id: *task_id })?;
 
@@ -324,7 +373,8 @@ impl TaskService {
         println!("\n👤 Assigning task {} to user {}", task_id, assignee_id);
 
         let mut tasks = self.tasks.lock().unwrap();
-        let task = tasks.iter_mut()
+        let task = tasks
+            .iter_mut()
             .find(|t| t.id == *task_id && !t.is_deleted())
             .ok_or_else(|| TaskError::NotFound { id: *task_id })?;
 
@@ -350,7 +400,8 @@ impl TaskService {
         println!("\n🔍 Getting task: {}", task_id);
 
         let tasks = self.tasks.lock().unwrap();
-        let task = tasks.iter()
+        let task = tasks
+            .iter()
             .find(|t| t.id == *task_id && !t.is_deleted())
             .ok_or_else(|| TaskError::NotFound { id: *task_id })?;
 
@@ -363,7 +414,8 @@ impl TaskService {
         println!("\n🗑️  Deleting task: {}", task_id);
 
         let mut tasks = self.tasks.lock().unwrap();
-        let task = tasks.iter_mut()
+        let task = tasks
+            .iter_mut()
             .find(|t| t.id == *task_id && !t.is_deleted())
             .ok_or_else(|| TaskError::NotFound { id: *task_id })?;
 
@@ -374,7 +426,7 @@ impl TaskService {
                     field: "status".to_string(),
                     message: "Cannot delete task in progress".to_string(),
                 });
-            },
+            }
             _ => {
                 task.deleted_at = Some(chrono::Utc::now());
                 task.updated_at = chrono::Utc::now();
@@ -393,7 +445,8 @@ impl TaskService {
         user_id.hash(&mut hasher);
         let hash = hasher.finish();
 
-        if hash % 5 == 0 { // 20% chance of rate limit
+        if hash % 5 == 0 {
+            // 20% chance of rate limit
             bail!(TaskError::RateLimitExceeded { seconds: 60 });
         }
 
@@ -406,16 +459,10 @@ impl BackboneHttpHandler<Task> for TaskService {
         println!("\n📋 Listing all tasks...");
 
         let tasks = self.tasks.lock().unwrap();
-        let active_tasks: Vec<Task> = tasks.iter()
-            .filter(|t| !t.is_deleted())
-            .cloned()
-            .collect();
+        let active_tasks: Vec<Task> = tasks.iter().filter(|t| !t.is_deleted()).cloned().collect();
 
         let count = active_tasks.len();
-        let response = ApiResponse::success(
-            active_tasks,
-            Some(format!("Found {} tasks", count))
-        );
+        let response = ApiResponse::success(active_tasks, Some(format!("Found {} tasks", count)));
 
         println!("✅ Listed {} tasks", response.data.as_ref().unwrap().len());
         Ok(response)
@@ -428,10 +475,12 @@ impl BackboneHttpHandler<Task> for TaskService {
         }
 
         // Validate and create
-        match self.create_task_with_validation(request.title, request.description, request.priority) {
-            Ok(task) => {
-                Ok(ApiResponse::success(task, Some("Task created successfully".to_string())))
-            },
+        match self.create_task_with_validation(request.title, request.description, request.priority)
+        {
+            Ok(task) => Ok(ApiResponse::success(
+                task,
+                Some("Task created successfully".to_string()),
+            )),
             Err(e) => {
                 println!("❌ Failed to create task: {}", e);
                 Ok(ApiResponse::error(format!("Failed to create task: {}", e)))
@@ -458,8 +507,13 @@ impl BackboneHttpHandler<Task> for TaskService {
                 }
 
                 // Validate status transition
-                if let Err(e) = self.validate_task_status_transition(&existing_task.status, &request.status) {
-                    return Ok(ApiResponse::error(format!("Invalid status transition: {}", e)));
+                if let Err(e) =
+                    self.validate_task_status_transition(&existing_task.status, &request.status)
+                {
+                    return Ok(ApiResponse::error(format!(
+                        "Invalid status transition: {}",
+                        e
+                    )));
                 }
 
                 // Update task
@@ -470,16 +524,23 @@ impl BackboneHttpHandler<Task> for TaskService {
                     task.status = request.status;
                     task.priority = request.priority;
                     task.updated_at = chrono::Utc::now();
-                    Ok(ApiResponse::success(task.clone(), Some("Task updated successfully".to_string())))
+                    Ok(ApiResponse::success(
+                        task.clone(),
+                        Some("Task updated successfully".to_string()),
+                    ))
                 } else {
                     Ok(ApiResponse::error("Task not found".to_string()))
                 }
-            },
+            }
             Err(e) => Ok(ApiResponse::error(format!("Update failed: {}", e))),
         }
     }
 
-    fn partial_update(&self, id: &Uuid, fields: HashMap<String, serde_json::Value>) -> Result<ApiResponse<Task>> {
+    fn partial_update(
+        &self,
+        id: &Uuid,
+        fields: HashMap<String, serde_json::Value>,
+    ) -> Result<ApiResponse<Task>> {
         match self.get_task_safely(id) {
             Ok(_) => {
                 let mut tasks = self.tasks.lock().unwrap();
@@ -489,12 +550,19 @@ impl BackboneHttpHandler<Task> for TaskService {
                             "title" => {
                                 if let Some(s) = value.as_str() {
                                     if let Err(e) = self.validate_task_title(s) {
-                                        return Ok(ApiResponse::error(format!("Title validation failed: {}", e)));
+                                        return Ok(ApiResponse::error(format!(
+                                            "Title validation failed: {}",
+                                            e
+                                        )));
                                     }
                                     task.title = s.to_string();
                                 }
-                            },
-                            "description" => if let Some(s) = value.as_str() { task.description = s.to_string(); },
+                            }
+                            "description" => {
+                                if let Some(s) = value.as_str() {
+                                    task.description = s.to_string();
+                                }
+                            }
                             "status" => {
                                 if let Some(s) = value.as_str() {
                                     let new_status = match s {
@@ -503,14 +571,24 @@ impl BackboneHttpHandler<Task> for TaskService {
                                         "Review" => TaskStatus::Review,
                                         "Done" => TaskStatus::Done,
                                         "Cancelled" => TaskStatus::Cancelled,
-                                        _ => return Ok(ApiResponse::error(format!("Invalid status: {}", s))),
+                                        _ => {
+                                            return Ok(ApiResponse::error(format!(
+                                                "Invalid status: {}",
+                                                s
+                                            )))
+                                        }
                                     };
-                                    if let Err(e) = self.validate_task_status_transition(&task.status, &new_status) {
-                                        return Ok(ApiResponse::error(format!("Status transition failed: {}", e)));
+                                    if let Err(e) = self
+                                        .validate_task_status_transition(&task.status, &new_status)
+                                    {
+                                        return Ok(ApiResponse::error(format!(
+                                            "Status transition failed: {}",
+                                            e
+                                        )));
                                     }
                                     task.status = new_status;
                                 }
-                            },
+                            }
                             "priority" => {
                                 if let Some(s) = value.as_str() {
                                     task.priority = match s {
@@ -518,26 +596,39 @@ impl BackboneHttpHandler<Task> for TaskService {
                                         "Medium" => TaskPriority::Medium,
                                         "High" => TaskPriority::High,
                                         "Critical" => TaskPriority::Critical,
-                                        _ => return Ok(ApiResponse::error(format!("Invalid priority: {}", s))),
+                                        _ => {
+                                            return Ok(ApiResponse::error(format!(
+                                                "Invalid priority: {}",
+                                                s
+                                            )))
+                                        }
                                     };
                                 }
-                            },
-                            _ => return Ok(ApiResponse::error(format!("Invalid field: {}", field))),
+                            }
+                            _ => {
+                                return Ok(ApiResponse::error(format!("Invalid field: {}", field)))
+                            }
                         }
                     }
                     task.updated_at = chrono::Utc::now();
-                    Ok(ApiResponse::success(task.clone(), Some("Task partially updated".to_string())))
+                    Ok(ApiResponse::success(
+                        task.clone(),
+                        Some("Task partially updated".to_string()),
+                    ))
                 } else {
                     Ok(ApiResponse::error("Task not found".to_string()))
                 }
-            },
+            }
             Err(e) => Ok(ApiResponse::error(format!("Partial update failed: {}", e))),
         }
     }
 
     fn soft_delete(&self, id: &Uuid) -> Result<ApiResponse<()>> {
         match self.delete_task_safely(id) {
-            Ok(_) => Ok(ApiResponse::success((), Some("Task deleted successfully".to_string()))),
+            Ok(_) => Ok(ApiResponse::success(
+                (),
+                Some("Task deleted successfully".to_string()),
+            )),
             Err(e) => {
                 println!("❌ Failed to delete task: {}", e);
                 Ok(ApiResponse::error(format!("Delete failed: {}", e)))
@@ -545,7 +636,10 @@ impl BackboneHttpHandler<Task> for TaskService {
         }
     }
 
-    fn bulk_create(&self, request: BulkCreateRequest<Task>) -> Result<ApiResponse<BulkResponse<Task>>> {
+    fn bulk_create(
+        &self,
+        request: BulkCreateRequest<Task>,
+    ) -> Result<ApiResponse<BulkResponse<Task>>> {
         println!("\n📦 Bulk creating {} tasks...", request.items.len());
 
         let mut created_tasks = Vec::new();
@@ -555,7 +649,7 @@ impl BackboneHttpHandler<Task> for TaskService {
             match self.create_task_with_validation(task.title, task.description, task.priority) {
                 Ok(created_task) => {
                     created_tasks.push(created_task);
-                },
+                }
                 Err(e) => {
                     errors.push(format!("Task {}: {}", index + 1, e));
                 }
@@ -581,20 +675,27 @@ impl BackboneHttpHandler<Task> for TaskService {
         println!("\n🔄 Upserting task...");
 
         // For simplicity, we'll just create since we don't have unique identifiers to check against
-        match self.create_task_with_validation(request.entity.title, request.entity.description, request.entity.priority) {
-            Ok(task) => Ok(ApiResponse::success(task, Some("Task created (upsert)".to_string()))),
+        match self.create_task_with_validation(
+            request.entity.title,
+            request.entity.description,
+            request.entity.priority,
+        ) {
+            Ok(task) => Ok(ApiResponse::success(
+                task,
+                Some("Task created (upsert)".to_string()),
+            )),
             Err(e) => Ok(ApiResponse::error(format!("Upsert failed: {}", e))),
         }
     }
 
     fn list_deleted(&self, _request: ListRequest) -> Result<ApiResponse<Vec<Task>>> {
         let tasks = self.tasks.lock().unwrap();
-        let deleted_tasks: Vec<Task> = tasks.iter()
-            .filter(|t| t.is_deleted())
-            .cloned()
-            .collect();
+        let deleted_tasks: Vec<Task> = tasks.iter().filter(|t| t.is_deleted()).cloned().collect();
 
-        Ok(ApiResponse::success(deleted_tasks, Some("Deleted tasks listed".to_string())))
+        Ok(ApiResponse::success(
+            deleted_tasks,
+            Some("Deleted tasks listed".to_string()),
+        ))
     }
 
     fn restore(&self, id: &Uuid) -> Result<ApiResponse<Task>> {
@@ -605,8 +706,11 @@ impl BackboneHttpHandler<Task> for TaskService {
             Some(task) => {
                 task.deleted_at = None;
                 task.updated_at = chrono::Utc::now();
-                Ok(ApiResponse::success(task.clone(), Some("Task restored successfully".to_string())))
-            },
+                Ok(ApiResponse::success(
+                    task.clone(),
+                    Some("Task restored successfully".to_string()),
+                ))
+            }
             None => Ok(ApiResponse::error("Deleted task not found".to_string())),
         }
     }
@@ -619,13 +723,19 @@ impl BackboneHttpHandler<Task> for TaskService {
         tasks.retain(|t| !t.is_deleted());
         let deleted_count = original_len - tasks.len();
 
-        Ok(ApiResponse::success((), Some(format!("Permanently deleted {} tasks", deleted_count))))
+        Ok(ApiResponse::success(
+            (),
+            Some(format!("Permanently deleted {} tasks", deleted_count)),
+        ))
     }
 
     fn get_deleted_by_id(&self, id: &Uuid) -> Result<ApiResponse<Task>> {
         let tasks = self.tasks.lock().unwrap();
         match tasks.iter().find(|t| t.id == *id && t.is_deleted()) {
-            Some(task) => Ok(ApiResponse::success(task.clone(), Some("Deleted task found".to_string()))),
+            Some(task) => Ok(ApiResponse::success(
+                task.clone(),
+                Some("Deleted task found".to_string()),
+            )),
             None => Ok(ApiResponse::error("Deleted task not found".to_string())),
         }
     }
@@ -637,7 +747,11 @@ fn demonstrate_error_handling(service: &TaskService) -> Result<()> {
 
     // 1. Validation Error
     println!("\n1️⃣ Validation Error (Empty Title):");
-    match service.create_task_with_validation("".to_string(), "Test description".to_string(), TaskPriority::Medium) {
+    match service.create_task_with_validation(
+        "".to_string(),
+        "Test description".to_string(),
+        TaskPriority::Medium,
+    ) {
         Ok(_) => println!("❌ Should have failed!"),
         Err(e) => println!("✅ Caught validation error: {}", e),
     }
@@ -645,7 +759,11 @@ fn demonstrate_error_handling(service: &TaskService) -> Result<()> {
     // 2. Title Too Long Error
     println!("\n2️⃣ Validation Error (Title Too Long):");
     let long_title = "a".repeat(201);
-    match service.create_task_with_validation(long_title.clone(), "Test description".to_string(), TaskPriority::Medium) {
+    match service.create_task_with_validation(
+        long_title.clone(),
+        "Test description".to_string(),
+        TaskPriority::Medium,
+    ) {
         Ok(_) => println!("❌ Should have failed!"),
         Err(e) => println!("✅ Caught title length error: {}", e),
     }
@@ -660,7 +778,11 @@ fn demonstrate_error_handling(service: &TaskService) -> Result<()> {
 
     // 4. Invalid Status Transition Error
     println!("\n4️⃣ Invalid Status Transition Error:");
-    if let Ok(mut task) = service.create_task_with_validation("Test Task".to_string(), "Description".to_string(), TaskPriority::Medium) {
+    if let Ok(mut task) = service.create_task_with_validation(
+        "Test Task".to_string(),
+        "Description".to_string(),
+        TaskPriority::Medium,
+    ) {
         // Set to Done first
         task.status = TaskStatus::Done;
 
@@ -738,7 +860,11 @@ fn demonstrate_error_handling(service: &TaskService) -> Result<()> {
     // Create multiple tasks to increase chance of simulated database error
     for i in 0..20 {
         let title = format!("Test Task {}", i);
-        if let Err(e) = service.create_task_with_validation(title.clone(), "Test description".to_string(), TaskPriority::Medium) {
+        if let Err(e) = service.create_task_with_validation(
+            title.clone(),
+            "Test description".to_string(),
+            TaskPriority::Medium,
+        ) {
             println!("✅ Caught database error for task '{}': {}", title, e);
             break; // Stop after first error
         }
@@ -747,13 +873,14 @@ fn demonstrate_error_handling(service: &TaskService) -> Result<()> {
     // 8. Rate Limit Error
     println!("\n8️⃣ Rate Limit Error:");
     let fake_user = User::new("Test User".to_string(), "test@example.com".to_string());
-    for i in 0..10 { // Try multiple times to trigger rate limit
+    for i in 0..10 {
+        // Try multiple times to trigger rate limit
         match service.check_rate_limit(&fake_user.id) {
             Ok(_) => {
                 if i == 9 {
                     println!("❌ Should have hit rate limit by now");
                 }
-            },
+            }
             Err(e) => {
                 println!("✅ Caught rate limit error: {}", e);
                 break;

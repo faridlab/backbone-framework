@@ -10,7 +10,7 @@
 use std::collections::HashMap;
 
 use crate::{
-    rabbitmq_simple::{RabbitMQQueueSimple, RabbitMQConfig, ExchangeType},
+    rabbitmq_simple::{ExchangeType, RabbitMQConfig, RabbitMQQueueSimple},
     traits::QueueService,
     types::{QueueMessage, QueuePriority},
     QueueBackend,
@@ -32,7 +32,11 @@ mod basic_tests {
         };
 
         let queue = RabbitMQQueueSimple::new(config).await;
-        assert!(queue.is_ok(), "Failed to create RabbitMQ queue: {:?}", queue.err());
+        assert!(
+            queue.is_ok(),
+            "Failed to create RabbitMQ queue: {:?}",
+            queue.err()
+        );
 
         let queue = queue.unwrap();
         assert_eq!(queue.backend_type(), QueueBackend::RabbitMQ);
@@ -51,11 +55,18 @@ mod basic_tests {
             .build();
 
         let result = queue.enqueue(message).await;
-        assert!(result.is_ok(), "Failed to enqueue message: {:?}", result.err());
+        assert!(
+            result.is_ok(),
+            "Failed to enqueue message: {:?}",
+            result.err()
+        );
 
         let message_id = result.unwrap();
         assert!(!message_id.is_empty(), "Message ID should not be empty");
-        assert!(message_id.starts_with("rabbitmq-"), "Message ID should have RabbitMQ prefix");
+        assert!(
+            message_id.starts_with("rabbitmq-"),
+            "Message ID should have RabbitMQ prefix"
+        );
     }
 
     #[tokio::test]
@@ -83,13 +94,20 @@ mod basic_tests {
         ];
 
         let result = queue.enqueue_batch(messages).await;
-        assert!(result.is_ok(), "Failed to enqueue batch: {:?}", result.err());
+        assert!(
+            result.is_ok(),
+            "Failed to enqueue batch: {:?}",
+            result.err()
+        );
 
         let message_ids = result.unwrap();
         assert_eq!(message_ids.len(), 3, "Should return 3 message IDs");
         for id in &message_ids {
             assert!(!id.is_empty(), "Message ID should not be empty");
-            assert!(id.starts_with("rabbitmq-"), "Message ID should have RabbitMQ prefix");
+            assert!(
+                id.starts_with("rabbitmq-"),
+                "Message ID should have RabbitMQ prefix"
+            );
         }
     }
 
@@ -113,13 +131,24 @@ mod basic_tests {
         let queue = RabbitMQQueueSimple::new(config).await.unwrap();
 
         let result = queue.dequeue_batch(10).await;
-        assert!(result.is_ok(), "Failed to dequeue batch: {:?}", result.err());
+        assert!(
+            result.is_ok(),
+            "Failed to dequeue batch: {:?}",
+            result.err()
+        );
 
         let batch_result = result.unwrap();
-        assert_eq!(batch_result.messages.len(), 0, "Should return empty messages list");
+        assert_eq!(
+            batch_result.messages.len(),
+            0,
+            "Should return empty messages list"
+        );
         assert_eq!(batch_result.requested, 10, "Should reflect requested count");
         assert_eq!(batch_result.available, 0, "Should show 0 available");
-        assert_eq!(batch_result.total_in_queue, 0, "Should show 0 total in queue");
+        assert_eq!(
+            batch_result.total_in_queue, 0,
+            "Should show 0 total in queue"
+        );
     }
 
     #[tokio::test]
@@ -129,7 +158,11 @@ mod basic_tests {
         let queue = RabbitMQQueueSimple::new(config).await.unwrap();
 
         let result = queue.ack("test-message-id").await;
-        assert!(result.is_ok(), "Failed to acknowledge message: {:?}", result.err());
+        assert!(
+            result.is_ok(),
+            "Failed to acknowledge message: {:?}",
+            result.err()
+        );
         assert!(result.unwrap(), "Should successfully acknowledge message");
     }
 
@@ -146,7 +179,11 @@ mod basic_tests {
         ];
 
         let result = queue.ack_batch(message_ids).await;
-        assert!(result.is_ok(), "Failed to acknowledge batch: {:?}", result.err());
+        assert!(
+            result.is_ok(),
+            "Failed to acknowledge batch: {:?}",
+            result.err()
+        );
         assert_eq!(result.unwrap(), 3, "Should acknowledge all 3 messages");
     }
 
@@ -157,8 +194,15 @@ mod basic_tests {
         let queue = RabbitMQQueueSimple::new(config).await.unwrap();
 
         let result = queue.nack("test-message-id", Some(30)).await;
-        assert!(result.is_ok(), "Failed to negative acknowledge message: {:?}", result.err());
-        assert!(result.unwrap(), "Should successfully negative acknowledge message");
+        assert!(
+            result.is_ok(),
+            "Failed to negative acknowledge message: {:?}",
+            result.err()
+        );
+        assert!(
+            result.unwrap(),
+            "Should successfully negative acknowledge message"
+        );
     }
 
     #[tokio::test]
@@ -168,7 +212,11 @@ mod basic_tests {
         let queue = RabbitMQQueueSimple::new(config).await.unwrap();
 
         let result = queue.delete("test-message-id").await;
-        assert!(result.is_ok(), "Failed to delete message: {:?}", result.err());
+        assert!(
+            result.is_ok(),
+            "Failed to delete message: {:?}",
+            result.err()
+        );
         assert!(result.unwrap(), "Should successfully delete message");
     }
 
@@ -182,7 +230,10 @@ mod basic_tests {
         assert!(result.is_ok(), "Failed to get message: {:?}", result.err());
 
         let message = result.unwrap();
-        assert!(message.is_none(), "Should return None for nonexistent message");
+        assert!(
+            message.is_none(),
+            "Should return None for nonexistent message"
+        );
     }
 
     #[tokio::test]
@@ -197,7 +248,10 @@ mod basic_tests {
         let stats = result.unwrap();
         assert_eq!(stats.total_messages, 0, "Should start with 0 messages");
         assert_eq!(stats.visible_messages, 0, "Should have 0 visible messages");
-        assert_eq!(stats.invisible_messages, 0, "Should have 0 invisible messages");
+        assert_eq!(
+            stats.invisible_messages, 0,
+            "Should have 0 invisible messages"
+        );
         assert_eq!(stats.total_processed, 0, "Should have 0 processed messages");
         assert_eq!(stats.total_failed, 0, "Should have 0 failed messages");
         assert!(stats.success_rate() >= 0.0, "Success rate should be valid");
@@ -212,7 +266,11 @@ mod basic_tests {
 
         let result = queue.purge().await;
         assert!(result.is_ok(), "Failed to purge queue: {:?}", result.err());
-        assert_eq!(result.unwrap(), 0, "Should purge 0 messages from empty queue");
+        assert_eq!(
+            result.unwrap(),
+            0,
+            "Should purge 0 messages from empty queue"
+        );
     }
 
     #[tokio::test]
@@ -222,7 +280,11 @@ mod basic_tests {
         let queue = RabbitMQQueueSimple::new(config).await.unwrap();
 
         let result = queue.size().await;
-        assert!(result.is_ok(), "Failed to get queue size: {:?}", result.err());
+        assert!(
+            result.is_ok(),
+            "Failed to get queue size: {:?}",
+            result.err()
+        );
         assert_eq!(result.unwrap(), 0, "Empty queue should have size 0");
     }
 
@@ -233,7 +295,11 @@ mod basic_tests {
         let queue = RabbitMQQueueSimple::new(config).await.unwrap();
 
         let result = queue.is_empty().await;
-        assert!(result.is_ok(), "Failed to check if empty: {:?}", result.err());
+        assert!(
+            result.is_ok(),
+            "Failed to check if empty: {:?}",
+            result.err()
+        );
         assert!(result.unwrap(), "New queue should be empty");
     }
 }
@@ -249,7 +315,11 @@ mod configuration_tests {
         let queue = RabbitMQQueueSimple::new(config).await.unwrap();
 
         let result = queue.validate_config().await;
-        assert!(result.is_ok(), "Config validation should pass: {:?}", result.err());
+        assert!(
+            result.is_ok(),
+            "Config validation should pass: {:?}",
+            result.err()
+        );
         assert!(result.unwrap(), "Config should be valid");
     }
 
@@ -268,7 +338,10 @@ mod configuration_tests {
         assert!(result.is_err(), "Should reject invalid connection URL");
 
         if let Err(e) = result {
-            assert!(matches!(e, crate::QueueError::ConfigError(_)), "Should return ConfigError");
+            assert!(
+                matches!(e, crate::QueueError::ConfigError(_)),
+                "Should return ConfigError"
+            );
         }
     }
 
@@ -314,13 +387,24 @@ mod health_check_tests {
         let queue = RabbitMQQueueSimple::new(config).await.unwrap();
 
         let result = queue.health_check().await;
-        assert!(result.is_ok(), "Health check should succeed: {:?}", result.err());
+        assert!(
+            result.is_ok(),
+            "Health check should succeed: {:?}",
+            result.err()
+        );
 
         let health = result.unwrap();
-        assert_eq!(health.status, crate::types::QueueHealth::Healthy, "Should report healthy status");
+        assert_eq!(
+            health.status,
+            crate::types::QueueHealth::Healthy,
+            "Should report healthy status"
+        );
         assert_eq!(health.queue_size, 0, "Should report 0 queue size");
         assert_eq!(health.error_rate, 0.0, "Should have 0 error rate");
-        assert!(health.details.is_empty(), "Should have empty details for simple implementation");
+        assert!(
+            health.details.is_empty(),
+            "Should have empty details for simple implementation"
+        );
     }
 
     #[tokio::test]
@@ -330,7 +414,11 @@ mod health_check_tests {
         let queue = RabbitMQQueueSimple::new(config).await.unwrap();
 
         let result = queue.test_connection().await;
-        assert!(result.is_ok(), "Connection test should succeed: {:?}", result.err());
+        assert!(
+            result.is_ok(),
+            "Connection test should succeed: {:?}",
+            result.err()
+        );
         // Note: In simple implementation, this just validates the URL format
         // In full implementation, it would test actual RabbitMQ connection
     }
@@ -419,12 +507,16 @@ mod utility_tests {
 
     #[test]
     fn test_dev_config_creation() {
-        let config = rabbitmq_simple::dev_config("test_queue", "test_exchange", ExchangeType::Direct);
+        let config =
+            rabbitmq_simple::dev_config("test_queue", "test_exchange", ExchangeType::Direct);
 
         assert_eq!(config.queue_name, "test_queue");
         assert_eq!(config.exchange_name, "test_exchange");
         assert_eq!(config.exchange_type, ExchangeType::Direct);
-        assert_eq!(config.connection_url, "amqp://guest:guest@localhost:5672/%2f");
+        assert_eq!(
+            config.connection_url,
+            "amqp://guest:guest@localhost:5672/%2f"
+        );
         assert_eq!(config.routing_key, Some("test_queue".to_string()));
     }
 
@@ -440,14 +532,18 @@ mod utility_tests {
         assert_eq!(config.queue_name, "prod_queue");
         assert_eq!(config.exchange_name, "prod_exchange");
         assert_eq!(config.exchange_type, ExchangeType::Topic);
-        assert_eq!(config.connection_url, "amqps://user:pass@rabbitmq.example.com:5671/%2f");
+        assert_eq!(
+            config.connection_url,
+            "amqps://user:pass@rabbitmq.example.com:5671/%2f"
+        );
         assert_eq!(config.routing_key, Some("prod_queue".to_string()));
     }
 
     #[test]
     fn test_connection_url_validation() {
         // Test URL validation through config creation
-        let config = rabbitmq_simple::dev_config("test_queue", "test_exchange", ExchangeType::Direct);
+        let config =
+            rabbitmq_simple::dev_config("test_queue", "test_exchange", ExchangeType::Direct);
         assert!(config.connection_url.starts_with("amqp://"));
     }
 }
@@ -510,8 +606,14 @@ mod edge_case_tests {
         let queue = RabbitMQQueueSimple::new(config).await.unwrap();
 
         let mut headers = HashMap::new();
-        headers.insert("trace-id".to_string(), serde_json::Value::String("abc123".to_string()));
-        headers.insert("priority".to_string(), serde_json::Value::Number(serde_json::Number::from(5)));
+        headers.insert(
+            "trace-id".to_string(),
+            serde_json::Value::String("abc123".to_string()),
+        );
+        headers.insert(
+            "priority".to_string(),
+            serde_json::Value::Number(serde_json::Number::from(5)),
+        );
 
         let message = QueueMessage {
             id: "test-msg".to_string(),
@@ -550,11 +652,23 @@ mod edge_case_tests {
 
         for size in batch_sizes {
             let result = queue.dequeue_batch(size).await;
-            assert!(result.is_ok(), "Should handle batch size {}: {:?}", size, result.err());
+            assert!(
+                result.is_ok(),
+                "Should handle batch size {}: {:?}",
+                size,
+                result.err()
+            );
 
             let batch_result = result.unwrap();
-            assert_eq!(batch_result.requested, size, "Should reflect requested size");
-            assert_eq!(batch_result.messages.len(), 0, "Empty queue should return no messages");
+            assert_eq!(
+                batch_result.requested, size,
+                "Should reflect requested size"
+            );
+            assert_eq!(
+                batch_result.messages.len(),
+                0,
+                "Empty queue should return no messages"
+            );
         }
     }
 }

@@ -1,8 +1,8 @@
 //! Storage module types and structures
 
-use serde::{Serialize, Deserialize};
-use std::collections::HashMap;
 use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use uuid::Uuid;
 
 /// Storage backend types
@@ -43,9 +43,10 @@ impl std::str::FromStr for StorageBackend {
             "minio" => Ok(Self::MinIO),
             "azure_blob" | "azure" => Ok(Self::AzureBlob),
             "gcs" | "google" => Ok(Self::GCS),
-            _ => Err(crate::error::StorageError::InvalidConfiguration(
-                format!("Invalid storage backend: {}", s)
-            )),
+            _ => Err(crate::error::StorageError::InvalidConfiguration(format!(
+                "Invalid storage backend: {}",
+                s
+            ))),
         }
     }
 }
@@ -114,31 +115,29 @@ impl Default for StorageConfig {
 impl StorageConfig {
     /// Create configuration from environment variables
     pub fn from_env() -> crate::StorageResult<Self> {
-        let backend_str = std::env::var("STORAGE_BACKEND")
-            .unwrap_or_else(|_| "local".to_string());
+        let backend_str = std::env::var("STORAGE_BACKEND").unwrap_or_else(|_| "local".to_string());
         let backend = backend_str.parse()?;
 
         let mut config = Self {
             backend,
-            bucket: std::env::var("STORAGE_BUCKET")
-                .unwrap_or_else(|_| "default".to_string()),
+            bucket: std::env::var("STORAGE_BUCKET").unwrap_or_else(|_| "default".to_string()),
             base_path: std::env::var("STORAGE_BASE_PATH").ok(),
             ..Default::default()
         };
 
         // Load backend-specific configurations
         if config.backend == StorageBackend::Local {
-            config.backend_config.insert("base_dir".to_string(),
+            config.backend_config.insert(
+                "base_dir".to_string(),
                 serde_json::Value::String(
-                    std::env::var("LOCAL_STORAGE_DIR").unwrap_or_else(|_| "./storage".to_string())
-                )
+                    std::env::var("LOCAL_STORAGE_DIR").unwrap_or_else(|_| "./storage".to_string()),
+                ),
             );
         }
 
         Ok(config)
     }
 
-    
     /// Convert to local storage configuration
     pub fn into_local_config(self) -> Option<LocalStorageConfig> {
         if self.backend != StorageBackend::Local {
@@ -146,7 +145,9 @@ impl StorageConfig {
         }
 
         Some(LocalStorageConfig {
-            base_dir: self.backend_config.get("base_dir")
+            base_dir: self
+                .backend_config
+                .get("base_dir")
                 .and_then(|v| v.as_str())
                 .map(|s| s.to_string())
                 .unwrap_or_else(|| "./storage".to_string()),
@@ -156,7 +157,6 @@ impl StorageConfig {
         })
     }
 }
-
 
 /// Local storage configuration
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -595,7 +595,6 @@ pub struct UploadOptions {
 
     // Progress callback (removed for simplicity)
     // pub progress_callback: Option<Box<dyn Fn(u64, u64) + Send + Sync>>,
-
     /// Retry configuration
     pub retry_config: Option<RetryConfig>,
 }
@@ -614,7 +613,6 @@ pub struct DownloadOptions {
 
     // Progress callback (removed for simplicity)
     // pub progress_callback: Option<Box<dyn Fn(u64, u64) + Send + Sync>>,
-
     /// Retry configuration
     pub retry_config: Option<RetryConfig>,
 }
@@ -644,7 +642,7 @@ impl ByteRange {
     pub fn last_bytes(bytes: u64) -> Self {
         Self {
             start: 0,
-            end: Some(bytes - 1)
+            end: Some(bytes - 1),
         }
     }
 

@@ -1,5 +1,5 @@
 // Test email sending with SMTP
-use backbone_email::{SmtpEmailService, SmtpConfig, EmailMessage, EmailService};
+use backbone_email::{EmailMessage, EmailService, SmtpConfig, SmtpEmailService};
 use std::env;
 
 /// HTML template for test emails

@@ -6,8 +6,7 @@
 #[cfg(feature = "redis")]
 mod redis_tests {
     use backbone_rate_limit::{
-        RedisStorage, StorageBackend, RateLimiter,
-        RateLimitConfig, RateLimitMiddleware,
+        RateLimitConfig, RateLimitMiddleware, RateLimiter, RedisStorage, StorageBackend,
     };
 
     fn test_config() -> RateLimitConfig {

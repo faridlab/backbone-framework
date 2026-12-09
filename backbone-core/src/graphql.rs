@@ -40,7 +40,12 @@ where
     C: Send + Sync + 'static,
     U: Send + Sync + 'static,
 {
-    async fn list(&self, page: u32, limit: u32, filters: HashMap<String, String>) -> ServiceResult<(Vec<E>, u64)>;
+    async fn list(
+        &self,
+        page: u32,
+        limit: u32,
+        filters: HashMap<String, String>,
+    ) -> ServiceResult<(Vec<E>, u64)>;
     async fn create(&self, dto: C) -> ServiceResult<E>;
     async fn get_by_id(&self, id: &str) -> ServiceResult<Option<E>>;
     async fn update(&self, id: &str, dto: U) -> ServiceResult<Option<E>>;
@@ -127,7 +132,12 @@ where
         filters: HashMap<String, String>,
     ) -> ServiceResult<GraphQLListResult<E>> {
         let (items, total) = self.service.list(page, limit, filters).await?;
-        Ok(GraphQLListResult { items, total, page, limit })
+        Ok(GraphQLListResult {
+            items,
+            total,
+            page,
+            limit,
+        })
     }
 
     /// GraphQL query: `deletedEntities(page: Int, limit: Int): EntityListResult`
@@ -137,7 +147,12 @@ where
         limit: u32,
     ) -> ServiceResult<GraphQLListResult<E>> {
         let (items, total) = self.service.list_deleted(page, limit).await?;
-        Ok(GraphQLListResult { items, total, page, limit })
+        Ok(GraphQLListResult {
+            items,
+            total,
+            page,
+            limit,
+        })
     }
 
     // ── Mutation operations ───────────────────────────────────────────────
@@ -246,8 +261,12 @@ mod tests {
         name: String,
     }
 
-    struct CreateItemInput { name: String }
-    struct UpdateItemInput { name: String }
+    struct CreateItemInput {
+        name: String,
+    }
+    struct UpdateItemInput {
+        name: String,
+    }
 
     struct FakeItemService {
         store: Mutex<Vec<Item>>,
@@ -263,19 +282,37 @@ mod tests {
 
     #[async_trait]
     impl GraphQLCapableService<Item, CreateItemInput, UpdateItemInput> for FakeItemService {
-        async fn list(&self, _p: u32, _l: u32, _f: HashMap<String, String>) -> ServiceResult<(Vec<Item>, u64)> {
+        async fn list(
+            &self,
+            _p: u32,
+            _l: u32,
+            _f: HashMap<String, String>,
+        ) -> ServiceResult<(Vec<Item>, u64)> {
             let store = self.store.lock().unwrap();
-            let items: Vec<_> = store.iter().filter(|i| !i.id.starts_with("del-")).cloned().collect();
+            let items: Vec<_> = store
+                .iter()
+                .filter(|i| !i.id.starts_with("del-"))
+                .cloned()
+                .collect();
             let total = items.len() as u64;
             Ok((items, total))
         }
         async fn create(&self, dto: CreateItemInput) -> ServiceResult<Item> {
-            let item = Item { id: uuid::Uuid::new_v4().to_string(), name: dto.name };
+            let item = Item {
+                id: uuid::Uuid::new_v4().to_string(),
+                name: dto.name,
+            };
             self.store.lock().unwrap().push(item.clone());
             Ok(item)
         }
         async fn get_by_id(&self, id: &str) -> ServiceResult<Option<Item>> {
-            Ok(self.store.lock().unwrap().iter().find(|i| i.id == id).cloned())
+            Ok(self
+                .store
+                .lock()
+                .unwrap()
+                .iter()
+                .find(|i| i.id == id)
+                .cloned())
         }
         async fn update(&self, id: &str, dto: UpdateItemInput) -> ServiceResult<Option<Item>> {
             let mut store = self.store.lock().unwrap();
@@ -293,9 +330,15 @@ mod tests {
             }
             Ok(false)
         }
-        async fn restore(&self, _id: &str) -> ServiceResult<Option<Item>> { Ok(None) }
-        async fn list_deleted(&self, _p: u32, _l: u32) -> ServiceResult<(Vec<Item>, u64)> { Ok((vec![], 0)) }
-        async fn empty_trash(&self) -> ServiceResult<u64> { Ok(0) }
+        async fn restore(&self, _id: &str) -> ServiceResult<Option<Item>> {
+            Ok(None)
+        }
+        async fn list_deleted(&self, _p: u32, _l: u32) -> ServiceResult<(Vec<Item>, u64)> {
+            Ok((vec![], 0))
+        }
+        async fn empty_trash(&self) -> ServiceResult<u64> {
+            Ok(0)
+        }
     }
 
     #[tokio::test]
@@ -303,9 +346,17 @@ mod tests {
         let service = Arc::new(FakeItemService::new());
         let resolver = GenericGraphQLResolver::new(service);
 
-        resolver.mutation_create(CreateItemInput { name: "widget".into() }).await.unwrap();
+        resolver
+            .mutation_create(CreateItemInput {
+                name: "widget".into(),
+            })
+            .await
+            .unwrap();
 
-        let result = resolver.query_list(1, 20, Default::default()).await.unwrap();
+        let result = resolver
+            .query_list(1, 20, Default::default())
+            .await
+            .unwrap();
         assert_eq!(result.items.len(), 1);
         assert_eq!(result.items[0].name, "widget");
         assert_eq!(result.total, 1);

@@ -7,9 +7,9 @@
 //! - Basic queue management
 
 use backbone_queue::{
-    QueueService,
     redis::RedisQueueBuilder,
-    types::{QueueMessage, QueuePriority}
+    types::{QueueMessage, QueuePriority},
+    QueueService,
 };
 use std::time::Duration;
 use tokio::time::sleep;
@@ -50,7 +50,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Create and enqueue a simple message
     let message = QueueMessage::builder()
-        .payload("Hello, Redis Queue!").expect("payload serialization")
+        .payload("Hello, Redis Queue!")
+        .expect("payload serialization")
         .priority(QueuePriority::Normal)
         .build();
 
@@ -84,19 +85,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Create messages with different priorities
     let priority_messages = vec![
         QueueMessage::builder()
-            .payload("Low priority task").expect("payload serialization")
+            .payload("Low priority task")
+            .expect("payload serialization")
             .priority(QueuePriority::Low)
             .build(),
         QueueMessage::builder()
-            .payload("Critical emergency task").expect("payload serialization")
+            .payload("Critical emergency task")
+            .expect("payload serialization")
             .priority(QueuePriority::Critical)
             .build(),
         QueueMessage::builder()
-            .payload("Normal background task").expect("payload serialization")
+            .payload("Normal background task")
+            .expect("payload serialization")
             .priority(QueuePriority::Normal)
             .build(),
         QueueMessage::builder()
-            .payload("High priority task").expect("payload serialization")
+            .payload("High priority task")
+            .expect("payload serialization")
             .priority(QueuePriority::High)
             .build(),
     ];
@@ -124,10 +129,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Create multiple messages for batch enqueue
     let mut batch_messages = Vec::new();
     for i in 1..=10 {
-        batch_messages.push(QueueMessage::builder()
-            .payload(format!("Batch message {}", i)).expect("payload serialization")
-            .priority(QueuePriority::Normal)
-            .build());
+        batch_messages.push(
+            QueueMessage::builder()
+                .payload(format!("Batch message {}", i))
+                .expect("payload serialization")
+                .priority(QueuePriority::Normal)
+                .build(),
+        );
     }
 
     // Enqueue batch
@@ -136,7 +144,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let message_ids = queue.enqueue_batch(batch_messages.clone()).await?;
     let enqueue_time = start_time.elapsed();
     println!("✅ Batch enqueued in {:?}", enqueue_time);
-    println!("📊 Enqueue rate: {:.2} messages/sec", message_ids.len() as f64 / enqueue_time.as_secs_f64());
+    println!(
+        "📊 Enqueue rate: {:.2} messages/sec",
+        message_ids.len() as f64 / enqueue_time.as_secs_f64()
+    );
 
     // Check queue statistics
     let stats = queue.get_stats().await?;
@@ -151,14 +162,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let batch_result = queue.dequeue_batch(5).await?;
     let dequeue_time = start_time.elapsed();
 
-    println!("✅ Received {} messages in {:?}", batch_result.messages.len(), dequeue_time);
-    println!("📊 Dequeue rate: {:.2} messages/sec", batch_result.messages.len() as f64 / dequeue_time.as_secs_f64());
+    println!(
+        "✅ Received {} messages in {:?}",
+        batch_result.messages.len(),
+        dequeue_time
+    );
+    println!(
+        "📊 Dequeue rate: {:.2} messages/sec",
+        batch_result.messages.len() as f64 / dequeue_time.as_secs_f64()
+    );
 
     // Batch acknowledge
-    let ack_ids: Vec<String> = batch_result.messages
-        .iter()
-        .map(|m| m.id.clone())
-        .collect();
+    let ack_ids: Vec<String> = batch_result.messages.iter().map(|m| m.id.clone()).collect();
 
     let start_time = std::time::Instant::now();
     let ack_count = queue.ack_batch(ack_ids).await?;
@@ -177,7 +192,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     attributes.insert("request_id".to_string(), "req-abc-123".to_string());
 
     let message_with_attrs = QueueMessage::builder()
-        .payload("Process user data").expect("payload serialization")
+        .payload("Process user data")
+        .expect("payload serialization")
         .priority(QueuePriority::High)
         .attributes(attributes)
         .build();
@@ -214,7 +230,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let final_stats = queue.get_stats().await?;
     println!("  - Visible messages: {}", final_stats.visible_messages);
     println!("  - Invisible messages: {}", final_stats.invisible_messages);
-    println!("  - Dead letter messages: {}", final_stats.dead_letter_messages);
+    println!(
+        "  - Dead letter messages: {}",
+        final_stats.dead_letter_messages
+    );
     println!("  - Total processed: {}", final_stats.total_processed);
     println!("  - Total failed: {}", final_stats.total_failed);
 

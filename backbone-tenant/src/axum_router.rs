@@ -69,14 +69,20 @@ pub struct TenantRouter<F: TenantRuntimeFactory> {
 
 impl<F: TenantRuntimeFactory> Clone for TenantRouter<F> {
     fn clone(&self) -> Self {
-        Self { resolver: self.resolver.clone(), registry: Arc::clone(&self.registry) }
+        Self {
+            resolver: self.resolver.clone(),
+            registry: Arc::clone(&self.registry),
+        }
     }
 }
 
 impl<F: TenantRuntimeFactory> TenantRouter<F> {
     /// Route hosts resolved by `resolver` to runtimes from `registry`.
     pub fn new(resolver: HostResolver, registry: TenantRegistry<F>) -> Self {
-        Self { resolver, registry: Arc::new(registry) }
+        Self {
+            resolver,
+            registry: Arc::new(registry),
+        }
     }
 
     /// Route over a registry handle the caller also holds — the control-plane shape, where the
@@ -87,7 +93,11 @@ impl<F: TenantRuntimeFactory> TenantRouter<F> {
 }
 
 fn error_response(status: StatusCode, error: &str, message: &str) -> Response {
-    (status, Json(serde_json::json!({ "error": error, "message": message }))).into_response()
+    (
+        status,
+        Json(serde_json::json!({ "error": error, "message": message })),
+    )
+        .into_response()
 }
 
 /// Middleware: resolve the tenant, get-or-build its runtime, attach it (and its pool) to the
@@ -118,7 +128,11 @@ where
 
     // Resolve before anything else touches a database: a host that names no tenant must not get
     // one picked for it.
-    let tenant: TenantId = match router.resolver.resolve(&host, override_header.as_deref()).await {
+    let tenant: TenantId = match router
+        .resolver
+        .resolve(&host, override_header.as_deref())
+        .await
+    {
         Ok(t) => t,
         // A dev header against a strict resolver is a configuration signal worth surfacing;
         // host-shape problems are a flat 404 — they name no tenant, and say nothing more.
@@ -129,11 +143,11 @@ where
                 &ResolveError::OverrideDisabled.to_string(),
             )
         }
-        Err(e @ (ResolveError::ApexHost { .. }
-        | ResolveError::UnknownHost { .. }
-        | ResolveError::BadSlug { .. })) => {
-            return error_response(StatusCode::NOT_FOUND, "unknown_tenant", &e.to_string())
-        }
+        Err(
+            e @ (ResolveError::ApexHost { .. }
+            | ResolveError::UnknownHost { .. }
+            | ResolveError::BadSlug { .. }),
+        ) => return error_response(StatusCode::NOT_FOUND, "unknown_tenant", &e.to_string()),
     };
 
     let runtime = match router.registry.get_or_build(&tenant).await {

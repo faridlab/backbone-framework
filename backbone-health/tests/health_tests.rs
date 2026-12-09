@@ -1,9 +1,9 @@
 //! Backbone Health Module Tests
 
 use backbone_health::{
-    HealthChecker, HealthConfig, HealthStatus, HealthReport, SimpleHealthResponse,
-    ComponentStatus, MockHealthCheck, CustomHealthCheck, HealthError,
-    DEFAULT_HEALTH_PATH, DEFAULT_READINESS_PATH, DEFAULT_LIVENESS_PATH,
+    ComponentStatus, CustomHealthCheck, HealthChecker, HealthConfig, HealthError, HealthReport,
+    HealthStatus, MockHealthCheck, SimpleHealthResponse, DEFAULT_HEALTH_PATH,
+    DEFAULT_LIVENESS_PATH, DEFAULT_READINESS_PATH,
 };
 use std::time::Duration;
 use tokio::time::sleep;
@@ -38,11 +38,15 @@ async fn test_health_checker_with_mock_components() -> Result<(), Box<dyn std::e
 
     // Add healthy component
     let healthy_check = MockHealthCheck::healthy("database".to_string());
-    checker.add_component("database".to_string(), Box::new(healthy_check)).await?;
+    checker
+        .add_component("database".to_string(), Box::new(healthy_check))
+        .await?;
 
     // Add unhealthy component
     let unhealthy_check = MockHealthCheck::unhealthy("cache".to_string());
-    checker.add_component("cache".to_string(), Box::new(unhealthy_check)).await?;
+    checker
+        .add_component("cache".to_string(), Box::new(unhealthy_check))
+        .await?;
 
     // Run single check
     let report = checker.run_single_check().await?;
@@ -67,7 +71,9 @@ async fn test_health_checker_component_management() -> Result<(), Box<dyn std::e
 
     // Add component
     let component = MockHealthCheck::healthy("test".to_string());
-    checker.add_component("test".to_string(), Box::new(component)).await?;
+    checker
+        .add_component("test".to_string(), Box::new(component))
+        .await?;
 
     // Verify component exists
     let component_names = checker.component_names().await;
@@ -97,7 +103,9 @@ async fn test_health_checker_start_stop() -> Result<(), Box<dyn std::error::Erro
 
     // Add a component
     let component = MockHealthCheck::healthy("test".to_string());
-    checker.add_component("test".to_string(), Box::new(component)).await?;
+    checker
+        .add_component("test".to_string(), Box::new(component))
+        .await?;
 
     // Start the checker
     checker.start().await?;
@@ -233,25 +241,27 @@ async fn test_health_report_creation() -> Result<(), Box<dyn std::error::Error>>
 
 #[tokio::test]
 async fn test_custom_health_check() -> Result<(), Box<dyn std::error::Error>> {
-    let custom_check = CustomHealthCheck::new(
-        "custom".to_string(),
-        || async {
-            let mut status = ComponentStatus::new("custom".to_string());
-            status.record_success(Duration::from_millis(5));
-            status.add_metadata("custom_data".to_string(), "test".to_string());
-            Ok(status)
-        }
-    );
+    let custom_check = CustomHealthCheck::new("custom".to_string(), || async {
+        let mut status = ComponentStatus::new("custom".to_string());
+        status.record_success(Duration::from_millis(5));
+        status.add_metadata("custom_data".to_string(), "test".to_string());
+        Ok(status)
+    });
 
     let checker = HealthChecker::new(HealthConfig::default());
-    checker.add_component("custom".to_string(), Box::new(custom_check)).await?;
+    checker
+        .add_component("custom".to_string(), Box::new(custom_check))
+        .await?;
 
     // Run single check
     let report = checker.run_single_check().await?;
 
     let status = report.components.get("custom").unwrap();
     assert_eq!(status.status, HealthStatus::Healthy);
-    assert_eq!(status.get_metadata("custom_data"), Some(&"test".to_string()));
+    assert_eq!(
+        status.get_metadata("custom_data"),
+        Some(&"test".to_string())
+    );
 
     Ok(())
 }
@@ -265,7 +275,10 @@ async fn test_health_checker_builder() -> Result<(), Box<dyn std::error::Error>>
         .success_threshold(1)
         .app_version("2.0.0".to_string())
         .app_name("BuilderTest".to_string())
-        .component("test".to_string(), Box::new(MockHealthCheck::healthy("test".to_string())))
+        .component(
+            "test".to_string(),
+            Box::new(MockHealthCheck::healthy("test".to_string())),
+        )
         .build()
         .await?;
 
@@ -284,17 +297,16 @@ async fn test_health_checker_timeout_handling() -> Result<(), Box<dyn std::error
     });
 
     // Add a component that takes longer than the timeout
-    let slow_check = CustomHealthCheck::new(
-        "slow".to_string(),
-        || async {
-            tokio::time::sleep(Duration::from_millis(50)).await; // Longer than timeout
-            let mut status = ComponentStatus::new("slow".to_string());
-            status.record_success(Duration::from_millis(50));
-            Ok(status)
-        }
-    );
+    let slow_check = CustomHealthCheck::new("slow".to_string(), || async {
+        tokio::time::sleep(Duration::from_millis(50)).await; // Longer than timeout
+        let mut status = ComponentStatus::new("slow".to_string());
+        status.record_success(Duration::from_millis(50));
+        Ok(status)
+    });
 
-    checker.add_component("slow".to_string(), Box::new(slow_check)).await?;
+    checker
+        .add_component("slow".to_string(), Box::new(slow_check))
+        .await?;
 
     // Run check - should handle timeout gracefully
     let report = checker.run_single_check().await?;
@@ -354,7 +366,9 @@ async fn test_consecutive_failure_threshold() -> Result<(), Box<dyn std::error::
     });
 
     let unhealthy_check = MockHealthCheck::unhealthy("failing".to_string());
-    checker.add_component("failing".to_string(), Box::new(unhealthy_check)).await?;
+    checker
+        .add_component("failing".to_string(), Box::new(unhealthy_check))
+        .await?;
 
     // First failure should still be healthy (below threshold)
     let report1 = checker.run_single_check().await?;
@@ -380,16 +394,15 @@ async fn test_success_threshold_recovery() -> Result<(), Box<dyn std::error::Err
     });
 
     // Start with failing check
-    let failing_check = CustomHealthCheck::new(
-        "recovering".to_string(),
-        || async {
-            let mut status = ComponentStatus::new("recovering".to_string());
-            status.record_failure("Simulated failure".to_string(), Duration::from_millis(10));
-            Ok(status)
-        }
-    );
+    let failing_check = CustomHealthCheck::new("recovering".to_string(), || async {
+        let mut status = ComponentStatus::new("recovering".to_string());
+        status.record_failure("Simulated failure".to_string(), Duration::from_millis(10));
+        Ok(status)
+    });
 
-    checker.add_component("recovering".to_string(), Box::new(failing_check)).await?;
+    checker
+        .add_component("recovering".to_string(), Box::new(failing_check))
+        .await?;
 
     // First check fails
     let report1 = checker.run_single_check().await?;

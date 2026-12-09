@@ -6,10 +6,10 @@
 use anyhow::Result;
 use rand::Rng;
 use sha2::{Digest, Sha256};
-use uuid::Uuid;
 use std::sync::Arc;
+use uuid::Uuid;
 
-use crate::jwt::{JwtService, Claims};
+use crate::jwt::{Claims, JwtService};
 use crate::traits::RefreshTokenClaims;
 
 /// Consolidated token generation and validation service.

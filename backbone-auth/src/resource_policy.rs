@@ -173,12 +173,7 @@ pub trait ResourcePolicy<E: Send + Sync + 'static>: Send + Sync {
 
     // ── Instance methods ──────────────────────────────────────────────────
 
-    async fn can(
-        &self,
-        action: ResourceAction,
-        entity: &E,
-        ctx: &AuthContext,
-    ) -> bool;
+    async fn can(&self, action: ResourceAction, entity: &E, ctx: &AuthContext) -> bool;
 
     /// Optional: deny specific actions for all callers (e.g. hard-delete disabled).
     fn explicitly_disabled_actions(&self) -> Vec<ResourceAction> {
@@ -421,12 +416,7 @@ mod tests {
 
     #[async_trait]
     impl ResourcePolicy<Document> for OwnerPolicy {
-        async fn can(
-            &self,
-            _action: ResourceAction,
-            entity: &Document,
-            ctx: &AuthContext,
-        ) -> bool {
+        async fn can(&self, _action: ResourceAction, entity: &Document, ctx: &AuthContext) -> bool {
             ctx.user_id == entity.owner_id
         }
     }

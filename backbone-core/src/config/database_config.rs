@@ -30,12 +30,24 @@ pub struct DatabaseConfig {
     pub ssl_mode: Option<String>,
 }
 
-fn default_max_connections() -> u32 { 20 }
-fn default_min_connections() -> u32 { 5 }
-fn default_connect_timeout() -> u32 { 30 }
-fn default_idle_timeout() -> u32 { 600 }
-fn default_max_lifetime() -> u32 { 1800 }
-fn default_ssl_mode() -> Option<String> { Some("prefer".to_string()) }
+fn default_max_connections() -> u32 {
+    20
+}
+fn default_min_connections() -> u32 {
+    5
+}
+fn default_connect_timeout() -> u32 {
+    30
+}
+fn default_idle_timeout() -> u32 {
+    600
+}
+fn default_max_lifetime() -> u32 {
+    1800
+}
+fn default_ssl_mode() -> Option<String> {
+    Some("prefer".to_string())
+}
 
 impl Default for DatabaseConfig {
     fn default() -> Self {
@@ -85,10 +97,18 @@ pub struct CacheConfig {
     pub default_ttl: Option<u64>,
 }
 
-fn default_cache_driver() -> String { "redis".to_string() }
-fn default_cache_url() -> String { "redis://localhost:6379".to_string() }
-fn default_cache_max_connections() -> Option<u32> { Some(10) }
-fn default_cache_ttl() -> Option<u64> { Some(3600) }
+fn default_cache_driver() -> String {
+    "redis".to_string()
+}
+fn default_cache_url() -> String {
+    "redis://localhost:6379".to_string()
+}
+fn default_cache_max_connections() -> Option<u32> {
+    Some(10)
+}
+fn default_cache_ttl() -> Option<u64> {
+    Some(3600)
+}
 
 impl Default for CacheConfig {
     fn default() -> Self {

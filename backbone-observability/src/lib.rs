@@ -18,8 +18,8 @@ pub mod audit;
 mod tests;
 
 // Re-exports for convenience
-pub use config::{MetricsConfig, MetricsExporterType, ObservabilityConfig};
 pub use config::LoggingConfig as StructuredLoggingConfig;
+pub use config::{MetricsConfig, MetricsExporterType, ObservabilityConfig};
 pub use logging::*;
 pub use metrics::*;
 pub use middleware::{ObservabilityLayer, ObservabilityMiddleware};
@@ -60,12 +60,7 @@ pub fn init_structured_logging(
     let buffer = LogBuffer::new(buffer_config);
 
     // Initialize the actual tracing subscriber with the provided log level
-    crate::logging::init_structured_logging(
-        &logging_config,
-        service_name,
-        environment,
-        log_level,
-    )?;
+    crate::logging::init_structured_logging(&logging_config, service_name, environment, log_level)?;
 
     Ok(buffer)
 }
@@ -125,10 +120,9 @@ pub fn init_observability(
     environment: &str,
     log_level: &str,
 ) -> Result<(LogBuffer, OtelShutdownGuard), anyhow::Error> {
-    use ::tracing_subscriber::{Registry, EnvFilter, layer::SubscriberExt};
+    use ::tracing_subscriber::{layer::SubscriberExt, EnvFilter, Registry};
 
-    let filter = EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| EnvFilter::new(log_level));
+    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(log_level));
 
     // Build OTel tracer + provider when the feature is enabled and config is active.
     // We prepare the tracer here so the OTel layer's generic `S` type parameter is
@@ -142,7 +136,10 @@ pub fn init_observability(
         _ => (None, OtelShutdownGuard::Inactive),
     };
     #[cfg(not(feature = "otel-tracing"))]
-    let (otel_tracer, guard): (Option<()>, _) = { let _ = otel_config; (None, OtelShutdownGuard::Inactive) };
+    let (otel_tracer, guard): (Option<()>, _) = {
+        let _ = otel_config;
+        (None, OtelShutdownGuard::Inactive)
+    };
 
     // Compose subscriber: filter + fmt + optional OTel.
     // The OTel layer is created inside each branch so its generic `S` type
@@ -151,8 +148,7 @@ pub fn init_observability(
         ($filter:expr, $fmt:expr, $otel_tracer:expr) => {{
             #[cfg(feature = "otel-tracing")]
             {
-                let otel = $otel_tracer
-                    .map(|t| tracing_opentelemetry::layer().with_tracer(t));
+                let otel = $otel_tracer.map(|t| tracing_opentelemetry::layer().with_tracer(t));
                 let subscriber = Registry::default().with($filter).with($fmt).with(otel);
                 ::tracing::subscriber::set_global_default(subscriber)
                     .map_err(|e| anyhow::anyhow!("Failed to set global subscriber: {e}"))?;
@@ -198,8 +194,16 @@ pub fn init_observability(
     ::tracing::info!(
         service = service_name,
         environment = environment,
-        format = if logging_config.json_format { "json" } else { "pretty" },
-        otel = if matches!(guard, OtelShutdownGuard::Inactive) { "disabled" } else { "enabled" },
+        format = if logging_config.json_format {
+            "json"
+        } else {
+            "pretty"
+        },
+        otel = if matches!(guard, OtelShutdownGuard::Inactive) {
+            "disabled"
+        } else {
+            "enabled"
+        },
         "Observability initialized (single subscriber)"
     );
 

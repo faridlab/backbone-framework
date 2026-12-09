@@ -132,7 +132,11 @@ pub async fn has_role(actor: Option<&str>, role: &str) -> Val {
         }
         return Val::Null;
     };
-    roles.holds(actor, role).await.map(Val::Bool).unwrap_or(Val::Null)
+    roles
+        .holds(actor, role)
+        .await
+        .map(Val::Bool)
+        .unwrap_or(Val::Null)
 }
 
 /// How many rows still reference the row being deleted: `sql` counts them with the row's id as
@@ -156,7 +160,9 @@ pub fn to_json(v: &Val) -> Value {
         Val::Null => Value::Null,
         Val::Bool(b) => Value::Bool(*b),
         Val::Num(n) if n.fract() == 0.0 && n.abs() < 9.0e15 => Value::from(*n as i64),
-        Val::Num(n) => serde_json::Number::from_f64(*n).map(Value::Number).unwrap_or(Value::Null),
+        Val::Num(n) => serde_json::Number::from_f64(*n)
+            .map(Value::Number)
+            .unwrap_or(Value::Null),
         Val::Text(s) => Value::String(s.clone()),
         Val::List(items) => Value::Array(items.iter().map(to_json).collect()),
         Val::Time(t) => Value::String(t.to_rfc3339()),
@@ -258,7 +264,9 @@ fn decimal(s: &str) -> Option<rust_decimal::Decimal> {
 }
 
 fn compare(a: Val, b: Val, test: fn(std::cmp::Ordering) -> bool) -> Val {
-    order(&a, &b).map(|o| Val::Bool(test(o))).unwrap_or(Val::Null)
+    order(&a, &b)
+        .map(|o| Val::Bool(test(o)))
+        .unwrap_or(Val::Null)
 }
 
 pub fn eq(a: Val, b: Val) -> Val {
@@ -288,7 +296,9 @@ pub fn ge(a: Val, b: Val) -> Val {
 /// `a in [..]`, as SQL's `IN`: true on a match, null when `a` is null or no
 /// item matched but one was null, false otherwise.
 pub fn in_list(a: Val, list: Val) -> Val {
-    let Val::List(items) = list else { return Val::Null };
+    let Val::List(items) = list else {
+        return Val::Null;
+    };
     if matches!(a, Val::Null) {
         return Val::Null;
     }
@@ -316,8 +326,13 @@ pub fn not_in(a: Val, list: Val) -> Val {
 pub fn matches(a: Val, pattern: &str) -> Val {
     static CACHE: OnceLock<Mutex<HashMap<String, Option<regex::Regex>>>> = OnceLock::new();
     let Some(s) = a.text() else { return Val::Null };
-    let mut cache = CACHE.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
-    let re = cache.entry(pattern.to_string()).or_insert_with(|| regex::Regex::new(pattern).ok());
+    let mut cache = CACHE
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let re = cache
+        .entry(pattern.to_string())
+        .or_insert_with(|| regex::Regex::new(pattern).ok());
     match re {
         Some(re) => Val::Bool(re.is_match(s)),
         None => Val::Null,
@@ -380,7 +395,10 @@ pub fn round(a: Val) -> Val {
 
 /// The first value that is not null.
 pub fn coalesce(values: Vec<Val>) -> Val {
-    values.into_iter().find(|v| !matches!(v, Val::Null)).unwrap_or(Val::Null)
+    values
+        .into_iter()
+        .find(|v| !matches!(v, Val::Null))
+        .unwrap_or(Val::Null)
 }
 
 // ── Text and lists ───────────────────────────────────────────────────────
@@ -449,7 +467,10 @@ mod tests {
     fn two_decimal_columns_compare_as_numbers_not_as_text() {
         // rust_decimal serializes as a JSON string, so a rule over two decimals reads two texts.
         let row = json!({ "amount": "50", "budget_cap": "100" });
-        assert_eq!(le(field(&row, "amount"), field(&row, "budget_cap")), Val::Bool(true));
+        assert_eq!(
+            le(field(&row, "amount"), field(&row, "budget_cap")),
+            Val::Bool(true)
+        );
         assert_eq!(gt(text("50"), text("100")), Val::Bool(false));
         assert_eq!(lt(text("9.5"), text("10")), Val::Bool(true));
         assert_eq!(lt(text("-20"), text("-3")), Val::Bool(true));
@@ -461,11 +482,20 @@ mod tests {
 
     #[test]
     fn a_value_reads_as_json_and_as_text() {
-        let at = chrono::DateTime::parse_from_rfc3339("2026-01-02T03:04:05Z").unwrap().with_timezone(&Utc);
-        assert_eq!(to_json(&Val::Num(3.0)), json!(3), "a whole number is an integer, so it reads into an int column");
+        let at = chrono::DateTime::parse_from_rfc3339("2026-01-02T03:04:05Z")
+            .unwrap()
+            .with_timezone(&Utc);
+        assert_eq!(
+            to_json(&Val::Num(3.0)),
+            json!(3),
+            "a whole number is an integer, so it reads into an int column"
+        );
         assert_eq!(to_json(&Val::Num(2.5)), json!(2.5));
         assert_eq!(to_json(&Val::Null), Value::Null);
-        assert_eq!(to_json(&Val::List(vec![text("a"), Val::Bool(true)])), json!(["a", true]));
+        assert_eq!(
+            to_json(&Val::List(vec![text("a"), Val::Bool(true)])),
+            json!(["a", true])
+        );
         assert_eq!(to_json(&Val::Time(at)), json!("2026-01-02T03:04:05+00:00"));
         assert_eq!(to_text(&Val::Num(3.0)), "3");
         assert_eq!(to_text(&Val::Null), "");
@@ -477,7 +507,11 @@ mod tests {
     fn text_that_only_looks_numeric_still_compares_as_text() {
         assert_eq!(eq(text("007"), text("7")), Val::Bool(false));
         assert_eq!(lt(text("abc"), text("abd")), Val::Bool(true));
-        assert_eq!(lt(text("10"), text("9a")), Val::Bool(true), "one side is not a decimal");
+        assert_eq!(
+            lt(text("10"), text("9a")),
+            Val::Bool(true),
+            "one side is not a decimal"
+        );
         assert_eq!(eq(text("1e3"), text("1000")), Val::Bool(false));
     }
 
@@ -495,7 +529,10 @@ mod tests {
     fn a_null_test_is_never_null_itself() {
         let row = json!({ "email": null });
         assert_eq!(is_not_null(field(&row, "email")), Val::Bool(false));
-        assert!(!holds(&and(is_not_null(field(&row, "email")), matches(field(&row, "email"), "@"))));
+        assert!(!holds(&and(
+            is_not_null(field(&row, "email")),
+            matches(field(&row, "email"), "@")
+        )));
     }
 
     #[test]
@@ -505,14 +542,23 @@ mod tests {
         assert_eq!(or(Val::Bool(true), Val::Null), Val::Bool(true));
         assert_eq!(or(Val::Bool(false), Val::Null), Val::Null);
         assert_eq!(not(Val::Null), Val::Null);
-        assert_eq!(cond(Val::Null, Val::Bool(true), Val::Bool(false)), Val::Bool(false));
+        assert_eq!(
+            cond(Val::Null, Val::Bool(true), Val::Bool(false)),
+            Val::Bool(false)
+        );
     }
 
     #[test]
     fn a_decimal_serialized_as_text_compares_as_a_number() {
         let row = json!({ "risk_score": "0.75", "count": 3 });
-        assert_eq!(le(field(&row, "risk_score"), Val::Num(1.0)), Val::Bool(true));
-        assert_eq!(gt(field(&row, "risk_score"), Val::Num(1.0)), Val::Bool(false));
+        assert_eq!(
+            le(field(&row, "risk_score"), Val::Num(1.0)),
+            Val::Bool(true)
+        );
+        assert_eq!(
+            gt(field(&row, "risk_score"), Val::Num(1.0)),
+            Val::Bool(false)
+        );
         assert_eq!(ge(field(&row, "count"), Val::Num(1.0)), Val::Bool(true));
     }
 
@@ -530,15 +576,26 @@ mod tests {
         assert_eq!(length(text("héllo")), Val::Num(5.0));
         assert_eq!(length(trim(text("  a "))), Val::Num(1.0));
         assert_eq!(contains(text("a/../b"), text("..")), Val::Bool(true));
-        assert_eq!(matches(text("my-bucket_1"), "^[a-zA-Z0-9_-]+$"), Val::Bool(true));
-        assert_eq!(matches(text("no spaces"), "^[a-zA-Z0-9_-]+$"), Val::Bool(false));
+        assert_eq!(
+            matches(text("my-bucket_1"), "^[a-zA-Z0-9_-]+$"),
+            Val::Bool(true)
+        );
+        assert_eq!(
+            matches(text("no spaces"), "^[a-zA-Z0-9_-]+$"),
+            Val::Bool(false)
+        );
     }
 
     #[test]
     fn a_stored_timestamp_or_date_compares_with_the_time_of_the_write() {
-        let at = DateTime::parse_from_rfc3339("2026-10-11T10:00:00Z").unwrap().with_timezone(&Utc);
+        let at = DateTime::parse_from_rfc3339("2026-10-11T10:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
         let row = json!({ "expires_at": "2026-10-12T00:00:00Z", "dob": "1990-05-01", "gone": "2026-01-01T00:00:00+07:00" });
-        assert_eq!(gt(field(&row, "expires_at"), super::at(at)), Val::Bool(true));
+        assert_eq!(
+            gt(field(&row, "expires_at"), super::at(at)),
+            Val::Bool(true)
+        );
         assert_eq!(lt(field(&row, "dob"), super::at(at)), Val::Bool(true));
         assert_eq!(gt(field(&row, "gone"), super::at(at)), Val::Bool(false));
         assert_eq!(gt(field(&row, "missing"), super::at(at)), Val::Null);
@@ -547,9 +604,19 @@ mod tests {
     #[test]
     fn the_writer_and_the_row_before_the_write_are_readable() {
         assert_eq!(eq(actor(Some("u1")), text("u1")), Val::Bool(true));
-        assert_eq!(eq(actor(None), text("u1")), Val::Null, "no writer: the rule holds");
-        let (before, after) = (json!({ "progress": 40, "x": 1 }), json!({ "progress": 30, "x": 1 }));
-        assert_eq!(ge(field(&after, "progress"), field(&before, "progress")), Val::Bool(false));
+        assert_eq!(
+            eq(actor(None), text("u1")),
+            Val::Null,
+            "no writer: the rule holds"
+        );
+        let (before, after) = (
+            json!({ "progress": 40, "x": 1 }),
+            json!({ "progress": 30, "x": 1 }),
+        );
+        assert_eq!(
+            ge(field(&after, "progress"), field(&before, "progress")),
+            Val::Bool(false)
+        );
         assert!(changed(Some(&before), &after, &["progress"]));
         assert!(!changed(Some(&before), &after, &["x"]));
         assert!(changed(None, &after, &["x"]), "a create changes everything");
@@ -568,9 +635,16 @@ mod tests {
         crate::actor_roles::install(std::sync::Arc::new(Fixed));
         assert_eq!(has_role(Some("u1"), "admin").await, Val::Bool(true));
         assert_eq!(has_role(Some("u1"), "auditor").await, Val::Bool(false));
-        assert_eq!(has_role(Some("u2"), "admin").await, Val::Null, "the source cannot tell");
+        assert_eq!(
+            has_role(Some("u2"), "admin").await,
+            Val::Null,
+            "the source cannot tell"
+        );
         // Outside a request there is no connection to count on: the delete guard holds.
-        assert_eq!(referencing("SELECT count(*) FROM t WHERE x = $1::uuid", text("id")).await, Val::Null);
+        assert_eq!(
+            referencing("SELECT count(*) FROM t WHERE x = $1::uuid", text("id")).await,
+            Val::Null
+        );
         assert_eq!(referencing("SELECT 1", Val::Null).await, Val::Null);
     }
 

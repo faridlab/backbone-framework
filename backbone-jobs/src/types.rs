@@ -265,11 +265,7 @@ impl JobExecutionAttempt {
     }
 
     /// Create a new failed attempt record
-    pub fn failure(
-        attempt: u32,
-        started_at: DateTime<Utc>,
-        error_message: String,
-    ) -> Self {
+    pub fn failure(attempt: u32, started_at: DateTime<Utc>, error_message: String) -> Self {
         let ended_at = Utc::now();
         Self {
             attempt,
@@ -403,7 +399,8 @@ impl RetryPolicy {
             return Duration::seconds(0);
         }
 
-        let base_delay = self.initial_delay as f64 * self.backoff_multiplier.powi(attempt as i32 - 1);
+        let base_delay =
+            self.initial_delay as f64 * self.backoff_multiplier.powi(attempt as i32 - 1);
         let delay = base_delay.min(self.max_delay as f64);
 
         // The first retry uses the initial delay verbatim. Jitter only kicks
@@ -530,13 +527,7 @@ mod tests {
 
     #[test]
     fn test_job_execution_context() {
-        let mut ctx = JobExecutionContext::new(
-            JobId::parse("test-job"),
-            1,
-            3,
-            300,
-            HashMap::new(),
-        );
+        let mut ctx = JobExecutionContext::new(JobId::parse("test-job"), 1, 3, 300, HashMap::new());
 
         assert!(!ctx.is_last_attempt());
         assert!(!ctx.is_timed_out());

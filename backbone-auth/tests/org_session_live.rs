@@ -66,13 +66,21 @@ fn proof_db_dsn(maintenance_dsn: &str) -> String {
 const PROOF_DB_ACTING_UNIT: &str = "backbone_auth_org_live_au";
 
 async fn admin_pool(dsn: &str) -> PgPool {
-    PgPoolOptions::new().max_connections(2).connect(dsn).await.unwrap()
+    PgPoolOptions::new()
+        .max_connections(2)
+        .connect(dsn)
+        .await
+        .unwrap()
 }
 
 async fn app_pool(dsn: &str, role: &str) -> PgPool {
     let after_at = dsn.rsplit('@').next().unwrap();
     let url = format!("postgresql://{role}:{APP_PASSWORD}@{after_at}");
-    PgPoolOptions::new().max_connections(1).connect(&url).await.unwrap()
+    PgPoolOptions::new()
+        .max_connections(1)
+        .connect(&url)
+        .await
+        .unwrap()
 }
 
 /// The minimal org spine + one org-fenced table, in the same shapes the organization
@@ -164,7 +172,14 @@ async fn org_data(Extension(pool): Extension<PgPool>, org: OrgContext) -> Respon
         StatusCode::OK,
         [
             ("x-acting-unit", org.acting_unit_id.to_string()),
-            ("x-entitled", org.entitled_units.iter().map(|u| u.to_string()).collect::<Vec<_>>().join(",")),
+            (
+                "x-entitled",
+                org.entitled_units
+                    .iter()
+                    .map(|u| u.to_string())
+                    .collect::<Vec<_>>()
+                    .join(","),
+            ),
             ("x-user", org.user_id.clone()),
             ("x-codes", codes.join(",")),
         ],
@@ -219,13 +234,15 @@ async fn issuer_guard_spine_fence_chain() {
     // the guard — org_auth resolves the scope over exactly this pool.
     let insert_pool = {
         let pool = pool.clone();
-        from_fn(move |mut req: Request<Body>, next: axum::middleware::Next| {
-            let pool = pool.clone();
-            async move {
-                req.extensions_mut().insert(pool);
-                next.run(req).await
-            }
-        })
+        from_fn(
+            move |mut req: Request<Body>, next: axum::middleware::Next| {
+                let pool = pool.clone();
+                async move {
+                    req.extensions_mut().insert(pool);
+                    next.run(req).await
+                }
+            },
+        )
     };
     let app = Router::new()
         .route("/org-data", get(org_data))
@@ -240,7 +257,11 @@ async fn issuer_guard_spine_fence_chain() {
         .issue_access(&user, branch, &[other], None, Duration::from_secs(3600))
         .unwrap();
     let res = call(app.clone(), &access).await;
-    assert_eq!(res.status(), StatusCode::OK, "minted access token must pass the guard");
+    assert_eq!(
+        res.status(),
+        StatusCode::OK,
+        "minted access token must pass the guard"
+    );
     let h = res.headers();
     assert_eq!(h["x-acting-unit"], branch.to_string());
     assert_eq!(h["x-entitled"], other.to_string());
@@ -251,10 +272,20 @@ async fn issuer_guard_spine_fence_chain() {
 
     // 2. The refresh twin of the very same session is refused on the guarded route.
     let refresh = issuer
-        .issue_refresh(&user, branch, &[other], None, Duration::from_secs(7 * 24 * 3600))
+        .issue_refresh(
+            &user,
+            branch,
+            &[other],
+            None,
+            Duration::from_secs(7 * 24 * 3600),
+        )
         .unwrap();
     let res = call(app.clone(), &refresh).await;
-    assert_eq!(res.status(), StatusCode::UNAUTHORIZED, "refresh token must not open a scoped session");
+    assert_eq!(
+        res.status(),
+        StatusCode::UNAUTHORIZED,
+        "refresh token must not open a scoped session"
+    );
 
     // 3. An access token naming a unit this tree does not hold is 403 — identity without
     //    tenancy is not access.
@@ -262,7 +293,11 @@ async fn issuer_guard_spine_fence_chain() {
         .issue_access(&user, Uuid::new_v4(), &[], None, Duration::from_secs(3600))
         .unwrap();
     let res = call(app.clone(), &ghost).await;
-    assert_eq!(res.status(), StatusCode::FORBIDDEN, "unknown acting unit must be refused, not narrowed");
+    assert_eq!(
+        res.status(),
+        StatusCode::FORBIDDEN,
+        "unknown acting unit must be refused, not narrowed"
+    );
 
     // 4. No token, no session.
     let res = app
@@ -306,10 +341,12 @@ async fn acting_unit_default_fills_scoped_inserts_and_fails_loud_unbound() {
         return;
     };
     let maintenance = admin_pool(&maintenance_dsn).await;
-    sqlx::raw_sql(&format!("DROP DATABASE IF EXISTS {PROOF_DB_ACTING_UNIT} WITH (FORCE)"))
-        .execute(&maintenance)
-        .await
-        .unwrap();
+    sqlx::raw_sql(&format!(
+        "DROP DATABASE IF EXISTS {PROOF_DB_ACTING_UNIT} WITH (FORCE)"
+    ))
+    .execute(&maintenance)
+    .await
+    .unwrap();
     sqlx::raw_sql(&format!("CREATE DATABASE {PROOF_DB_ACTING_UNIT}"))
         .execute(&maintenance)
         .await
@@ -330,15 +367,12 @@ async fn acting_unit_default_fills_scoped_inserts_and_fails_loud_unbound() {
     //    acting node. The insert rides the scoped helper so it lands on the request connection
     //    the scope bound — the same routing every generated repository uses.
     let mut conn = admin.acquire().await.unwrap();
-    let branch_scope =
-        backbone_orm::org_scope::resolve_org_scope(&mut conn, branch, &[other])
-            .await
-            .unwrap();
+    let branch_scope = backbone_orm::org_scope::resolve_org_scope(&mut conn, branch, &[other])
+        .await
+        .unwrap();
     drop(conn);
-    let inserted_at_branch: Uuid = backbone_orm::org_scope::with_org_request_scope(
-        &pool,
-        branch_scope.clone(),
-        async {
+    let inserted_at_branch: Uuid =
+        backbone_orm::org_scope::with_org_request_scope(&pool, branch_scope.clone(), async {
             let id = Uuid::new_v4();
             backbone_orm::company_scope::execute_scoped(
                 &pool,
@@ -348,16 +382,18 @@ async fn acting_unit_default_fills_scoped_inserts_and_fails_loud_unbound() {
             .await
             .unwrap();
             id
-        },
-    )
-    .await
-    .unwrap();
+        })
+        .await
+        .unwrap();
     let landed: Uuid = sqlx::query_scalar("SELECT org_unit_id FROM org_live_test.t WHERE id = $1")
         .bind(inserted_at_branch)
         .fetch_one(&admin)
         .await
         .unwrap();
-    assert_eq!(landed, branch, "insert omitting org_unit_id must land on the acting node");
+    assert_eq!(
+        landed, branch,
+        "insert omitting org_unit_id must land on the acting node"
+    );
 
     // 2. The composition-seam constructor: single-company scope, same auto-fill on the unit.
     let inserted_at_company: Uuid = backbone_orm::org_scope::with_org_request_scope(
@@ -388,21 +424,17 @@ async fn acting_unit_default_fills_scoped_inserts_and_fails_loud_unbound() {
     //    sister company (in the scope's union, NOT the acting node) lands there. RLS's WITH
     //    CHECK still gates the value — override and fence are independent layers.
     let explicit = Uuid::new_v4();
-    backbone_orm::org_scope::with_org_request_scope(
-        &pool,
-        branch_scope,
-        async {
-            backbone_orm::company_scope::execute_scoped(
-                &pool,
-                sqlx::query(
-                    "INSERT INTO org_live_test.t (id, org_unit_id, code) VALUES ($1, $2, 'EXPLICIT')",
-                )
-                .bind(explicit)
-                .bind(other),
+    backbone_orm::org_scope::with_org_request_scope(&pool, branch_scope, async {
+        backbone_orm::company_scope::execute_scoped(
+            &pool,
+            sqlx::query(
+                "INSERT INTO org_live_test.t (id, org_unit_id, code) VALUES ($1, $2, 'EXPLICIT')",
             )
-            .await
-        },
-    )
+            .bind(explicit)
+            .bind(other),
+        )
+        .await
+    })
     .await
     .unwrap()
     .unwrap();
@@ -411,7 +443,10 @@ async fn acting_unit_default_fills_scoped_inserts_and_fails_loud_unbound() {
         .fetch_one(&admin)
         .await
         .unwrap();
-    assert_eq!(landed, other, "explicit org_unit_id must override the acting-unit DEFAULT");
+    assert_eq!(
+        landed, other,
+        "explicit org_unit_id must override the acting-unit DEFAULT"
+    );
 
     // 4. Outside any scope the same insert fails LOUD. The DEFAULT resolves NULL, and RLS's
     //    WITH CHECK evaluates before the NOT NULL constraint — so on a fenced table the
@@ -436,24 +471,23 @@ async fn acting_unit_default_fills_scoped_inserts_and_fails_loud_unbound() {
 
     // 5. Full session-variable inventory inside the scope: exactly the three fence variables,
     //    all set, on the connection inserts actually ride.
-    let settings: Vec<(String, String)> =
-        backbone_orm::org_scope::with_org_request_scope(
-            &pool,
-            backbone_orm::org_scope::OrgScope::for_company_unit(company),
-            async {
-                backbone_orm::company_scope::fetch_all_scoped(
-                    &pool,
-                    sqlx::query_as::<_, (String, String)>(
-                        "SELECT s.name, current_setting(s.name, true) FROM unnest(ARRAY[\
+    let settings: Vec<(String, String)> = backbone_orm::org_scope::with_org_request_scope(
+        &pool,
+        backbone_orm::org_scope::OrgScope::for_company_unit(company),
+        async {
+            backbone_orm::company_scope::fetch_all_scoped(
+                &pool,
+                sqlx::query_as::<_, (String, String)>(
+                    "SELECT s.name, current_setting(s.name, true) FROM unnest(ARRAY[\
                          'app.scope_unit_ids','app.company_id','app.acting_unit_id']) AS s(name)",
-                    ),
-                )
-                .await
-                .unwrap()
-            },
-        )
-        .await
-        .unwrap();
+                ),
+            )
+            .await
+            .unwrap()
+        },
+    )
+    .await
+    .unwrap();
     let get = |name: &str| {
         settings
             .iter()
@@ -522,10 +556,12 @@ async fn audit_attribution_flows_from_request_to_audit_row() {
         return;
     };
     let maintenance = admin_pool(&maintenance_dsn).await;
-    sqlx::raw_sql(&format!("DROP DATABASE IF EXISTS {PROOF_DB_AUDIT_LANE} WITH (FORCE)"))
-        .execute(&maintenance)
-        .await
-        .unwrap();
+    sqlx::raw_sql(&format!(
+        "DROP DATABASE IF EXISTS {PROOF_DB_AUDIT_LANE} WITH (FORCE)"
+    ))
+    .execute(&maintenance)
+    .await
+    .unwrap();
     sqlx::raw_sql(&format!("CREATE DATABASE {PROOF_DB_AUDIT_LANE}"))
         .execute(&maintenance)
         .await
@@ -614,13 +650,15 @@ async fn audit_attribution_flows_from_request_to_audit_row() {
     let pool = app_pool(&proof_dsn, &role).await;
     let insert_pool = {
         let pool = pool.clone();
-        from_fn(move |mut req: Request<Body>, next: axum::middleware::Next| {
-            let pool = pool.clone();
-            async move {
-                req.extensions_mut().insert(pool);
-                next.run(req).await
-            }
-        })
+        from_fn(
+            move |mut req: Request<Body>, next: axum::middleware::Next| {
+                let pool = pool.clone();
+                async move {
+                    req.extensions_mut().insert(pool);
+                    next.run(req).await
+                }
+            },
+        )
     };
     let app = Router::new()
         .route("/audit-write", axum::routing::post(audit_lane_write))
@@ -651,8 +689,14 @@ async fn audit_attribution_flows_from_request_to_audit_row() {
         .await
         .unwrap();
     assert_eq!(res.status(), StatusCode::OK);
-    let echoed = res.headers()["x-correlation-id"].to_str().unwrap().to_string();
-    assert_eq!(echoed, "client-corr-42", "the caller's id is honored and echoed");
+    let echoed = res.headers()["x-correlation-id"]
+        .to_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(
+        echoed, "client-corr-42",
+        "the caller's id is honored and echoed"
+    );
 
     let row: (String, String, String, String, String, String) = sqlx::query_as(
         "SELECT actor, correlation_id, client_ip, user_agent, http_method, resource_path \
@@ -662,8 +706,14 @@ async fn audit_attribution_flows_from_request_to_audit_row() {
     .await
     .unwrap();
     assert_eq!(row.0, user, "actor is the signed token sub");
-    assert_eq!(row.1, echoed, "audit row correlation id == response header — the join key");
-    assert_eq!(row.2, "203.0.113.9", "first X-Forwarded-For entry is the client");
+    assert_eq!(
+        row.1, echoed,
+        "audit row correlation id == response header — the join key"
+    );
+    assert_eq!(
+        row.2, "203.0.113.9",
+        "first X-Forwarded-For entry is the client"
+    );
     assert_eq!(row.3, "audit-probe/2.0");
     assert_eq!(row.4, "POST");
     assert_eq!(row.5, "/audit-write");
@@ -681,14 +731,21 @@ async fn audit_attribution_flows_from_request_to_audit_row() {
         .await
         .unwrap();
     assert_eq!(res.status(), StatusCode::OK);
-    let echoed = res.headers()["x-correlation-id"].to_str().unwrap().to_string();
+    let echoed = res.headers()["x-correlation-id"]
+        .to_str()
+        .unwrap()
+        .to_string();
     Uuid::parse_str(&echoed).expect("a minted correlation id is a UUID");
-    let row_corr: String =
-        sqlx::query_scalar("SELECT correlation_id FROM org_live_test.audit_probe ORDER BY id DESC LIMIT 1")
-            .fetch_one(&admin)
-            .await
-            .unwrap();
-    assert_eq!(row_corr, echoed, "minted id lands in the audit row and on the response alike");
+    let row_corr: String = sqlx::query_scalar(
+        "SELECT correlation_id FROM org_live_test.audit_probe ORDER BY id DESC LIMIT 1",
+    )
+    .fetch_one(&admin)
+    .await
+    .unwrap();
+    assert_eq!(
+        row_corr, echoed,
+        "minted id lands in the audit row and on the response alike"
+    );
 
     // Zero residue.
     sqlx::raw_sql(&format!(

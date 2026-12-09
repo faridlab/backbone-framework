@@ -22,10 +22,10 @@
 //! println!("Database URL: {}", config.database.default().url);
 //! ```
 
+mod bus;
 mod error;
 mod loader;
 mod schema;
-mod bus;
 
 // Domain-specific configuration modules (split from types.rs for maintainability)
 mod app_config;
@@ -40,7 +40,7 @@ mod server_config;
 
 pub use error::{ConfigError, ConfigResult};
 pub use loader::ConfigLoader;
-pub use schema::{ConfigValidationError, validate_config};
+pub use schema::{validate_config, ConfigValidationError};
 
 // Re-export all configuration types
 pub use app_config::{AppConfig, Environment};
@@ -49,15 +49,15 @@ pub use database_config::{CacheConfig, DatabaseConfig};
 pub use features_config::{FeaturesConfig, RateLimitingConfig};
 pub use logging_config::{LoggingConfig, LoggingFileConfig};
 pub use modules_config::{
-    ModulesConfig, PasswordHasherConfig, PostmanConfig, SapiensAuthConfig, SapiensConfig,
-    SapiensLockoutConfig, SmtpConfig, StorageConfig, BucketConfig, TemplatesConfig,
+    BucketConfig, ModulesConfig, PasswordHasherConfig, PostmanConfig, SapiensAuthConfig,
+    SapiensConfig, SapiensLockoutConfig, SmtpConfig, StorageConfig, TemplatesConfig,
 };
 pub use monitoring_config::MonitoringConfig;
 pub use security_config::{CsrfConfig, SecurityConfig, SecurityHeadersConfig};
 pub use server_config::ServerConfig;
 
 // Configuration Bus for cross-module configuration sharing
-pub use bus::{ConfigurationBus, ConfigValue, ConfigChangeEvent};
+pub use bus::{ConfigChangeEvent, ConfigValue, ConfigurationBus};
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -144,14 +144,14 @@ impl BackboneConfig {
             self.server.host = host;
         }
         if let Ok(port) = std::env::var("PORT") {
-            self.server.port = port.parse().map_err(|_| {
-                ConfigError::env_var("PORT")
-            })?;
+            self.server.port = port.parse().map_err(|_| ConfigError::env_var("PORT"))?;
         }
         if let Ok(workers) = std::env::var("WORKERS") {
-            self.server.workers = Some(workers.parse().map_err(|_| {
-                ConfigError::env_var("WORKERS")
-            })?);
+            self.server.workers = Some(
+                workers
+                    .parse()
+                    .map_err(|_| ConfigError::env_var("WORKERS"))?,
+            );
         }
 
         // Database overrides
@@ -282,16 +282,10 @@ impl BackboneConfig {
 impl Default for BackboneConfig {
     fn default() -> Self {
         let mut database = HashMap::new();
-        database.insert(
-            "default".to_string(),
-            DatabaseConfig::default(),
-        );
+        database.insert("default".to_string(), DatabaseConfig::default());
 
         let mut cache = HashMap::new();
-        cache.insert(
-            "default".to_string(),
-            CacheConfig::default(),
-        );
+        cache.insert("default".to_string(), CacheConfig::default());
 
         Self {
             app: AppConfig::default(),

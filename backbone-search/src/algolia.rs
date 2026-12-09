@@ -2,15 +2,14 @@
 #![allow(dead_code)]
 #![allow(unused_variables)]
 
-use async_trait::async_trait;
-use algoliasearch::Client as AlgoliaClient;
 use crate::{
-    SearchResult, SearchError, SearchService, SearchDocument, SearchQuery, SearchStats,
-    SearchBackend, SearchResults, FilterValue, FilterOperator,
-    SortOrder, IndexConfig, IndexInfo, IndexStatus, IndexHealth, IndexMapping,
-    BulkOperation, BulkResult, IndexResult, TimeRange,
-    SearchAnalytics, BulkOperationResult
+    BulkOperation, BulkOperationResult, BulkResult, FilterOperator, FilterValue, IndexConfig,
+    IndexHealth, IndexInfo, IndexMapping, IndexResult, IndexStatus, SearchAnalytics, SearchBackend,
+    SearchDocument, SearchError, SearchQuery, SearchResult, SearchResults, SearchService,
+    SearchStats, SortOrder, TimeRange,
 };
+use algoliasearch::Client as AlgoliaClient;
+use async_trait::async_trait;
 
 /// Algolia-specific search options
 #[derive(Debug, Clone)]
@@ -24,9 +23,9 @@ struct AlgoliaSearchOptions {
     pub highlight_pre_tag: Option<String>,
     pub highlight_post_tag: Option<String>,
 }
-use std::collections::HashMap;
 use chrono::Utc;
 use serde_json::json;
+use std::collections::HashMap;
 
 /// Algolia configuration
 #[derive(Debug, Clone)]
@@ -79,7 +78,10 @@ impl AlgoliaSearch {
     }
 
     /// Convert SearchDocument to Algolia object
-    fn convert_document_to_algolia(&self, doc: &SearchDocument) -> serde_json::Result<serde_json::Value> {
+    fn convert_document_to_algolia(
+        &self,
+        doc: &SearchDocument,
+    ) -> serde_json::Result<serde_json::Value> {
         let mut algolia_obj = json!({
             "objectID": doc.id,
             "content": doc.content,
@@ -110,7 +112,11 @@ impl AlgoliaSearch {
     }
 
     /// Convert Algolia object to SearchDocument
-    fn convert_algolia_to_document(&self, algolia_obj: &serde_json::Value, id: &str) -> SearchResult<SearchDocument> {
+    fn convert_algolia_to_document(
+        &self,
+        algolia_obj: &serde_json::Value,
+        id: &str,
+    ) -> SearchResult<SearchDocument> {
         let mut doc: SearchDocument = serde_json::from_value(algolia_obj.clone())
             .map_err(|e| SearchError::Deserialization("Algolia error".to_string()))?;
 
@@ -156,7 +162,11 @@ impl AlgoliaSearch {
                 if i > 0 {
                     sort_string.push(',');
                 }
-                let order = if sort_field.order == SortOrder::Asc { "asc" } else { "desc" };
+                let order = if sort_field.order == SortOrder::Asc {
+                    "asc"
+                } else {
+                    "desc"
+                };
                 sort_string.push_str(&format!("{}:{}", sort_field.field, order));
             }
             options.sort_by = Some(sort_string);
@@ -170,13 +180,24 @@ impl AlgoliaSearch {
 
         // Enable highlighting if needed
         if query.options.highlight {
-            options.attributes_to_highlight = Some(vec!["content".to_string(), "title".to_string()]);
-            options.highlight_pre_tag = Some(query.options.highlight_config.as_ref()
-                .map(|h| h.pre_tag.clone())
-                .unwrap_or_else(|| "<mark>".to_string()));
-            options.highlight_post_tag = Some(query.options.highlight_config.as_ref()
-                .map(|h| h.post_tag.clone())
-                .unwrap_or_else(|| "</mark>".to_string()));
+            options.attributes_to_highlight =
+                Some(vec!["content".to_string(), "title".to_string()]);
+            options.highlight_pre_tag = Some(
+                query
+                    .options
+                    .highlight_config
+                    .as_ref()
+                    .map(|h| h.pre_tag.clone())
+                    .unwrap_or_else(|| "<mark>".to_string()),
+            );
+            options.highlight_post_tag = Some(
+                query
+                    .options
+                    .highlight_config
+                    .as_ref()
+                    .map(|h| h.post_tag.clone())
+                    .unwrap_or_else(|| "</mark>".to_string()),
+            );
         }
 
         // Enable snippets if needed
@@ -190,17 +211,12 @@ impl AlgoliaSearch {
     /// Convert filter to Algolia filter string
     fn convert_filter_to_algolia(&self, filter: &crate::Filter) -> SearchResult<String> {
         match &filter.value {
-            FilterValue::String(value) => {
-                Ok(format!("{}:{}", filter.field, value))
-            }
-            FilterValue::Number(value) => {
-                Ok(format!("{}:{}", filter.field, value))
-            }
-            FilterValue::Boolean(value) => {
-                Ok(format!("{}:{}", filter.field, value))
-            }
+            FilterValue::String(value) => Ok(format!("{}:{}", filter.field, value)),
+            FilterValue::Number(value) => Ok(format!("{}:{}", filter.field, value)),
+            FilterValue::Boolean(value) => Ok(format!("{}:{}", filter.field, value)),
             FilterValue::Array(values) => {
-                let values: Vec<String> = values.iter()
+                let values: Vec<String> = values
+                    .iter()
                     .map(|v| {
                         if let Some(s) = v.as_str() {
                             format!("\"{}\"", s)
@@ -227,18 +243,22 @@ impl AlgoliaSearch {
                 }
                 Ok(conditions.join(" AND "))
             }
-            FilterValue::Exists(_) => {
-                match filter.operator {
-                    FilterOperator::Exists => Ok(format!("{} EXISTS", filter.field)),
-                    FilterOperator::NotExists => Ok(format!("{} NOT EXISTS", filter.field)),
-                    _ => Err(SearchError::InvalidQuery("Invalid filter operator for exists".to_string())),
-                }
-            }
+            FilterValue::Exists(_) => match filter.operator {
+                FilterOperator::Exists => Ok(format!("{} EXISTS", filter.field)),
+                FilterOperator::NotExists => Ok(format!("{} NOT EXISTS", filter.field)),
+                _ => Err(SearchError::InvalidQuery(
+                    "Invalid filter operator for exists".to_string(),
+                )),
+            },
         }
     }
 
     /// Convert Algolia search response to SearchResults
-    fn convert_algolia_response_to_results(&self, _response: &serde_json::Value, _query: &SearchQuery) -> SearchResult<SearchResults> {
+    fn convert_algolia_response_to_results(
+        &self,
+        _response: &serde_json::Value,
+        _query: &SearchQuery,
+    ) -> SearchResult<SearchResults> {
         // Simplified implementation - would need proper API mapping
         Ok(SearchResults {
             total_hits: 0,
@@ -261,7 +281,11 @@ impl AlgoliaSearch {
 
 #[async_trait]
 impl SearchService for AlgoliaSearch {
-    async fn create_index(&self, index_name: &str, _config: Option<IndexConfig>) -> SearchResult<bool> {
+    async fn create_index(
+        &self,
+        index_name: &str,
+        _config: Option<IndexConfig>,
+    ) -> SearchResult<bool> {
         // Stubbed implementation - Algolia client API has ownership issues
         // In a real implementation, this would use proper Algolia API calls
         tracing::info!("Creating index: {}", index_name);
@@ -305,19 +329,31 @@ impl SearchService for AlgoliaSearch {
         }
     }
 
-    async fn index_document(&self, index_name: &str, document: SearchDocument) -> SearchResult<String> {
+    async fn index_document(
+        &self,
+        index_name: &str,
+        document: SearchDocument,
+    ) -> SearchResult<String> {
         // Stubbed implementation - Algolia client API has ownership issues
         tracing::info!("Indexing document {} in index {}", document.id, index_name);
         Ok(document.id)
     }
 
-    async fn index_documents(&self, index_name: &str, documents: Vec<SearchDocument>) -> SearchResult<Vec<IndexResult>> {
+    async fn index_documents(
+        &self,
+        index_name: &str,
+        documents: Vec<SearchDocument>,
+    ) -> SearchResult<Vec<IndexResult>> {
         if documents.is_empty() {
             return Ok(Vec::new());
         }
 
         // Stubbed implementation - Algolia client API has ownership issues
-        tracing::info!("Indexing {} documents in index {}", documents.len(), index_name);
+        tracing::info!(
+            "Indexing {} documents in index {}",
+            documents.len(),
+            index_name
+        );
 
         // Stubbed implementation - would need proper Algolia API mapping
         let mut results = Vec::new();
@@ -334,7 +370,12 @@ impl SearchService for AlgoliaSearch {
         Ok(results)
     }
 
-    async fn update_document(&self, _index_name: &str, _document_id: &str, _updates: HashMap<String, serde_json::Value>) -> SearchResult<bool> {
+    async fn update_document(
+        &self,
+        _index_name: &str,
+        _document_id: &str,
+        _updates: HashMap<String, serde_json::Value>,
+    ) -> SearchResult<bool> {
         // Stubbed implementation - would need proper Algolia API mapping
         Ok(true)
     }
@@ -344,7 +385,11 @@ impl SearchService for AlgoliaSearch {
         Ok(true)
     }
 
-    async fn get_document(&self, index_name: &str, document_id: &str) -> SearchResult<Option<SearchDocument>> {
+    async fn get_document(
+        &self,
+        index_name: &str,
+        document_id: &str,
+    ) -> SearchResult<Option<SearchDocument>> {
         // Stubbed implementation - Algolia client API has ownership issues
         tracing::info!("Getting document {} from index {}", document_id, index_name);
         Ok(None)
@@ -352,7 +397,11 @@ impl SearchService for AlgoliaSearch {
 
     async fn search(&self, index_name: &str, query: SearchQuery) -> SearchResult<SearchResults> {
         // Stubbed implementation - Algolia client API has ownership issues
-        tracing::info!("Searching in index {} with query: {:?}", index_name, query.text);
+        tracing::info!(
+            "Searching in index {} with query: {:?}",
+            index_name,
+            query.text
+        );
 
         // Return empty results for stub implementation
         Ok(SearchResults {
@@ -373,13 +422,21 @@ impl SearchService for AlgoliaSearch {
         })
     }
 
-    async fn search_multiple(&self, indices: Vec<String>, query: SearchQuery) -> SearchResult<SearchResults> {
+    async fn search_multiple(
+        &self,
+        indices: Vec<String>,
+        query: SearchQuery,
+    ) -> SearchResult<SearchResults> {
         if indices.is_empty() {
             return Err(SearchError::InvalidQuery("No indices provided".to_string()));
         }
 
         // Stubbed implementation - Algolia client API has ownership issues
-        tracing::info!("Searching in indices {:?} with query: {:?}", indices, query.text);
+        tracing::info!(
+            "Searching in indices {:?} with query: {:?}",
+            indices,
+            query.text
+        );
 
         // Return empty results for stub implementation
         Ok(SearchResults {
@@ -400,7 +457,12 @@ impl SearchService for AlgoliaSearch {
         })
     }
 
-    async fn text_search(&self, index_name: &str, text: &str, limit: Option<usize>) -> SearchResult<SearchResults> {
+    async fn text_search(
+        &self,
+        index_name: &str,
+        text: &str,
+        limit: Option<usize>,
+    ) -> SearchResult<SearchResults> {
         let query = SearchQuery::builder()
             .text(text)
             .limit(limit.unwrap_or(20) as u32)
@@ -409,13 +471,27 @@ impl SearchService for AlgoliaSearch {
         self.search(index_name, query).await
     }
 
-    async fn suggestions(&self, index_name: &str, text: &str, limit: usize) -> SearchResult<Vec<String>> {
+    async fn suggestions(
+        &self,
+        index_name: &str,
+        text: &str,
+        limit: usize,
+    ) -> SearchResult<Vec<String>> {
         // Stubbed implementation - Algolia client API has ownership issues
-        tracing::info!("Getting suggestions for '{}' in index {} (limit: {})", text, index_name, limit);
+        tracing::info!(
+            "Getting suggestions for '{}' in index {} (limit: {})",
+            text,
+            index_name,
+            limit
+        );
         Ok(Vec::new())
     }
 
-    async fn get_analytics(&self, _index_name: &str, _time_range: TimeRange) -> SearchResult<SearchAnalytics> {
+    async fn get_analytics(
+        &self,
+        _index_name: &str,
+        _time_range: TimeRange,
+    ) -> SearchResult<SearchAnalytics> {
         // Algolia analytics would require Analytics API
         Ok(SearchAnalytics {
             total_searches: 0,
@@ -451,9 +527,15 @@ impl SearchService for AlgoliaSearch {
         Ok(SearchStats::default())
     }
 
-    async fn rebuild_index(&self, _index_name: &str, _config: Option<IndexConfig>) -> SearchResult<bool> {
+    async fn rebuild_index(
+        &self,
+        _index_name: &str,
+        _config: Option<IndexConfig>,
+    ) -> SearchResult<bool> {
         // Algolia doesn't have a direct rebuild operation
-        Err(SearchError::Other("Index rebuild not supported by Algolia".to_string()))
+        Err(SearchError::Other(
+            "Index rebuild not supported by Algolia".to_string(),
+        ))
     }
 
     async fn validate_config(&self) -> SearchResult<bool> {
@@ -481,18 +563,37 @@ impl SearchService for AlgoliaSearch {
         Ok(IndexMapping::default())
     }
 
-    async fn update_mapping(&self, _index_name: &str, _mapping: IndexMapping) -> SearchResult<bool> {
+    async fn update_mapping(
+        &self,
+        _index_name: &str,
+        _mapping: IndexMapping,
+    ) -> SearchResult<bool> {
         // Algolia mapping updates require index recreation
-        Err(SearchError::Other("Mapping updates require index recreation".to_string()))
+        Err(SearchError::Other(
+            "Mapping updates require index recreation".to_string(),
+        ))
     }
 
-    async fn update_fields(&self, index_name: &str, document_id: &str, fields: HashMap<String, serde_json::Value>) -> SearchResult<bool> {
+    async fn update_fields(
+        &self,
+        index_name: &str,
+        document_id: &str,
+        fields: HashMap<String, serde_json::Value>,
+    ) -> SearchResult<bool> {
         self.update_document(index_name, document_id, fields).await
     }
 
-    async fn bulk_operation(&self, index_name: &str, operations: Vec<BulkOperation>) -> SearchResult<BulkResult> {
+    async fn bulk_operation(
+        &self,
+        index_name: &str,
+        operations: Vec<BulkOperation>,
+    ) -> SearchResult<BulkResult> {
         // Stubbed implementation - Algolia client API has ownership issues
-        tracing::info!("Performing bulk operation on index {} with {} operations", index_name, operations.len());
+        tracing::info!(
+            "Performing bulk operation on index {} with {} operations",
+            index_name,
+            operations.len()
+        );
 
         if operations.is_empty() {
             return Ok(BulkResult {
@@ -511,15 +612,19 @@ impl SearchService for AlgoliaSearch {
             total,
             successful: total,
             failed: 0,
-            results: operations.into_iter().enumerate().map(|(i, op)| BulkOperationResult {
-                index: i as u64,
-                operation_type: op.operation_type,
-                id: op.id,
-                success: true,
-                error: None,
-                version: None,
-                metadata: std::collections::HashMap::new(),
-            }).collect(),
+            results: operations
+                .into_iter()
+                .enumerate()
+                .map(|(i, op)| BulkOperationResult {
+                    index: i as u64,
+                    operation_type: op.operation_type,
+                    id: op.id,
+                    success: true,
+                    error: None,
+                    version: None,
+                    metadata: std::collections::HashMap::new(),
+                })
+                .collect(),
             errors: Vec::new(),
             processing_time_ms: 0,
         })

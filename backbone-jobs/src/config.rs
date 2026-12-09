@@ -5,8 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
 /// Configuration for the job scheduler
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[derive(Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct JobSchedulerConfig {
     /// Database configuration
     pub database: DatabaseConfig,
@@ -189,7 +188,6 @@ pub struct LoggingConfig {
     pub log_file_count: u32,
 }
 
-
 impl Default for DatabaseConfig {
     fn default() -> Self {
         Self {
@@ -289,12 +287,14 @@ impl JobSchedulerConfig {
             config.database.url = url;
         }
         if let Ok(max_conn) = std::env::var("DB_MAX_CONNECTIONS") {
-            config.database.max_connections = max_conn.parse()
-                .map_err(|e| JobError::configuration(&format!("Invalid DB_MAX_CONNECTIONS: {}", e)))?;
+            config.database.max_connections = max_conn.parse().map_err(|e| {
+                JobError::configuration(&format!("Invalid DB_MAX_CONNECTIONS: {}", e))
+            })?;
         }
         if let Ok(min_conn) = std::env::var("DB_MIN_CONNECTIONS") {
-            config.database.min_connections = min_conn.parse()
-                .map_err(|e| JobError::configuration(&format!("Invalid DB_MIN_CONNECTIONS: {}", e)))?;
+            config.database.min_connections = min_conn.parse().map_err(|e| {
+                JobError::configuration(&format!("Invalid DB_MIN_CONNECTIONS: {}", e))
+            })?;
         }
 
         // Queue configuration
@@ -307,22 +307,26 @@ impl JobSchedulerConfig {
 
         // Scheduler configuration
         if let Ok(poll_interval) = std::env::var("SCHEDULER_POLL_INTERVAL") {
-            config.scheduler.poll_interval_seconds = poll_interval.parse()
-                .map_err(|e| JobError::configuration(&format!("Invalid SCHEDULER_POLL_INTERVAL: {}", e)))?;
+            config.scheduler.poll_interval_seconds = poll_interval.parse().map_err(|e| {
+                JobError::configuration(&format!("Invalid SCHEDULER_POLL_INTERVAL: {}", e))
+            })?;
         }
         if let Ok(max_jobs) = std::env::var("SCHEDULER_MAX_CONCURRENT_JOBS") {
-            config.scheduler.max_concurrent_jobs = max_jobs.parse()
-                .map_err(|e| JobError::configuration(&format!("Invalid SCHEDULER_MAX_CONCURRENT_JOBS: {}", e)))?;
+            config.scheduler.max_concurrent_jobs = max_jobs.parse().map_err(|e| {
+                JobError::configuration(&format!("Invalid SCHEDULER_MAX_CONCURRENT_JOBS: {}", e))
+            })?;
         }
 
         // Monitoring configuration
         if let Ok(monitoring) = std::env::var("MONITORING_ENABLED") {
-            config.monitoring.enable_metrics = monitoring.parse()
-                .map_err(|e| JobError::configuration(&format!("Invalid MONITORING_ENABLED: {}", e)))?;
+            config.monitoring.enable_metrics = monitoring.parse().map_err(|e| {
+                JobError::configuration(&format!("Invalid MONITORING_ENABLED: {}", e))
+            })?;
         }
         if let Ok(health_port) = std::env::var("HEALTH_CHECK_PORT") {
-            config.monitoring.health_check_port = health_port.parse()
-                .map_err(|e| JobError::configuration(&format!("Invalid HEALTH_CHECK_PORT: {}", e)))?;
+            config.monitoring.health_check_port = health_port.parse().map_err(|e| {
+                JobError::configuration(&format!("Invalid HEALTH_CHECK_PORT: {}", e))
+            })?;
         }
 
         // Logging configuration
@@ -335,26 +339,32 @@ impl JobSchedulerConfig {
 
     /// Load configuration from a file
     pub fn from_file(path: &str) -> JobResult<Self> {
-        let config_content = std::fs::read_to_string(path)
-            .map_err(|e| JobError::configuration(&format!("Failed to read config file {}: {}", path, e)))?;
+        let config_content = std::fs::read_to_string(path).map_err(|e| {
+            JobError::configuration(&format!("Failed to read config file {}: {}", path, e))
+        })?;
 
         // Try TOML format first
         if path.ends_with(".toml") {
-            toml::from_str(&config_content)
-                .map_err(|e| JobError::configuration(&format!("Failed to parse TOML config: {}", e)))
+            toml::from_str(&config_content).map_err(|e| {
+                JobError::configuration(&format!("Failed to parse TOML config: {}", e))
+            })
         }
         // Try YAML format
         else if path.ends_with(".yml") || path.ends_with(".yaml") {
-            serde_yaml::from_str(&config_content)
-                .map_err(|e| JobError::configuration(&format!("Failed to parse YAML config: {}", e)))
+            serde_yaml::from_str(&config_content).map_err(|e| {
+                JobError::configuration(&format!("Failed to parse YAML config: {}", e))
+            })
         }
         // Try JSON format
         else if path.ends_with(".json") {
-            serde_json::from_str(&config_content)
-                .map_err(|e| JobError::configuration(&format!("Failed to parse JSON config: {}", e)))
-        }
-        else {
-            Err(JobError::configuration(&format!("Unsupported config file format: {}", path)))
+            serde_json::from_str(&config_content).map_err(|e| {
+                JobError::configuration(&format!("Failed to parse JSON config: {}", e))
+            })
+        } else {
+            Err(JobError::configuration(&format!(
+                "Unsupported config file format: {}",
+                path
+            )))
         }
     }
 
@@ -371,7 +381,8 @@ impl JobSchedulerConfig {
         }
 
         // Validate queue type
-        if !["redis", "rabbitmq", "aws_sqs", "in_memory"].contains(&self.queue.queue_type.as_str()) {
+        if !["redis", "rabbitmq", "aws_sqs", "in_memory"].contains(&self.queue.queue_type.as_str())
+        {
             return Err(JobError::configuration(&format!(
                 "Invalid queue type: {}. Must be one of: redis, rabbitmq, aws_sqs, in_memory",
                 self.queue.queue_type
@@ -380,13 +391,19 @@ impl JobSchedulerConfig {
 
         // Validate scheduler settings
         if self.scheduler.poll_interval_seconds == 0 {
-            return Err(JobError::configuration("Poll interval must be greater than 0"));
+            return Err(JobError::configuration(
+                "Poll interval must be greater than 0",
+            ));
         }
         if self.scheduler.max_concurrent_jobs == 0 {
-            return Err(JobError::configuration("Max concurrent jobs must be greater than 0"));
+            return Err(JobError::configuration(
+                "Max concurrent jobs must be greater than 0",
+            ));
         }
         if self.scheduler.default_job_timeout == 0 {
-            return Err(JobError::configuration("Default job timeout must be greater than 0"));
+            return Err(JobError::configuration(
+                "Default job timeout must be greater than 0",
+            ));
         }
 
         // Validate timezone
@@ -396,10 +413,14 @@ impl JobSchedulerConfig {
 
         // Validate monitoring configuration
         if self.monitoring.health_check_port == 0 {
-            return Err(JobError::configuration("Health check port must be greater than 0"));
+            return Err(JobError::configuration(
+                "Health check port must be greater than 0",
+            ));
         }
         if self.monitoring.prometheus_port == 0 {
-            return Err(JobError::configuration("Prometheus port must be greater than 0"));
+            return Err(JobError::configuration(
+                "Prometheus port must be greater than 0",
+            ));
         }
 
         // Validate logging configuration
@@ -471,7 +492,10 @@ mod tests {
         env::set_var("LOG_LEVEL", "debug");
 
         let config = JobSchedulerConfig::from_env().unwrap();
-        assert_eq!(config.database.url, "postgresql://test:pass@localhost/testdb");
+        assert_eq!(
+            config.database.url,
+            "postgresql://test:pass@localhost/testdb"
+        );
         assert_eq!(config.scheduler.poll_interval_seconds, 30);
         assert_eq!(config.logging.level, "debug");
 

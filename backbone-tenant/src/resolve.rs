@@ -33,7 +33,9 @@ pub enum ResolveError {
     #[error("subdomain '{slug}' is not a valid tenant slug: {reason}")]
     BadSlug { slug: String, reason: &'static str },
     /// The dev header override was supplied but the resolver is not built to honor it.
-    #[error("a tenant header override was supplied but header overrides are disabled on this resolver")]
+    #[error(
+        "a tenant header override was supplied but header overrides are disabled on this resolver"
+    )]
     OverrideDisabled,
 }
 
@@ -41,11 +43,17 @@ pub enum ResolveError {
 /// law the provisioner applies when deriving a database name, checked at the door so every
 /// resolved [`TenantId`] is safe to interpolate downstream.
 pub fn valid_slug(slug: &str) -> Result<(), ResolveError> {
-    let reject = |reason: &'static str| ResolveError::BadSlug { slug: slug.to_string(), reason };
+    let reject = |reason: &'static str| ResolveError::BadSlug {
+        slug: slug.to_string(),
+        reason,
+    };
     if slug.is_empty() {
         return Err(reject("empty"));
     }
-    if !slug.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') {
+    if !slug
+        .chars()
+        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+    {
         return Err(reject("only lowercase letters, digits and '-' are allowed"));
     }
     if !slug.starts_with(|c: char| c.is_ascii_lowercase()) {
@@ -78,7 +86,8 @@ impl StaticDomainMap {
 
     /// Register `domain` (any case; stored lowercase) as belonging to `tenant`.
     pub fn with(mut self, domain: &str, tenant: &str) -> Self {
-        self.0.insert(domain.to_ascii_lowercase(), TenantId::from(tenant));
+        self.0
+            .insert(domain.to_ascii_lowercase(), TenantId::from(tenant));
         self
     }
 }
@@ -199,7 +208,9 @@ mod tests {
         let r = HostResolver::new("app.example.com");
         assert_eq!(
             r.resolve("app.example.com", None).await,
-            Err(ResolveError::ApexHost { host: "app.example.com".into() })
+            Err(ResolveError::ApexHost {
+                host: "app.example.com".into()
+            })
         );
     }
 
@@ -208,8 +219,16 @@ mod tests {
         let r = HostResolver::new("app.example.com");
         // Mixed case is absent from this list on purpose: hosts normalize to lowercase before the
         // slug is checked, so `Acme.…` is tenant `acme`, not a rejection.
-        for bad in ["1acme.app.example.com", "a_b.app.example.com", "-acme.app.example.com", "acme!.app.example.com"] {
-            assert!(r.resolve(bad, None).await.is_err(), "{bad} must not resolve");
+        for bad in [
+            "1acme.app.example.com",
+            "a_b.app.example.com",
+            "-acme.app.example.com",
+            "acme!.app.example.com",
+        ] {
+            assert!(
+                r.resolve(bad, None).await.is_err(),
+                "{bad} must not resolve"
+            );
         }
     }
 
@@ -218,7 +237,9 @@ mod tests {
         let r = HostResolver::new("app.example.com");
         assert_eq!(
             r.resolve("elsewhere.example.org", None).await,
-            Err(ResolveError::UnknownHost { host: "elsewhere.example.org".into() })
+            Err(ResolveError::UnknownHost {
+                host: "elsewhere.example.org".into()
+            })
         );
     }
 

@@ -46,8 +46,8 @@ impl RedisStorage {
 
     /// Create a Redis storage backend with a custom key prefix
     pub async fn with_prefix(redis_url: &str, prefix: &str) -> RateLimitResult<Self> {
-        let client = Client::open(redis_url)
-            .map_err(|e| RateLimitError::RedisConnection(e.to_string()))?;
+        let client =
+            Client::open(redis_url).map_err(|e| RateLimitError::RedisConnection(e.to_string()))?;
 
         let connection = client
             .get_connection_manager()
@@ -114,7 +114,9 @@ impl StorageBackend for RedisStorage {
 
         // First request in window — set TTL so the key auto-expires.
         if count == 1 {
-            let _: Result<bool, _> = conn.expire(&counter_key, config.window_seconds as i64).await;
+            let _: Result<bool, _> = conn
+                .expire(&counter_key, config.window_seconds as i64)
+                .await;
         }
 
         let mut locked_until = None;

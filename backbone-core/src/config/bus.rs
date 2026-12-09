@@ -48,10 +48,10 @@
 //! let rx = config_bus.subscribe("sapiens.*").await;
 //! ```
 
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
-use tokio::sync::{RwLock, broadcast};
-use serde::{Deserialize, Serialize};
+use tokio::sync::{broadcast, RwLock};
 
 // ============================================================
 // Configuration Value Types
@@ -233,7 +233,9 @@ impl ConfigurationBus {
 
     /// Get a string configuration value
     pub async fn get_string(&self, key: &str) -> Option<String> {
-        self.get(key).await.and_then(|v| v.as_string().map(|s| s.to_string()))
+        self.get(key)
+            .await
+            .and_then(|v| v.as_string().map(|s| s.to_string()))
     }
 
     /// Get an integer configuration value
@@ -427,7 +429,10 @@ mod tests {
         let event = rx.try_recv().unwrap();
         assert_eq!(event.key, "new.key");
         assert!(event.old_value.is_none());
-        assert_eq!(event.new_value, Some(ConfigValue::String("new_value".into())));
+        assert_eq!(
+            event.new_value,
+            Some(ConfigValue::String("new_value".into()))
+        );
     }
 
     #[tokio::test]
@@ -440,7 +445,10 @@ mod tests {
 
         let app_config = bus.get_with_prefix("app.").await;
         assert_eq!(app_config.len(), 2);
-        assert_eq!(app_config.get("app.name"), Some(&ConfigValue::String("MyApp".into())));
+        assert_eq!(
+            app_config.get("app.name"),
+            Some(&ConfigValue::String("MyApp".into()))
+        );
     }
 
     #[test]

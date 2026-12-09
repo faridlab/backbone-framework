@@ -46,9 +46,17 @@ fn issuer_access_token_round_trips_through_the_verifier() {
     let sister = Uuid::new_v4();
 
     let token = issuer
-        .issue_access(&user.to_string(), acting, &[sister], None, Duration::from_secs(3600))
+        .issue_access(
+            &user.to_string(),
+            acting,
+            &[sister],
+            None,
+            Duration::from_secs(3600),
+        )
         .unwrap();
-    let ctx = verifier.verify(&token).expect("minted access token must verify");
+    let ctx = verifier
+        .verify(&token)
+        .expect("minted access token must verify");
 
     assert_eq!(ctx.acting_unit_id, acting);
     assert_eq!(ctx.entitled_units, vec![sister]);
@@ -64,7 +72,13 @@ fn issuer_refresh_token_is_refused_by_the_verifier() {
     let verifier = OrgVerifier::hs256(SECRET);
 
     let refresh = issuer
-        .issue_refresh("user-1", Uuid::new_v4(), &[], None, Duration::from_secs(7 * 24 * 3600))
+        .issue_refresh(
+            "user-1",
+            Uuid::new_v4(),
+            &[],
+            None,
+            Duration::from_secs(7 * 24 * 3600),
+        )
         .unwrap();
     // Same signature, same claims shape — the `typ` claim is the only difference, and it is
     // load-bearing: a rotation credential must never open a scoped session.
@@ -85,7 +99,13 @@ fn a_twin_claim_mint_passes_both_guards() {
     let company = Uuid::new_v4();
 
     let access = issuer
-        .issue_access(&user.to_string(), company, &[], Some(company), Duration::from_secs(3600))
+        .issue_access(
+            &user.to_string(),
+            company,
+            &[],
+            Some(company),
+            Duration::from_secs(3600),
+        )
         .unwrap();
     let org_ctx = org_verifier
         .verify(&access)
@@ -99,7 +119,13 @@ fn a_twin_claim_mint_passes_both_guards() {
     assert_eq!(company_ctx.user_id, user.to_string());
 
     let refresh = issuer
-        .issue_refresh(&user.to_string(), company, &[], Some(company), Duration::from_secs(7 * 24 * 3600))
+        .issue_refresh(
+            &user.to_string(),
+            company,
+            &[],
+            Some(company),
+            Duration::from_secs(7 * 24 * 3600),
+        )
         .unwrap();
     assert!(org_verifier.verify(&refresh).is_none());
     assert!(company_verifier.verify(&refresh).is_none());
@@ -115,7 +141,13 @@ fn an_org_only_mint_is_refused_by_the_company_guard() {
     let company_verifier = CompanyVerifier::hs256(SECRET);
 
     let org_only = issuer
-        .issue_access("user-1", Uuid::new_v4(), &[], None, Duration::from_secs(3600))
+        .issue_access(
+            "user-1",
+            Uuid::new_v4(),
+            &[],
+            None,
+            Duration::from_secs(3600),
+        )
         .unwrap();
     assert!(company_verifier.verify(&org_only).is_none());
 }
@@ -126,7 +158,13 @@ fn a_token_signed_by_a_different_secret_is_refused() {
     let verifier = OrgVerifier::hs256(SECRET);
 
     let token = issuer
-        .issue_access("user-1", Uuid::new_v4(), &[], None, Duration::from_secs(3600))
+        .issue_access(
+            "user-1",
+            Uuid::new_v4(),
+            &[],
+            None,
+            Duration::from_secs(3600),
+        )
         .unwrap();
     assert!(verifier.verify(&token).is_none());
 }
@@ -143,14 +181,19 @@ struct TestClaims {
     typ: Option<String>,
 }
 
-fn token_with(
-    secret: &[u8],
-    exp: usize,
-    org_unit_id: Option<Uuid>,
-    typ: Option<String>,
-) -> String {
-    let claims = TestClaims { sub: "user-1".into(), exp, org_unit_id, typ };
-    encode(&Header::new(Algorithm::HS256), &claims, &EncodingKey::from_secret(secret)).unwrap()
+fn token_with(secret: &[u8], exp: usize, org_unit_id: Option<Uuid>, typ: Option<String>) -> String {
+    let claims = TestClaims {
+        sub: "user-1".into(),
+        exp,
+        org_unit_id,
+        typ,
+    };
+    encode(
+        &Header::new(Algorithm::HS256),
+        &claims,
+        &EncodingKey::from_secret(secret),
+    )
+    .unwrap()
 }
 
 fn app() -> Router {
@@ -164,7 +207,10 @@ async fn call(bearer: Option<&str>) -> axum::response::Response {
     if let Some(t) = bearer {
         req = req.header(header::AUTHORIZATION, format!("Bearer {t}"));
     }
-    app().oneshot(req.body(Body::empty()).unwrap()).await.unwrap()
+    app()
+        .oneshot(req.body(Body::empty()).unwrap())
+        .await
+        .unwrap()
 }
 
 #[tokio::test]
@@ -197,16 +243,30 @@ async fn og5_refresh_typed_token_is_rejected() {
     // Minted by the real issuer: exactly the credential a refresh endpoint hands out. The
     // signature is valid and the acting unit is present — the guard still refuses it.
     let refresh = OrgIssuer::hs256(SECRET)
-        .issue_refresh("user-1", Uuid::new_v4(), &[], None, Duration::from_secs(7 * 24 * 3600))
+        .issue_refresh(
+            "user-1",
+            Uuid::new_v4(),
+            &[],
+            None,
+            Duration::from_secs(7 * 24 * 3600),
+        )
         .unwrap();
-    assert_eq!(call(Some(&refresh)).await.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        call(Some(&refresh)).await.status(),
+        StatusCode::UNAUTHORIZED
+    );
 }
 
 #[tokio::test]
 async fn og6_unknown_typed_token_is_rejected() {
     // Fail-closed on unrecognized purposes: an issuer minting a new token type must not
     // silently widen what this guard accepts.
-    let t = token_with(SECRET, NOT_EXPIRED, Some(Uuid::new_v4()), Some("godmode".into()));
+    let t = token_with(
+        SECRET,
+        NOT_EXPIRED,
+        Some(Uuid::new_v4()),
+        Some("godmode".into()),
+    );
     assert_eq!(call(Some(&t)).await.status(), StatusCode::UNAUTHORIZED);
 }
 
@@ -216,7 +276,10 @@ async fn og7_typless_legacy_token_reaches_the_pool_check() {
     // so the request proceeds past token validation to the wiring check (no pool inserted →
     // 500, the loud wiring-error signal, never a 200).
     let t = token_with(SECRET, NOT_EXPIRED, Some(Uuid::new_v4()), None);
-    assert_eq!(call(Some(&t)).await.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(
+        call(Some(&t)).await.status(),
+        StatusCode::INTERNAL_SERVER_ERROR
+    );
 }
 
 #[tokio::test]
@@ -225,7 +288,16 @@ async fn og8_missing_tenant_pool_is_a_wiring_error_not_a_pass() {
     // guard. That is a 500 wiring error — the guard must never let the request through.
     let issuer = OrgIssuer::hs256(SECRET);
     let access = issuer
-        .issue_access("user-1", Uuid::new_v4(), &[], None, Duration::from_secs(3600))
+        .issue_access(
+            "user-1",
+            Uuid::new_v4(),
+            &[],
+            None,
+            Duration::from_secs(3600),
+        )
         .unwrap();
-    assert_eq!(call(Some(&access)).await.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(
+        call(Some(&access)).await.status(),
+        StatusCode::INTERNAL_SERVER_ERROR
+    );
 }

@@ -587,7 +587,11 @@ mod tests {
     }
 
     async fn admin_pool(dsn: &str) -> PgPool {
-        PgPoolOptions::new().max_connections(4).connect(dsn).await.unwrap()
+        PgPoolOptions::new()
+            .max_connections(4)
+            .connect(dsn)
+            .await
+            .unwrap()
     }
 
     /// A single-connection pool as the non-super test role. max_connections=1 forces a
@@ -595,14 +599,21 @@ mod tests {
     async fn app_pool(dsn: &str, role: &str) -> PgPool {
         let after_at = dsn.rsplit('@').next().unwrap();
         let url = format!("postgresql://{role}:rlspw@{after_at}");
-        PgPoolOptions::new().max_connections(1).connect(&url).await.unwrap()
+        PgPoolOptions::new()
+            .max_connections(1)
+            .connect(&url)
+            .await
+            .unwrap()
     }
 
     /// Mint the per-run role name. A fixed name breaks on shared dev clusters: `DROP ROLE` fails
     /// when the role still holds grants in another database, so a leftover from earlier work
     /// poisons every later run. A fresh name per run can never collide with residue.
     fn role_name() -> String {
-        format!("rls_reset_app_{}", &Uuid::new_v4().simple().to_string()[..8])
+        format!(
+            "rls_reset_app_{}",
+            &Uuid::new_v4().simple().to_string()[..8]
+        )
     }
 
     async fn setup(admin: &PgPool, role: &str) {
@@ -614,13 +625,18 @@ mod tests {
              CREATE TABLE rls_reset_test.t (id uuid PRIMARY KEY, company_id uuid NOT NULL); \
              GRANT SELECT, INSERT, UPDATE, DELETE ON rls_reset_test.t TO {role};",
         ))
-        .execute(admin).await.unwrap();
+        .execute(admin)
+        .await
+        .unwrap();
     }
 
     /// Hold a clone of REQUEST_CONN past the scope, then verify the pooled connection comes back clean.
     #[tokio::test]
     async fn lingering_request_conn_clone_does_not_dirty_the_pooled_connection() {
-        let Some(dsn) = dsn() else { eprintln!("skipping: set BACKBONE_ORM_RLS_DSN"); return; };
+        let Some(dsn) = dsn() else {
+            eprintln!("skipping: set BACKBONE_ORM_RLS_DSN");
+            return;
+        };
         let role = role_name();
         let admin = admin_pool(&dsn).await;
         setup(&admin, &role).await;
@@ -647,11 +663,10 @@ mod tests {
         drop(held);
 
         let mut conn = pool.acquire().await.unwrap();
-        let setting: String =
-            sqlx::query_scalar("SELECT current_setting('app.company_id', true)")
-                .fetch_one(&mut *conn)
-                .await
-                .unwrap();
+        let setting: String = sqlx::query_scalar("SELECT current_setting('app.company_id', true)")
+            .fetch_one(&mut *conn)
+            .await
+            .unwrap();
         // Before the fix this was `company_a.to_string()` (cross-tenant LEAK). It must be empty now.
         assert_eq!(
             setting, "",

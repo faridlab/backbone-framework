@@ -142,7 +142,10 @@ fn validate_database(name: &str, config: &super::DatabaseConfig) -> Result<(), S
 }
 
 /// Validate Sapiens module configuration
-fn validate_sapiens_module(config: &super::SapiensConfig, env: super::Environment) -> Result<(), String> {
+fn validate_sapiens_module(
+    config: &super::SapiensConfig,
+    env: super::Environment,
+) -> Result<(), String> {
     if !config.enabled {
         return Ok(());
     }
@@ -223,7 +226,9 @@ fn validate_postman_module(config: &super::PostmanConfig) -> Result<(), String> 
     // SMTP configuration required when enabled
     match &config.smtp {
         None => {
-            return Err("Postman: SMTP configuration is required when module is enabled".to_string());
+            return Err(
+                "Postman: SMTP configuration is required when module is enabled".to_string(),
+            );
         }
         Some(smtp) => {
             if smtp.host.is_empty() {
@@ -260,7 +265,9 @@ fn validate_bucket_module(config: &super::BucketConfig) -> Result<(), String> {
     // Storage configuration required when enabled
     match &config.storage {
         None => {
-            return Err("Bucket: storage configuration is required when module is enabled".to_string());
+            return Err(
+                "Bucket: storage configuration is required when module is enabled".to_string(),
+            );
         }
         Some(storage) => {
             let valid_drivers = ["local", "s3", "minio"];
@@ -322,7 +329,9 @@ fn validate_logging(config: &super::LoggingConfig) -> Result<(), String> {
     #[allow(clippy::collapsible_if)]
     if config.targets.contains(&"file".to_string()) {
         if config.file.is_none() {
-            return Err("Logging: file configuration is required when 'file' target is enabled".to_string());
+            return Err(
+                "Logging: file configuration is required when 'file' target is enabled".to_string(),
+            );
         }
     }
 
@@ -373,30 +382,31 @@ fn validate_security(config: &super::SecurityConfig) -> Result<(), String> {
 
 /// Validate a specific module by name
 #[allow(dead_code)]
-pub fn validate_module(module_name: &str, config: &BackboneConfig) -> Result<(), ConfigValidationError> {
+pub fn validate_module(
+    module_name: &str,
+    config: &BackboneConfig,
+) -> Result<(), ConfigValidationError> {
     match module_name {
-        "sapiens" => {
-            validate_sapiens_module(&config.modules.sapiens, config.app.environment)
-                .map_err(|e| ConfigValidationError::InvalidConfig {
-                    module: "sapiens".to_string(),
-                    error: e,
-                })
-        }
-        "postman" => {
-            validate_postman_module(&config.modules.postman)
-                .map_err(|e| ConfigValidationError::InvalidConfig {
-                    module: "postman".to_string(),
-                    error: e,
-                })
-        }
-        "bucket" => {
-            validate_bucket_module(&config.modules.bucket)
-                .map_err(|e| ConfigValidationError::InvalidConfig {
-                    module: "bucket".to_string(),
-                    error: e,
-                })
-        }
-        _ => Err(ConfigValidationError::UnknownModule(module_name.to_string())),
+        "sapiens" => validate_sapiens_module(&config.modules.sapiens, config.app.environment)
+            .map_err(|e| ConfigValidationError::InvalidConfig {
+                module: "sapiens".to_string(),
+                error: e,
+            }),
+        "postman" => validate_postman_module(&config.modules.postman).map_err(|e| {
+            ConfigValidationError::InvalidConfig {
+                module: "postman".to_string(),
+                error: e,
+            }
+        }),
+        "bucket" => validate_bucket_module(&config.modules.bucket).map_err(|e| {
+            ConfigValidationError::InvalidConfig {
+                module: "bucket".to_string(),
+                error: e,
+            }
+        }),
+        _ => Err(ConfigValidationError::UnknownModule(
+            module_name.to_string(),
+        )),
     }
 }
 

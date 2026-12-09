@@ -3,12 +3,12 @@
 //! This example demonstrates complex pagination, filtering, sorting,
 //! and searching capabilities of Backbone Core.
 
-use backbone_core::http::*;
-use backbone_core::entity::*;
-use serde::{Serialize, Deserialize};
-use uuid::Uuid;
-use std::collections::HashMap;
 use anyhow::Result;
+use backbone_core::entity::*;
+use backbone_core::http::*;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use uuid::Uuid;
 
 // Define a Product entity with rich fields for filtering
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -25,10 +25,18 @@ struct Product {
 }
 
 impl Entity for Product {
-    fn id(&self) -> &Uuid { &self.id }
-    fn created_at(&self) -> chrono::DateTime<chrono::Utc> { self.created_at }
-    fn updated_at(&self) -> chrono::DateTime<chrono::Utc> { self.updated_at }
-    fn deleted_at(&self) -> Option<chrono::DateTime<chrono::Utc>> { self.deleted_at }
+    fn id(&self) -> &Uuid {
+        &self.id
+    }
+    fn created_at(&self) -> chrono::DateTime<chrono::Utc> {
+        self.created_at
+    }
+    fn updated_at(&self) -> chrono::DateTime<chrono::Utc> {
+        self.updated_at
+    }
+    fn deleted_at(&self) -> Option<chrono::DateTime<chrono::Utc>> {
+        self.deleted_at
+    }
 }
 
 impl Product {
@@ -61,21 +69,99 @@ impl ProductService {
 
         // Initialize with sample data
         let sample_products = vec![
-            Product::new("iPhone 15 Pro".to_string(), "Electronics".to_string(), 999.99, 50, 4.8),
-            Product::new("MacBook Pro".to_string(), "Electronics".to_string(), 2499.99, 25, 4.9),
-            Product::new("AirPods Pro".to_string(), "Electronics".to_string(), 249.99, 100, 4.6),
-            Product::new("Standing Desk".to_string(), "Furniture".to_string(), 599.99, 15, 4.3),
-            Product::new("Ergonomic Chair".to_string(), "Furniture".to_string(), 399.99, 30, 4.5),
-            Product::new("Coffee Maker".to_string(), "Kitchen".to_string(), 129.99, 40, 4.2),
+            Product::new(
+                "iPhone 15 Pro".to_string(),
+                "Electronics".to_string(),
+                999.99,
+                50,
+                4.8,
+            ),
+            Product::new(
+                "MacBook Pro".to_string(),
+                "Electronics".to_string(),
+                2499.99,
+                25,
+                4.9,
+            ),
+            Product::new(
+                "AirPods Pro".to_string(),
+                "Electronics".to_string(),
+                249.99,
+                100,
+                4.6,
+            ),
+            Product::new(
+                "Standing Desk".to_string(),
+                "Furniture".to_string(),
+                599.99,
+                15,
+                4.3,
+            ),
+            Product::new(
+                "Ergonomic Chair".to_string(),
+                "Furniture".to_string(),
+                399.99,
+                30,
+                4.5,
+            ),
+            Product::new(
+                "Coffee Maker".to_string(),
+                "Kitchen".to_string(),
+                129.99,
+                40,
+                4.2,
+            ),
             Product::new("Blender".to_string(), "Kitchen".to_string(), 79.99, 60, 4.1),
-            Product::new("Yoga Mat".to_string(), "Sports".to_string(), 29.99, 200, 4.4),
-            Product::new("Dumbbells Set".to_string(), "Sports".to_string(), 149.99, 35, 4.7),
-            Product::new("Running Shoes".to_string(), "Sports".to_string(), 129.99, 80, 4.6),
-            Product::new("iPad Air".to_string(), "Electronics".to_string(), 599.99, 45, 4.7),
-            Product::new("Desk Lamp".to_string(), "Furniture".to_string(), 49.99, 75, 4.0),
+            Product::new(
+                "Yoga Mat".to_string(),
+                "Sports".to_string(),
+                29.99,
+                200,
+                4.4,
+            ),
+            Product::new(
+                "Dumbbells Set".to_string(),
+                "Sports".to_string(),
+                149.99,
+                35,
+                4.7,
+            ),
+            Product::new(
+                "Running Shoes".to_string(),
+                "Sports".to_string(),
+                129.99,
+                80,
+                4.6,
+            ),
+            Product::new(
+                "iPad Air".to_string(),
+                "Electronics".to_string(),
+                599.99,
+                45,
+                4.7,
+            ),
+            Product::new(
+                "Desk Lamp".to_string(),
+                "Furniture".to_string(),
+                49.99,
+                75,
+                4.0,
+            ),
             Product::new("Toaster".to_string(), "Kitchen".to_string(), 39.99, 90, 3.9),
-            Product::new("Resistance Bands".to_string(), "Sports".to_string(), 19.99, 150, 4.3),
-            Product::new("Monitor Stand".to_string(), "Furniture".to_string(), 89.99, 55, 4.2),
+            Product::new(
+                "Resistance Bands".to_string(),
+                "Sports".to_string(),
+                19.99,
+                150,
+                4.3,
+            ),
+            Product::new(
+                "Monitor Stand".to_string(),
+                "Furniture".to_string(),
+                89.99,
+                55,
+                4.2,
+            ),
         ];
 
         for product in sample_products {
@@ -86,45 +172,50 @@ impl ProductService {
     }
 
     // Apply filters to products
-    fn apply_filters(&self, products: &[Product], filters: &HashMap<String, String>) -> Vec<Product> {
+    fn apply_filters(
+        &self,
+        products: &[Product],
+        filters: &HashMap<String, String>,
+    ) -> Vec<Product> {
         let mut filtered_products = products.to_vec();
 
         for (field, value) in filters {
             match field.as_str() {
                 "category" => {
-                    filtered_products.retain(|p| p.category.to_lowercase().contains(&value.to_lowercase()));
-                },
+                    filtered_products
+                        .retain(|p| p.category.to_lowercase().contains(&value.to_lowercase()));
+                }
                 "min_price" => {
                     if let Ok(min_price) = value.parse::<f64>() {
                         filtered_products.retain(|p| p.price >= min_price);
                     }
-                },
+                }
                 "max_price" => {
                     if let Ok(max_price) = value.parse::<f64>() {
                         filtered_products.retain(|p| p.price <= max_price);
                     }
-                },
+                }
                 "min_stock" => {
                     if let Ok(min_stock) = value.parse::<i32>() {
                         filtered_products.retain(|p| p.stock >= min_stock);
                     }
-                },
+                }
                 "in_stock" => {
                     let in_stock = value.to_lowercase() == "true";
                     filtered_products.retain(|p| (p.stock > 0) == in_stock);
-                },
+                }
                 "min_rating" => {
                     if let Ok(min_rating) = value.parse::<f32>() {
                         filtered_products.retain(|p| p.rating >= min_rating);
                     }
-                },
+                }
                 "search" => {
                     let search_term = value.to_lowercase();
                     filtered_products.retain(|p| {
-                        p.name.to_lowercase().contains(&search_term) ||
-                        p.category.to_lowercase().contains(&search_term)
+                        p.name.to_lowercase().contains(&search_term)
+                            || p.category.to_lowercase().contains(&search_term)
                     });
-                },
+                }
                 _ => {} // Unknown filter, ignore
             }
         }
@@ -133,13 +224,24 @@ impl ProductService {
     }
 
     // Apply sorting to products
-    fn apply_sorting(&self, mut products: Vec<Product>, sort_by: &str, sort_order: &SortOrder) -> Vec<Product> {
+    fn apply_sorting(
+        &self,
+        mut products: Vec<Product>,
+        sort_by: &str,
+        sort_order: &SortOrder,
+    ) -> Vec<Product> {
         products.sort_by(|a, b| {
             let ordering = match sort_by {
                 "name" => a.name.cmp(&b.name),
-                "price" => a.price.partial_cmp(&b.price).unwrap_or(std::cmp::Ordering::Equal),
+                "price" => a
+                    .price
+                    .partial_cmp(&b.price)
+                    .unwrap_or(std::cmp::Ordering::Equal),
                 "stock" => a.stock.cmp(&b.stock),
-                "rating" => a.rating.partial_cmp(&b.rating).unwrap_or(std::cmp::Ordering::Equal),
+                "rating" => a
+                    .rating
+                    .partial_cmp(&b.rating)
+                    .unwrap_or(std::cmp::Ordering::Equal),
                 "created_at" => a.created_at.cmp(&b.created_at),
                 "category" => a.category.cmp(&b.category),
                 _ => a.name.cmp(&b.name), // Default sort by name
@@ -155,7 +257,12 @@ impl ProductService {
     }
 
     // Apply pagination to products
-    fn apply_pagination(&self, products: Vec<Product>, page: u32, limit: u32) -> (Vec<Product>, u64) {
+    fn apply_pagination(
+        &self,
+        products: Vec<Product>,
+        page: u32,
+        limit: u32,
+    ) -> (Vec<Product>, u64) {
         let total = products.len() as u64;
         let offset = ((page - 1) * limit) as usize;
         let end = std::cmp::min(offset + limit as usize, products.len());
@@ -173,7 +280,8 @@ impl ProductService {
 impl BackboneHttpHandler<Product> for ProductService {
     fn list(&self, request: ListRequest) -> Result<ApiResponse<Vec<Product>>> {
         let products = self.products.lock().unwrap();
-        let active_products: Vec<Product> = products.iter()
+        let active_products: Vec<Product> = products
+            .iter()
             .filter(|p| !p.is_deleted())
             .cloned()
             .collect();
@@ -206,7 +314,10 @@ impl BackboneHttpHandler<Product> for ProductService {
         println!("   Items per page: {}", limit);
         println!("   Returned items: {}", paginated_products.len());
 
-        Ok(ApiResponse::success(paginated_products, Some("Products listed successfully".to_string())))
+        Ok(ApiResponse::success(
+            paginated_products,
+            Some("Products listed successfully".to_string()),
+        ))
     }
 
     // Simplified implementations for other methods
@@ -218,20 +329,32 @@ impl BackboneHttpHandler<Product> for ProductService {
         new_product.updated_at = chrono::Utc::now();
 
         products.push(new_product.clone());
-        Ok(ApiResponse::success(new_product, Some("Product created successfully".to_string())))
+        Ok(ApiResponse::success(
+            new_product,
+            Some("Product created successfully".to_string()),
+        ))
     }
 
     fn get_by_id(&self, id: &Uuid) -> Result<ApiResponse<Product>> {
         let products = self.products.lock().unwrap();
-        match products.iter().find(|product| product.id == *id && !product.is_deleted()) {
-            Some(product) => Ok(ApiResponse::success(product.clone(), Some("Product found".to_string()))),
+        match products
+            .iter()
+            .find(|product| product.id == *id && !product.is_deleted())
+        {
+            Some(product) => Ok(ApiResponse::success(
+                product.clone(),
+                Some("Product found".to_string()),
+            )),
             None => Ok(ApiResponse::error("Product not found".to_string())),
         }
     }
 
     fn update(&self, id: &Uuid, request: Product) -> Result<ApiResponse<Product>> {
         let mut products = self.products.lock().unwrap();
-        match products.iter_mut().find(|product| product.id == *id && !product.is_deleted()) {
+        match products
+            .iter_mut()
+            .find(|product| product.id == *id && !product.is_deleted())
+        {
             Some(product) => {
                 product.name = request.name;
                 product.category = request.category;
@@ -239,46 +362,88 @@ impl BackboneHttpHandler<Product> for ProductService {
                 product.stock = request.stock;
                 product.rating = request.rating;
                 product.updated_at = chrono::Utc::now();
-                Ok(ApiResponse::success(product.clone(), Some("Product updated successfully".to_string())))
-            },
+                Ok(ApiResponse::success(
+                    product.clone(),
+                    Some("Product updated successfully".to_string()),
+                ))
+            }
             None => Ok(ApiResponse::error("Product not found".to_string())),
         }
     }
 
-    fn partial_update(&self, id: &Uuid, fields: HashMap<String, serde_json::Value>) -> Result<ApiResponse<Product>> {
+    fn partial_update(
+        &self,
+        id: &Uuid,
+        fields: HashMap<String, serde_json::Value>,
+    ) -> Result<ApiResponse<Product>> {
         let mut products = self.products.lock().unwrap();
-        match products.iter_mut().find(|product| product.id == *id && !product.is_deleted()) {
+        match products
+            .iter_mut()
+            .find(|product| product.id == *id && !product.is_deleted())
+        {
             Some(product) => {
                 for (field, value) in fields {
                     match field.as_str() {
-                        "name" => if let Some(s) = value.as_str() { product.name = s.to_string(); },
-                        "category" => if let Some(s) = value.as_str() { product.category = s.to_string(); },
-                        "price" => if let Some(n) = value.as_f64() { product.price = n; },
-                        "stock" => if let Some(n) = value.as_i64() { product.stock = n as i32; },
-                        "rating" => if let Some(n) = value.as_f64() { product.rating = n as f32; },
+                        "name" => {
+                            if let Some(s) = value.as_str() {
+                                product.name = s.to_string();
+                            }
+                        }
+                        "category" => {
+                            if let Some(s) = value.as_str() {
+                                product.category = s.to_string();
+                            }
+                        }
+                        "price" => {
+                            if let Some(n) = value.as_f64() {
+                                product.price = n;
+                            }
+                        }
+                        "stock" => {
+                            if let Some(n) = value.as_i64() {
+                                product.stock = n as i32;
+                            }
+                        }
+                        "rating" => {
+                            if let Some(n) = value.as_f64() {
+                                product.rating = n as f32;
+                            }
+                        }
                         _ => return Ok(ApiResponse::error(format!("Invalid field: {}", field))),
                     }
                 }
                 product.updated_at = chrono::Utc::now();
-                Ok(ApiResponse::success(product.clone(), Some("Product partially updated".to_string())))
-            },
+                Ok(ApiResponse::success(
+                    product.clone(),
+                    Some("Product partially updated".to_string()),
+                ))
+            }
             None => Ok(ApiResponse::error("Product not found".to_string())),
         }
     }
 
     fn soft_delete(&self, id: &Uuid) -> Result<ApiResponse<()>> {
         let mut products = self.products.lock().unwrap();
-        match products.iter_mut().find(|product| product.id == *id && !product.is_deleted()) {
+        match products
+            .iter_mut()
+            .find(|product| product.id == *id && !product.is_deleted())
+        {
             Some(product) => {
                 product.deleted_at = Some(chrono::Utc::now());
                 product.updated_at = chrono::Utc::now();
-                Ok(ApiResponse::success((), Some("Product deleted successfully".to_string())))
-            },
+                Ok(ApiResponse::success(
+                    (),
+                    Some("Product deleted successfully".to_string()),
+                ))
+            }
             None => Ok(ApiResponse::error("Product not found".to_string())),
         }
     }
 
-    fn bulk_create(&self, request: BulkCreateRequest<Product>) -> Result<ApiResponse<BulkResponse<Product>>> {
+    fn bulk_create(
+        &self,
+        request: BulkCreateRequest<Product>,
+    ) -> Result<ApiResponse<BulkResponse<Product>>> {
         let mut products = self.products.lock().unwrap();
         let mut created_products = Vec::new();
 
@@ -298,21 +463,30 @@ impl BackboneHttpHandler<Product> for ProductService {
             errors: Vec::new(),
         };
 
-        Ok(ApiResponse::success(response, Some("Bulk create completed".to_string())))
+        Ok(ApiResponse::success(
+            response,
+            Some("Bulk create completed".to_string()),
+        ))
     }
 
     fn upsert(&self, request: UpsertRequest<Product>) -> Result<ApiResponse<Product>> {
         let mut products = self.products.lock().unwrap();
         let product = request.entity;
 
-        if let Some(existing_product) = products.iter_mut().find(|p| p.name == product.name && !p.is_deleted()) {
+        if let Some(existing_product) = products
+            .iter_mut()
+            .find(|p| p.name == product.name && !p.is_deleted())
+        {
             // Update existing product
             existing_product.category = product.category;
             existing_product.price = product.price;
             existing_product.stock = product.stock;
             existing_product.rating = product.rating;
             existing_product.updated_at = chrono::Utc::now();
-            Ok(ApiResponse::success(existing_product.clone(), Some("Product updated".to_string())))
+            Ok(ApiResponse::success(
+                existing_product.clone(),
+                Some("Product updated".to_string()),
+            ))
         } else if request.create_if_not_exists {
             // Create new product
             let mut new_product = product;
@@ -320,30 +494,45 @@ impl BackboneHttpHandler<Product> for ProductService {
             new_product.created_at = chrono::Utc::now();
             new_product.updated_at = chrono::Utc::now();
             products.push(new_product.clone());
-            Ok(ApiResponse::success(new_product, Some("Product created".to_string())))
+            Ok(ApiResponse::success(
+                new_product,
+                Some("Product created".to_string()),
+            ))
         } else {
-            Ok(ApiResponse::error("Product not found and create_if_not_exists is false".to_string()))
+            Ok(ApiResponse::error(
+                "Product not found and create_if_not_exists is false".to_string(),
+            ))
         }
     }
 
     fn list_deleted(&self, _request: ListRequest) -> Result<ApiResponse<Vec<Product>>> {
         let products = self.products.lock().unwrap();
-        let deleted_products: Vec<Product> = products.iter()
+        let deleted_products: Vec<Product> = products
+            .iter()
             .filter(|product| product.is_deleted())
             .cloned()
             .collect();
 
-        Ok(ApiResponse::success(deleted_products, Some("Deleted products listed".to_string())))
+        Ok(ApiResponse::success(
+            deleted_products,
+            Some("Deleted products listed".to_string()),
+        ))
     }
 
     fn restore(&self, id: &Uuid) -> Result<ApiResponse<Product>> {
         let mut products = self.products.lock().unwrap();
-        match products.iter_mut().find(|product| product.id == *id && product.is_deleted()) {
+        match products
+            .iter_mut()
+            .find(|product| product.id == *id && product.is_deleted())
+        {
             Some(product) => {
                 product.deleted_at = None;
                 product.updated_at = chrono::Utc::now();
-                Ok(ApiResponse::success(product.clone(), Some("Product restored successfully".to_string())))
-            },
+                Ok(ApiResponse::success(
+                    product.clone(),
+                    Some("Product restored successfully".to_string()),
+                ))
+            }
             None => Ok(ApiResponse::error("Deleted product not found".to_string())),
         }
     }
@@ -354,13 +543,19 @@ impl BackboneHttpHandler<Product> for ProductService {
         products.retain(|product| !product.is_deleted());
         let deleted_count = original_len - products.len();
 
-        Ok(ApiResponse::success((), Some(format!("Permanently deleted {} products", deleted_count))))
+        Ok(ApiResponse::success(
+            (),
+            Some(format!("Permanently deleted {} products", deleted_count)),
+        ))
     }
 
     fn get_deleted_by_id(&self, id: &Uuid) -> Result<ApiResponse<Product>> {
         let products = self.products.lock().unwrap();
         match products.iter().find(|p| p.id == *id && p.is_deleted()) {
-            Some(product) => Ok(ApiResponse::success(product.clone(), Some("Deleted product found".to_string()))),
+            Some(product) => Ok(ApiResponse::success(
+                product.clone(),
+                Some("Deleted product found".to_string()),
+            )),
             None => Ok(ApiResponse::error("Deleted product not found".to_string())),
         }
     }
@@ -382,7 +577,13 @@ fn demonstrate_advanced_pagination(service: &ProductService) -> Result<()> {
     let result = service.list(basic_request)?;
     let products = result.data.unwrap();
     for (i, product) in products.iter().enumerate() {
-        println!("   {}. {} - {} (${})", i + 1, product.name, product.category, product.price);
+        println!(
+            "   {}. {} - {} (${})",
+            i + 1,
+            product.name,
+            product.category,
+            product.price
+        );
     }
 
     // Example 2: Sort by price (highest first)
@@ -416,7 +617,10 @@ fn demonstrate_advanced_pagination(service: &ProductService) -> Result<()> {
     let products = result.data.unwrap();
     println!("   Electronics products:");
     for product in products {
-        println!("   - {} - ${:.2} (Rating: {:.1})", product.name, product.price, product.rating);
+        println!(
+            "   - {} - ${:.2} (Rating: {:.1})",
+            product.name, product.price, product.rating
+        );
     }
 
     // Example 4: Filter by price range
@@ -472,7 +676,10 @@ fn demonstrate_advanced_pagination(service: &ProductService) -> Result<()> {
     let products = result.data.unwrap();
     println!("   Highly rated products (4.5+):");
     for product in products {
-        println!("   - {} - {:.1}⭐ ({})", product.name, product.rating, product.category);
+        println!(
+            "   - {} - {:.1}⭐ ({})",
+            product.name, product.rating, product.category
+        );
     }
 
     // Example 7: Search functionality
@@ -490,7 +697,10 @@ fn demonstrate_advanced_pagination(service: &ProductService) -> Result<()> {
     let products = result.data.unwrap();
     println!("   Search results for 'desk':");
     for product in products {
-        println!("   - {} - {} (${})", product.name, product.category, product.price);
+        println!(
+            "   - {} - {} (${})",
+            product.name, product.category, product.price
+        );
     }
 
     // Example 8: Complex filtering with multiple criteria
@@ -510,8 +720,10 @@ fn demonstrate_advanced_pagination(service: &ProductService) -> Result<()> {
     let products = result.data.unwrap();
     println!("   Premium electronics in stock:");
     for product in products {
-        println!("   - {} - {:.1}⭐ - ${:.2} - {} units",
-                 product.name, product.rating, product.price, product.stock);
+        println!(
+            "   - {} - {:.1}⭐ - ${:.2} - {} units",
+            product.name, product.rating, product.price, product.stock
+        );
     }
 
     // Example 9: Navigate through pages
@@ -538,7 +750,8 @@ fn demonstrate_advanced_pagination(service: &ProductService) -> Result<()> {
         }
 
         page_num += 1;
-        if page_num > 3 { // Limit to avoid too much output
+        if page_num > 3 {
+            // Limit to avoid too much output
             println!("     ... (and more pages)");
             break;
         }

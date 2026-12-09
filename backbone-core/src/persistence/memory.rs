@@ -84,10 +84,7 @@ where
 
     /// Create a repository with initial data
     pub fn with_data(entities: Vec<E>) -> Self {
-        let store: HashMap<String, E> = entities
-            .into_iter()
-            .map(|e| (e.entity_id(), e))
-            .collect();
+        let store: HashMap<String, E> = entities.into_iter().map(|e| (e.entity_id(), e)).collect();
 
         Self {
             store: RwLock::new(store),
@@ -465,7 +462,11 @@ mod tests {
         // Soft delete
         assert!(repo.soft_delete(&id).await.unwrap());
         assert!(repo.find_by_id(&id).await.unwrap().is_none());
-        assert!(repo.find_by_id_including_deleted(&id).await.unwrap().is_some());
+        assert!(repo
+            .find_by_id_including_deleted(&id)
+            .await
+            .unwrap()
+            .is_some());
 
         // Restore
         let restored = repo.restore(&id).await.unwrap();
@@ -477,7 +478,11 @@ mod tests {
     async fn pages_follow_id_order_so_no_entity_repeats_or_is_skipped() {
         let repo = InMemoryRepository::<TestEntity>::new();
         let created = repo
-            .bulk_create((0..23).map(|i| TestEntity::new(&format!("e{i}"), i)).collect())
+            .bulk_create(
+                (0..23)
+                    .map(|i| TestEntity::new(&format!("e{i}"), i))
+                    .collect(),
+            )
             .await
             .unwrap();
         for e in created.iter().step_by(3) {
@@ -487,8 +492,22 @@ mod tests {
         let mut active = Vec::new();
         let mut trash = Vec::new();
         for page in 1..=6 {
-            active.extend(repo.list(page, 4).await.unwrap().0.into_iter().map(|e| e.id));
-            trash.extend(repo.list_deleted(page, 4).await.unwrap().0.into_iter().map(|e| e.id));
+            active.extend(
+                repo.list(page, 4)
+                    .await
+                    .unwrap()
+                    .0
+                    .into_iter()
+                    .map(|e| e.id),
+            );
+            trash.extend(
+                repo.list_deleted(page, 4)
+                    .await
+                    .unwrap()
+                    .0
+                    .into_iter()
+                    .map(|e| e.id),
+            );
         }
         for (what, ids, want) in [("active", active, 15), ("trash", trash, 8)] {
             assert_eq!(ids.len(), want, "{what}: every entity appears once");

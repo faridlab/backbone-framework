@@ -177,24 +177,21 @@ pub fn create_log_entry(
         span_id,
         trace_id,
         request_id: None, // Would be extracted from span fields
-        user_id: None,   // Would be extracted from span fields
+        user_id: None,    // Would be extracted from span fields
         fields: HashMap::new(),
     }
 }
 
 /// Get hostname safely
 fn get_hostname() -> String {
-    std::env::var("HOSTNAME")
-        .unwrap_or_else(|_| "localhost".to_string())
+    std::env::var("HOSTNAME").unwrap_or_else(|_| "localhost".to_string())
 }
 
 /// Format timestamp as ISO 8601
 fn format_timestamp(time: SystemTime) -> String {
     use std::time::UNIX_EPOCH;
 
-    let duration = time
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default();
+    let duration = time.duration_since(UNIX_EPOCH).unwrap_or_default();
 
     let secs = duration.as_secs();
     let millis = duration.as_millis();
@@ -243,12 +240,11 @@ pub fn init_structured_logging(
     environment: &str,
     log_level: &str,
 ) -> Result<LogBuffer, LoggingError> {
-    use tracing_subscriber::{Registry, EnvFilter, layer::SubscriberExt};
     use tracing_subscriber::fmt;
     use tracing_subscriber::Layer;
+    use tracing_subscriber::{layer::SubscriberExt, EnvFilter, Registry};
 
-    let filter = EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| EnvFilter::new(log_level));
+    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(log_level));
 
     if config.json_format {
         // JSON formatter for production
@@ -262,9 +258,7 @@ pub fn init_structured_logging(
             .with_span_events(fmt::format::FmtSpan::CLOSE)
             .boxed();
 
-        let subscriber = Registry::default()
-            .with(filter)
-            .with(json_layer);
+        let subscriber = Registry::default().with(filter).with(json_layer);
 
         tracing::subscriber::set_global_default(subscriber)
             .map_err(|e| LoggingError::SetupError(e.to_string()))?;
@@ -276,9 +270,7 @@ pub fn init_structured_logging(
             .with_span_events(fmt::format::FmtSpan::CLOSE)
             .boxed();
 
-        let subscriber = Registry::default()
-            .with(filter)
-            .with(fmt_layer);
+        let subscriber = Registry::default().with(filter).with(fmt_layer);
 
         tracing::subscriber::set_global_default(subscriber)
             .map_err(|e| LoggingError::SetupError(e.to_string()))?;
@@ -307,10 +299,13 @@ pub fn get_aggregated_logs(buffer: &LogBuffer) -> Vec<LogEntry> {
 pub fn create_request_id() -> String {
     use std::time::SystemTime;
     // Simple nanosecond-based ID
-    format!("{:x}", SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_nanos())
+    format!(
+        "{:x}",
+        SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos()
+    )
 }
 
 /// Request ID extension for tracing spans

@@ -1,6 +1,6 @@
 //! Filter condition: a single WHERE clause component
 
-use super::types::{FilterOperator, FilterValue, FilterLogical};
+use super::types::{FilterLogical, FilterOperator, FilterValue};
 
 /// A single filter condition
 #[derive(Debug, Clone)]
@@ -8,8 +8,8 @@ pub struct FilterCondition {
     pub field: String,
     pub operator: FilterOperator,
     pub value: FilterValue,
-    pub logical: FilterLogical,  // AND or OR
-    pub column_type: Option<String>,  // For casting (e.g., "user_status")
+    pub logical: FilterLogical,      // AND or OR
+    pub column_type: Option<String>, // For casting (e.g., "user_status")
 }
 
 impl FilterCondition {
@@ -92,13 +92,14 @@ impl FilterCondition {
             }
             FilterOperator::In => {
                 let placeholders: Vec<String> = match &self.value {
-                    FilterValue::Multiple(values) => {
-                        values.iter().map(|_| {
+                    FilterValue::Multiple(values) => values
+                        .iter()
+                        .map(|_| {
                             let p = format!("${}", param_idx);
                             *param_idx += 1;
                             p
-                        }).collect()
-                    }
+                        })
+                        .collect(),
                     _ => vec![format!("${}", {
                         let p = *param_idx;
                         *param_idx += 1;
@@ -110,13 +111,14 @@ impl FilterCondition {
             }
             FilterOperator::NotIn => {
                 let placeholders: Vec<String> = match &self.value {
-                    FilterValue::Multiple(values) => {
-                        values.iter().map(|_| {
+                    FilterValue::Multiple(values) => values
+                        .iter()
+                        .map(|_| {
                             let p = format!("${}", param_idx);
                             *param_idx += 1;
                             p
-                        }).collect()
-                    }
+                        })
+                        .collect(),
                     _ => vec![format!("${}", {
                         let p = *param_idx;
                         *param_idx += 1;
@@ -127,7 +129,11 @@ impl FilterCondition {
                 format!("{} {} ({})", self.field, self.operator.as_sql(), list)
             }
             FilterOperator::Between | FilterOperator::NotBetween => {
-                let cast = self.column_type.as_ref().map(|t| format!("::{t}")).unwrap_or_default();
+                let cast = self
+                    .column_type
+                    .as_ref()
+                    .map(|t| format!("::{t}"))
+                    .unwrap_or_default();
                 let result = format!(
                     "{} {} ${}{cast} AND ${}{cast}",
                     self.field,
@@ -161,7 +167,13 @@ impl FilterCondition {
             _ => {
                 // Standard operator with type casting if specified
                 let result = if let Some(col_type) = &self.column_type {
-                    format!("{} {} ${}::{}", self.field, self.operator.as_sql(), param_idx, col_type)
+                    format!(
+                        "{} {} ${}::{}",
+                        self.field,
+                        self.operator.as_sql(),
+                        param_idx,
+                        col_type
+                    )
                 } else {
                     format!("{} {} ${}", self.field, self.operator.as_sql(), param_idx)
                 };
@@ -189,47 +201,35 @@ impl FilterCondition {
     pub fn get_params(&self) -> Vec<String> {
         match &self.operator {
             FilterOperator::IsNull | FilterOperator::IsNotNull => vec![],
-            FilterOperator::In | FilterOperator::NotIn => {
-                match &self.value {
-                    FilterValue::Multiple(values) => values.clone(),
-                    FilterValue::Single(v) => vec![v.clone()],
-                    FilterValue::Null => vec![],
-                }
-            }
-            FilterOperator::Between | FilterOperator::NotBetween => {
-                match &self.value {
-                    FilterValue::Multiple(v) if v.len() >= 2 => vec![v[0].clone(), v[1].clone()],
-                    _ => vec![],
-                }
-            }
-            FilterOperator::Contains | FilterOperator::NotContains => {
-                match &self.value {
-                    FilterValue::Single(v) => vec![format!("%{}%", v)],
-                    FilterValue::Multiple(v) => v.iter().map(|s| format!("%{}%", s)).collect(),
-                    FilterValue::Null => vec!["%%".to_string()],
-                }
-            }
-            FilterOperator::StartsWith => {
-                match &self.value {
-                    FilterValue::Single(v) => vec![format!("{}%", v)],
-                    FilterValue::Multiple(v) => v.iter().map(|s| format!("{}%", s)).collect(),
-                    FilterValue::Null => vec!["%".to_string()],
-                }
-            }
-            FilterOperator::EndsWith => {
-                match &self.value {
-                    FilterValue::Single(v) => vec![format!("%{}", v)],
-                    FilterValue::Multiple(v) => v.iter().map(|s| format!("%{}", s)).collect(),
-                    FilterValue::Null => vec!["%".to_string()],
-                }
-            }
-            _ => {
-                match &self.value {
-                    FilterValue::Single(v) => vec![v.clone()],
-                    FilterValue::Multiple(v) => vec![v.first().cloned().unwrap_or_default()],
-                    FilterValue::Null => vec![],
-                }
-            }
+            FilterOperator::In | FilterOperator::NotIn => match &self.value {
+                FilterValue::Multiple(values) => values.clone(),
+                FilterValue::Single(v) => vec![v.clone()],
+                FilterValue::Null => vec![],
+            },
+            FilterOperator::Between | FilterOperator::NotBetween => match &self.value {
+                FilterValue::Multiple(v) if v.len() >= 2 => vec![v[0].clone(), v[1].clone()],
+                _ => vec![],
+            },
+            FilterOperator::Contains | FilterOperator::NotContains => match &self.value {
+                FilterValue::Single(v) => vec![format!("%{}%", v)],
+                FilterValue::Multiple(v) => v.iter().map(|s| format!("%{}%", s)).collect(),
+                FilterValue::Null => vec!["%%".to_string()],
+            },
+            FilterOperator::StartsWith => match &self.value {
+                FilterValue::Single(v) => vec![format!("{}%", v)],
+                FilterValue::Multiple(v) => v.iter().map(|s| format!("{}%", s)).collect(),
+                FilterValue::Null => vec!["%".to_string()],
+            },
+            FilterOperator::EndsWith => match &self.value {
+                FilterValue::Single(v) => vec![format!("%{}", v)],
+                FilterValue::Multiple(v) => v.iter().map(|s| format!("%{}", s)).collect(),
+                FilterValue::Null => vec!["%".to_string()],
+            },
+            _ => match &self.value {
+                FilterValue::Single(v) => vec![v.clone()],
+                FilterValue::Multiple(v) => vec![v.first().cloned().unwrap_or_default()],
+                FilterValue::Null => vec![],
+            },
         }
     }
 }
@@ -265,11 +265,17 @@ mod in_cast_tests {
         let c = cond(FilterOperator::Between, Some("timestamptz"));
         let mut idx = 3;
         let sql = c.build_sql_without_prefix(&mut idx);
-        assert_eq!(sql, "employee_id BETWEEN $3::timestamptz AND $4::timestamptz");
+        assert_eq!(
+            sql,
+            "employee_id BETWEEN $3::timestamptz AND $4::timestamptz"
+        );
         assert_eq!(idx, 5);
         let c = cond(FilterOperator::NotBetween, None);
         let mut idx = 1;
-        assert_eq!(c.build_sql_without_prefix(&mut idx), "employee_id NOT BETWEEN $1 AND $2");
+        assert_eq!(
+            c.build_sql_without_prefix(&mut idx),
+            "employee_id NOT BETWEEN $1 AND $2"
+        );
     }
 
     #[test]

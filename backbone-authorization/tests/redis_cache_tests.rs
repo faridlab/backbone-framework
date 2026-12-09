@@ -7,7 +7,7 @@
 
 use backbone_authorization::cache::PermissionCacheBackend;
 use backbone_authorization::redis_cache::RedisPermissionCache;
-use backbone_authorization::types::{Permission, UserAction, RoleAction};
+use backbone_authorization::types::{Permission, RoleAction, UserAction};
 use std::collections::HashSet;
 
 const REDIS_URL: &str = "redis://localhost:6379";

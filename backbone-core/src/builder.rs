@@ -4,11 +4,11 @@
 //! using the Builder pattern, allowing modules to be composed and configured
 //! in a clean, type-safe manner.
 
-use std::collections::HashMap;
-use std::sync::Arc;
+use anyhow::Result;
 use async_trait::async_trait;
 use axum::Router;
-use anyhow::Result;
+use std::collections::HashMap;
+use std::sync::Arc;
 
 #[cfg(feature = "database")]
 use sqlx::PgPool;
@@ -216,9 +216,9 @@ impl Application {
     /// app.run("0.0.0.0:3000").await?;
     /// ```
     pub async fn run(self, addr: &str) -> ModuleResult<()> {
-        let listener = tokio::net::TcpListener::bind(addr)
-            .await
-            .map_err(|e| ModuleError::InitializationFailed(format!("Failed to bind to {}: {}", addr, e)))?;
+        let listener = tokio::net::TcpListener::bind(addr).await.map_err(|e| {
+            ModuleError::InitializationFailed(format!("Failed to bind to {}: {}", addr, e))
+        })?;
 
         tracing::info!("Starting server on {}", addr);
 
@@ -253,9 +253,9 @@ impl Application {
     where
         F: std::future::Future<Output = ()> + Send + 'static,
     {
-        let listener = tokio::net::TcpListener::bind(addr)
-            .await
-            .map_err(|e| ModuleError::InitializationFailed(format!("Failed to bind to {}: {}", addr, e)))?;
+        let listener = tokio::net::TcpListener::bind(addr).await.map_err(|e| {
+            ModuleError::InitializationFailed(format!("Failed to bind to {}: {}", addr, e))
+        })?;
 
         tracing::info!("Starting server on {} (with graceful shutdown)", addr);
 
@@ -456,8 +456,7 @@ mod tests {
             version: "1.0.0",
         };
 
-        let builder = ApplicationBuilder::new()
-            .with_module(module);
+        let builder = ApplicationBuilder::new().with_module(module);
 
         let app = builder.build().await;
         assert!(app.is_ok());

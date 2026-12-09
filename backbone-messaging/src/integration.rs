@@ -62,7 +62,9 @@ use uuid::Uuid;
 ///     fn occurred_at(&self) -> DateTime<Utc> { self.occurred_at }
 /// }
 /// ```
-pub trait IntegrationEvent: Clone + Send + Sync + Serialize + for<'de> Deserialize<'de> + 'static {
+pub trait IntegrationEvent:
+    Clone + Send + Sync + Serialize + for<'de> Deserialize<'de> + 'static
+{
     /// Event type identifier using dot notation
     ///
     /// Format: `{source_context}.{aggregate}.{action}`

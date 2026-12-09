@@ -182,11 +182,10 @@ impl<E: Send + Sync, F: Fn(&E) -> &str + Send + Sync> FieldRule<E> for RequiredS
     fn validate(&self, entity: &E) -> Vec<ValidationError> {
         let value = (self.accessor)(entity);
         if value.trim().is_empty() {
-            vec![ValidationError::new(
-                self.field_name,
-                format!("{} is required", self.field_name),
-            )
-            .with_code("required")]
+            vec![
+                ValidationError::new(self.field_name, format!("{} is required", self.field_name))
+                    .with_code("required"),
+            ]
         } else {
             vec![]
         }
@@ -425,12 +424,25 @@ mod tests {
 
     #[test]
     fn regex_rule_validates_pattern() {
-        let rule = Regex::new("phone", |u: &User| u.name.as_str(), r"^\+\d{7,15}$", "must be E.164");
+        let rule = Regex::new(
+            "phone",
+            |u: &User| u.name.as_str(),
+            r"^\+\d{7,15}$",
+            "must be E.164",
+        );
 
-        let valid = User { name: "+628123456789".into(), age: 0, bio: None };
+        let valid = User {
+            name: "+628123456789".into(),
+            age: 0,
+            bio: None,
+        };
         assert!(rule.validate(&valid).is_empty(), "valid E.164 should pass");
 
-        let invalid = User { name: "no-plus".into(), age: 0, bio: None };
+        let invalid = User {
+            name: "no-plus".into(),
+            age: 0,
+            bio: None,
+        };
         let errors = rule.validate(&invalid);
         assert_eq!(errors.len(), 1);
         assert_eq!(errors[0].code.as_deref(), Some("pattern"));

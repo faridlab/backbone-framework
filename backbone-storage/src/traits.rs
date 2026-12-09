@@ -1,13 +1,12 @@
 //! Storage service traits
 
-use async_trait::async_trait;
 use crate::{
-    StorageResult, StorageFile, StorageConfig, StorageStats,
-    UploadOptions, DownloadOptions, PresignedUrlOptions, ByteRange,
-    types::EncryptionConfig,
+    types::EncryptionConfig, ByteRange, DownloadOptions, PresignedUrlOptions, StorageConfig,
+    StorageFile, StorageResult, StorageStats, UploadOptions,
 };
-use std::collections::HashMap;
+use async_trait::async_trait;
 use bytes::Bytes;
+use std::collections::HashMap;
 
 /// Generic storage service trait
 #[async_trait]
@@ -98,11 +97,7 @@ pub trait StorageService: Send + Sync {
     ) -> StorageResult<String>;
 
     /// Get file URL (public access or presigned)
-    async fn get_file_url(
-        &self,
-        path: &str,
-        expiry_seconds: Option<u64>,
-    ) -> StorageResult<String>;
+    async fn get_file_url(&self, path: &str, expiry_seconds: Option<u64>) -> StorageResult<String>;
 
     /// Update file metadata
     async fn update_metadata(
@@ -131,7 +126,11 @@ pub trait StorageService: Send + Sync {
 #[async_trait]
 pub trait StorageManager: Send + Sync {
     /// Create a new bucket/container
-    async fn create_bucket(&self, bucket_name: &str, config: Option<BucketConfig>) -> StorageResult<bool>;
+    async fn create_bucket(
+        &self,
+        bucket_name: &str,
+        config: Option<BucketConfig>,
+    ) -> StorageResult<bool>;
 
     /// Delete a bucket/container
     async fn delete_bucket(&self, bucket_name: &str, force: bool) -> StorageResult<bool>;

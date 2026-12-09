@@ -87,10 +87,10 @@ impl FilterOperator {
             FilterOperator::Like => "LIKE",
             FilterOperator::ILike => "ILIKE",
             FilterOperator::NotLike => "NOT LIKE",
-            FilterOperator::Contains => "LIKE",  // Wrapped in %...%
+            FilterOperator::Contains => "LIKE", // Wrapped in %...%
             FilterOperator::NotContains => "NOT LIKE",
-            FilterOperator::StartsWith => "LIKE",  // Wrapped in ...%
-            FilterOperator::EndsWith => "LIKE",    // Wrapped in %...
+            FilterOperator::StartsWith => "LIKE", // Wrapped in ...%
+            FilterOperator::EndsWith => "LIKE",   // Wrapped in %...
             FilterOperator::In => "IN",
             FilterOperator::NotIn => "NOT IN",
             FilterOperator::Between => "BETWEEN",

@@ -39,13 +39,13 @@
 pub mod redis;
 pub mod sqs;
 // pub mod rabbitmq; // Temporarily disabled due to implementation complexity
+pub mod compression;
+pub mod fifo;
+pub mod monitoring;
+pub mod queue_manager;
 pub mod rabbitmq_simple;
 pub mod traits;
 pub mod types;
-pub mod monitoring;
-pub mod compression;
-pub mod fifo;
-pub mod queue_manager;
 // pub mod validation; // Temporarily disabled due to struct mismatch
 // pub mod validation_utils;
 pub mod deduplication;
@@ -55,34 +55,34 @@ pub mod processor;
 #[cfg(test)]
 mod rabbitmq_tests; // RabbitMQ-specific tests
 
-pub use traits::*;
-pub use types::*;
 pub use redis::*;
 pub use sqs::*;
+pub use traits::*;
+pub use types::*;
 // pub use rabbitmq::*; // Temporarily disabled
 pub use rabbitmq_simple::*;
 // Export monitoring module items individually to avoid ambiguous re-exports
 pub use monitoring::{
-    QueueMetrics, QueueMonitorService, AlertEvent, AlertSeverity, AlertThresholds,
-    TimestampedValue, AlertCallback, ConsoleAlertCallback,
-    WebhookAlertCallback, MetricsReport
+    AlertCallback, AlertEvent, AlertSeverity, AlertThresholds, ConsoleAlertCallback, MetricsReport,
+    QueueMetrics, QueueMonitorService, TimestampedValue, WebhookAlertCallback,
 };
 
 // Export compression module items
 pub use compression::{
-    MessageCompressor, CompressionConfig, CompressionAlgorithm, CompressionStats,
-    CompressedMessageBuilder, utils as compression_utils
+    utils as compression_utils, CompressedMessageBuilder, CompressionAlgorithm, CompressionConfig,
+    CompressionStats, MessageCompressor,
 };
 
 // Export FIFO module items
 pub use fifo::{
-    FifoQueueService, FifoQueueServiceWrapper, FifoQueueConfig, FifoQueueStats,
-    MessageGroupStats, utils as fifo_utils, MessageVolume
+    utils as fifo_utils, FifoQueueConfig, FifoQueueService, FifoQueueServiceWrapper,
+    FifoQueueStats, MessageGroupStats, MessageVolume,
 };
 
 // Export queue manager module items
 pub use queue_manager::{
-    QueueManager, QueueConfig as QueueManagerConfig, QueueAdminService, MaintenanceAction, MaintenanceResult
+    MaintenanceAction, MaintenanceResult, QueueAdminService, QueueConfig as QueueManagerConfig,
+    QueueManager,
 };
 
 // Export health check types
@@ -96,19 +96,18 @@ pub use types::QueueHealthCheck;
 
 // Export deduplication module items
 pub use deduplication::{
-    MessageDeduplicator, DeduplicationConfig, DeduplicationStrategy, DeduplicationCache,
-    DeduplicationEntry, ProcessingStatus, ExactlyOnceRecord, ProcessingResult,
-    DeduplicationStats, DeduplicationCacheBackend, ExactlyOnceStorage,
-    MemoryDeduplicationCache, MemoryExactlyOnceStorage
+    DeduplicationCache, DeduplicationCacheBackend, DeduplicationConfig, DeduplicationEntry,
+    DeduplicationStats, DeduplicationStrategy, ExactlyOnceRecord, ExactlyOnceStorage,
+    MemoryDeduplicationCache, MemoryExactlyOnceStorage, MessageDeduplicator, ProcessingResult,
+    ProcessingStatus,
 };
 
 // Export processor module items
 pub use processor::{
-    MessageProcessor, ProcessingOutcome, ProcessedMessage, BatchProcessingResult,
-    ProcessingContext, BatchContext, BatchConfig, BatchTimeoutPolicy, RetryConfig,
-    RetryPolicy, RetryHandler, ProcessorStats, BatchingProcessor, SimpleMessageProcessor
+    BatchConfig, BatchContext, BatchProcessingResult, BatchTimeoutPolicy, BatchingProcessor,
+    MessageProcessor, ProcessedMessage, ProcessingContext, ProcessingOutcome, ProcessorStats,
+    RetryConfig, RetryHandler, RetryPolicy, SimpleMessageProcessor,
 };
-
 
 /// Queue module version
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -251,8 +250,7 @@ impl QueueBackend {
 }
 
 /// Queue statistics
-#[derive(Debug, Clone)]
-#[derive(Default)]
+#[derive(Debug, Clone, Default)]
 pub struct QueueStats {
     /// Total number of messages in queue
     pub total_messages: u64,
@@ -287,7 +285,6 @@ pub struct QueueStats {
     /// Backend-specific statistics
     pub backend_stats: std::collections::HashMap<String, serde_json::Value>,
 }
-
 
 impl QueueStats {
     /// Calculate success rate

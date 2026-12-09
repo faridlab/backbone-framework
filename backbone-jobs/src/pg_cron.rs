@@ -23,7 +23,9 @@ impl PgCronManager {
         sqlx::query("CREATE EXTENSION IF NOT EXISTS pg_cron")
             .execute(&self.pool)
             .await
-            .map_err(|e| JobError::pg_cron(&format!("Failed to create pg_cron extension: {}", e)))?;
+            .map_err(|e| {
+                JobError::pg_cron(&format!("Failed to create pg_cron extension: {}", e))
+            })?;
 
         // Create custom cron job table for our application
         sqlx::query(
@@ -43,11 +45,13 @@ impl PgCronManager {
 
             CREATE INDEX IF NOT EXISTS idx_backbone_cron_jobs_active ON backbone_cron_jobs(active);
             CREATE INDEX IF NOT EXISTS idx_backbone_cron_jobs_name ON backbone_cron_jobs(name);
-            "#
+            "#,
         )
         .execute(&self.pool)
         .await
-        .map_err(|e| JobError::pg_cron(&format!("Failed to create backbone_cron_jobs table: {}", e)))?;
+        .map_err(|e| {
+            JobError::pg_cron(&format!("Failed to create backbone_cron_jobs table: {}", e))
+        })?;
 
         Ok(())
     }
@@ -68,7 +72,7 @@ impl PgCronManager {
                 job_metadata = EXCLUDED.job_metadata,
                 updated_at = NOW()
             RETURNING id
-            "#
+            "#,
         )
         .bind(job.id.as_str())
         .bind(&job.name)
@@ -80,7 +84,9 @@ impl PgCronManager {
         .map_err(|e| JobError::pg_cron(&format!("Failed to insert backbone cron job: {}", e)))?;
 
         // Create the actual pg_cron job
-        let cron_job_id = self.create_pg_cron_job(&job.cron_expression, &command).await?;
+        let cron_job_id = self
+            .create_pg_cron_job(&job.cron_expression, &command)
+            .await?;
 
         Ok(cron_job_id)
     }
@@ -121,29 +127,35 @@ impl PgCronManager {
             .bind(job_id.as_str())
             .execute(&self.pool)
             .await
-            .map_err(|e| JobError::pg_cron(&format!("Failed to delete backbone cron job: {}", e)))?;
+            .map_err(|e| {
+                JobError::pg_cron(&format!("Failed to delete backbone cron job: {}", e))
+            })?;
 
         Ok(())
     }
 
     /// Enable a pg_cron job
     pub async fn enable_cron_job(&self, job_id: &crate::types::JobId) -> JobResult<()> {
-        sqlx::query("UPDATE backbone_cron_jobs SET active = true, updated_at = NOW() WHERE id = $1")
-            .bind(job_id.as_str())
-            .execute(&self.pool)
-            .await
-            .map_err(|e| JobError::pg_cron(&format!("Failed to enable cron job: {}", e)))?;
+        sqlx::query(
+            "UPDATE backbone_cron_jobs SET active = true, updated_at = NOW() WHERE id = $1",
+        )
+        .bind(job_id.as_str())
+        .execute(&self.pool)
+        .await
+        .map_err(|e| JobError::pg_cron(&format!("Failed to enable cron job: {}", e)))?;
 
         Ok(())
     }
 
     /// Disable a pg_cron job
     pub async fn disable_cron_job(&self, job_id: &crate::types::JobId) -> JobResult<()> {
-        sqlx::query("UPDATE backbone_cron_jobs SET active = false, updated_at = NOW() WHERE id = $1")
-            .bind(job_id.as_str())
-            .execute(&self.pool)
-            .await
-            .map_err(|e| JobError::pg_cron(&format!("Failed to disable cron job: {}", e)))?;
+        sqlx::query(
+            "UPDATE backbone_cron_jobs SET active = false, updated_at = NOW() WHERE id = $1",
+        )
+        .bind(job_id.as_str())
+        .execute(&self.pool)
+        .await
+        .map_err(|e| JobError::pg_cron(&format!("Failed to disable cron job: {}", e)))?;
 
         Ok(())
     }
@@ -165,7 +177,7 @@ impl PgCronManager {
             FROM backbone_cron_jobs bcj
             LEFT JOIN cron.job cj ON cj.command = bcj.command
             ORDER BY bcj.created_at
-            "#
+            "#,
         )
         .fetch_all(&self.pool)
         .await
@@ -196,10 +208,11 @@ impl PgCronManager {
             .await
             .map_err(|e| JobError::pg_cron(&format!("Failed to get total jobs: {}", e)))?;
 
-        let active_jobs: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM backbone_cron_jobs WHERE active = true")
-            .fetch_one(&self.pool)
-            .await
-            .map_err(|e| JobError::pg_cron(&format!("Failed to get active jobs: {}", e)))?;
+        let active_jobs: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM backbone_cron_jobs WHERE active = true")
+                .fetch_one(&self.pool)
+                .await
+                .map_err(|e| JobError::pg_cron(&format!("Failed to get active jobs: {}", e)))?;
 
         let pg_cron_jobs: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM cron.job")
             .fetch_one(&self.pool)
@@ -220,8 +233,12 @@ impl PgCronManager {
         let mut removed = 0;
 
         let pg_cron_jobs = self.list_cron_jobs().await?;
-        let pg_job_ids: std::collections::HashSet<String> = pg_cron_jobs.iter().map(|j| j.id.clone()).collect();
-        let backbone_job_ids: std::collections::HashSet<String> = backbone_jobs.iter().map(|j| j.id.as_str().to_string()).collect();
+        let pg_job_ids: std::collections::HashSet<String> =
+            pg_cron_jobs.iter().map(|j| j.id.clone()).collect();
+        let backbone_job_ids: std::collections::HashSet<String> = backbone_jobs
+            .iter()
+            .map(|j| j.id.as_str().to_string())
+            .collect();
 
         // Create or update jobs that exist in backbone but not in pg_cron
         for job in backbone_jobs {
@@ -241,7 +258,8 @@ impl PgCronManager {
 
         // Remove jobs that exist in pg_cron but not in backbone
         for job_id in pg_job_ids.difference(&backbone_job_ids) {
-            self.remove_cron_job(&crate::types::JobId::parse(job_id)).await?;
+            self.remove_cron_job(&crate::types::JobId::parse(job_id))
+                .await?;
             removed += 1;
         }
 

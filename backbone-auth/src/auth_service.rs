@@ -1,18 +1,24 @@
 //! Authentication service implementation
 
+use crate::jwt::{Claims, JwtAlgorithm, JwtService, KeyRotationConfig};
+use crate::traits::{
+    AuthRequest, AuthResultEnhanced, RefreshTokenClaims, SecurityFlags, SecurityService, User,
+    UserRepository,
+};
 use anyhow::Result;
-use uuid::Uuid;
-use std::sync::OnceLock;
-use std::time::{SystemTime, UNIX_EPOCH, Duration};
 use regex::Regex;
-use crate::jwt::{JwtService, Claims, KeyRotationConfig, JwtAlgorithm};
-use crate::traits::{UserRepository, SecurityService, SecurityFlags, RefreshTokenClaims, User, AuthRequest, AuthResultEnhanced};
+use std::sync::OnceLock;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use uuid::Uuid;
 
 /// Lazily-compiled email validation regex (compiled once, reused forever)
 fn email_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
-        #[allow(clippy::expect_used, reason = "a constant pattern, proven valid by the email tests")]
+        #[allow(
+            clippy::expect_used,
+            reason = "a constant pattern, proven valid by the email tests"
+        )]
         Regex::new(r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$")
             .expect("email regex is a valid constant pattern")
     })
@@ -54,28 +60,31 @@ pub struct AuthService {
 
 impl AuthService {
     pub fn new(config: AuthServiceConfig) -> anyhow::Result<Self> {
-        let jwt_service = match config.jwt_algorithm.unwrap_or(JwtAlgorithm::HS256) {
-            JwtAlgorithm::RS256 => {
-                let private_pem = config.rsa_private_key_pem.as_deref()
-                    .ok_or_else(|| anyhow::anyhow!("rsa_private_key_pem is required for RS256"))?;
-                let public_pem = config.rsa_public_key_pem.as_deref()
-                    .ok_or_else(|| anyhow::anyhow!("rsa_public_key_pem is required for RS256"))?;
-                match &config.key_rotation {
-                    Some(rotation_config) => {
-                        JwtService::with_rs256_rotation(private_pem, public_pem, rotation_config.clone())?
+        let jwt_service =
+            match config.jwt_algorithm.unwrap_or(JwtAlgorithm::HS256) {
+                JwtAlgorithm::RS256 => {
+                    let private_pem = config.rsa_private_key_pem.as_deref().ok_or_else(|| {
+                        anyhow::anyhow!("rsa_private_key_pem is required for RS256")
+                    })?;
+                    let public_pem = config.rsa_public_key_pem.as_deref().ok_or_else(|| {
+                        anyhow::anyhow!("rsa_public_key_pem is required for RS256")
+                    })?;
+                    match &config.key_rotation {
+                        Some(rotation_config) => JwtService::with_rs256_rotation(
+                            private_pem,
+                            public_pem,
+                            rotation_config.clone(),
+                        )?,
+                        None => JwtService::new_rs256(private_pem, public_pem)?,
                     }
-                    None => JwtService::new_rs256(private_pem, public_pem)?,
                 }
-            }
-            JwtAlgorithm::HS256 => {
-                match &config.key_rotation {
+                JwtAlgorithm::HS256 => match &config.key_rotation {
                     Some(rotation_config) => {
                         JwtService::with_rotation(&config.jwt_secret, rotation_config.clone())
                     }
                     None => JwtService::new(&config.jwt_secret),
-                }
-            }
-        };
+                },
+            };
         Ok(Self {
             jwt_service,
             config,
@@ -119,11 +128,24 @@ impl AuthService {
             return Err(e);
         }
 
-        security_service.check_rate_limit(&request.email, request.ip_address.as_deref()).await?;
+        security_service
+            .check_rate_limit(&request.email, request.ip_address.as_deref())
+            .await?;
 
-        let user = self.verify_user_credentials(&request, user_repository, security_service).await?;
-        let (security_flags, requires_2fa) = self.evaluate_security_context(&user, &request, security_service).await?;
-        self.finalize_auth(&user, &request, security_flags, requires_2fa, security_service).await
+        let user = self
+            .verify_user_credentials(&request, user_repository, security_service)
+            .await?;
+        let (security_flags, requires_2fa) = self
+            .evaluate_security_context(&user, &request, security_service)
+            .await?;
+        self.finalize_auth(
+            &user,
+            &request,
+            security_flags,
+            requires_2fa,
+            security_service,
+        )
+        .await
     }
 
     /// Steps 3-5: look up user, check account status, verify password.
@@ -145,7 +167,9 @@ impl AuthService {
 
         if !self.verify_password(&request.password, &user.password_hash)? {
             tracing::warn!(event = "auth.password_mismatch", user_id = %user.id, "Invalid password");
-            security_service.log_failed_auth_attempt(&user.id, request.ip_address.as_deref()).await?;
+            security_service
+                .log_failed_auth_attempt(&user.id, request.ip_address.as_deref())
+                .await?;
             return Err(anyhow::anyhow!("Invalid credentials"));
         }
 
@@ -160,7 +184,11 @@ impl AuthService {
         security_service: &dyn SecurityService,
     ) -> Result<(SecurityFlags, bool)> {
         let security_flags = security_service
-            .analyze_login_attempt(&user.id, &request.device_info, request.ip_address.as_deref())
+            .analyze_login_attempt(
+                &user.id,
+                &request.device_info,
+                request.ip_address.as_deref(),
+            )
             .await?;
 
         if security_flags.new_device {
@@ -190,7 +218,9 @@ impl AuthService {
 
         tracing::info!(event = "auth.tokens_generated", user_id = %user.id, has_refresh_token = refresh_token.is_some(), "Tokens generated");
 
-        security_service.log_successful_auth(&user.id, request.ip_address.as_deref()).await?;
+        security_service
+            .log_successful_auth(&user.id, request.ip_address.as_deref())
+            .await?;
 
         tracing::info!(
             event = "auth.success", user_id = %user.id, ip_address = ?request.ip_address,
@@ -201,7 +231,8 @@ impl AuthService {
             user_id: user.id,
             token,
             refresh_token,
-            expires_at: chrono::Utc::now() + chrono::Duration::hours(self.config.token_expiry_hours as i64),
+            expires_at: chrono::Utc::now()
+                + chrono::Duration::hours(self.config.token_expiry_hours as i64),
             requires_2fa,
             security_flags,
         })
@@ -246,8 +277,16 @@ impl AuthService {
     /// Check against common passwords list
     fn is_common_password(&self, password: &str) -> bool {
         let common_passwords = vec![
-            "password", "123456", "123456789", "qwerty", "abc123",
-            "password123", "admin", "letmein", "welcome", "monkey"
+            "password",
+            "123456",
+            "123456789",
+            "qwerty",
+            "abc123",
+            "password123",
+            "admin",
+            "letmein",
+            "welcome",
+            "monkey",
         ];
         common_passwords.contains(&password.to_lowercase().as_str())
     }
@@ -261,7 +300,9 @@ impl AuthService {
 
         let argon2 = Argon2::default();
 
-        Ok(argon2.verify_password(password.as_bytes(), &parsed_hash).is_ok())
+        Ok(argon2
+            .verify_password(password.as_bytes(), &parsed_hash)
+            .is_ok())
     }
 
     /// Check account status (active, suspended, locked, etc.)
@@ -271,7 +312,9 @@ impl AuthService {
         }
 
         if user.is_locked {
-            return Err(anyhow::anyhow!("Account is locked. Please contact support."));
+            return Err(anyhow::anyhow!(
+                "Account is locked. Please contact support."
+            ));
         }
 
         if let Some(expires_at) = user.account_expires_at {

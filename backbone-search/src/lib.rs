@@ -43,17 +43,17 @@
 //! let results = search.search("products", query).await?;
 //! ```
 
+pub mod algolia;
 #[cfg(feature = "elasticsearch")]
 pub mod elasticsearch;
-pub mod algolia;
 pub mod traits;
 pub mod types;
 
-pub use traits::*;
-pub use types::*;
+pub use algolia::*;
 #[cfg(feature = "elasticsearch")]
 pub use elasticsearch::*;
-pub use algolia::*;
+pub use traits::*;
+pub use types::*;
 
 /// Search module version
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -263,7 +263,8 @@ impl SearchStats {
         self.total_queries += 1;
 
         // Update average query time
-        let total_time = self.avg_query_time_ms * (self.total_queries - 1) as f64 + query_time_ms as f64;
+        let total_time =
+            self.avg_query_time_ms * (self.total_queries - 1) as f64 + query_time_ms as f64;
         self.avg_query_time_ms = total_time / self.total_queries as f64;
 
         // Update last query timestamp

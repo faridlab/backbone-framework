@@ -1,11 +1,11 @@
 //! Database migration system
 
 use anyhow::Result;
+use chrono::{DateTime, Utc};
+use colored::*;
 use sqlx::{PgPool, Row};
 use std::fs;
 use std::path::Path;
-use colored::*;
-use chrono::{DateTime, Utc};
 
 /// Migration manager
 pub struct MigrationManager {
@@ -56,16 +56,26 @@ impl MigrationManager {
 
         match last_migration {
             Some(migration_name) => {
-                println!("  ↳ Rolling back migration: {}", migration_name.bright_yellow());
+                println!(
+                    "  ↳ Rolling back migration: {}",
+                    migration_name.bright_yellow()
+                );
 
                 // Find and execute the down migration
                 let down_migration = self.find_down_migration(&migration_name)?;
 
                 if let Some(down_content) = down_migration {
-                    self.rollback_migration(&migration_name, &down_content).await?;
-                    println!("  ✓ Successfully rolled back: {}", migration_name.bright_green());
+                    self.rollback_migration(&migration_name, &down_content)
+                        .await?;
+                    println!(
+                        "  ✓ Successfully rolled back: {}",
+                        migration_name.bright_green()
+                    );
                 } else {
-                    println!("  ⚠️  No down migration found for: {}", migration_name.yellow());
+                    println!(
+                        "  ⚠️  No down migration found for: {}",
+                        migration_name.yellow()
+                    );
                 }
             }
             None => {
@@ -86,15 +96,26 @@ impl MigrationManager {
 
             match last_migration {
                 Some(migration_name) => {
-                    println!("  ↳ Rolling back {}/1: {}", i + 1, migration_name.bright_yellow());
+                    println!(
+                        "  ↳ Rolling back {}/1: {}",
+                        i + 1,
+                        migration_name.bright_yellow()
+                    );
 
                     let down_migration = self.find_down_migration(&migration_name)?;
 
                     if let Some(down_content) = down_migration {
-                        self.rollback_migration(&migration_name, &down_content).await?;
-                        println!("  ✓ Successfully rolled back: {}", migration_name.bright_green());
+                        self.rollback_migration(&migration_name, &down_content)
+                            .await?;
+                        println!(
+                            "  ✓ Successfully rolled back: {}",
+                            migration_name.bright_green()
+                        );
                     } else {
-                        println!("  ⚠️  No down migration found for: {}", migration_name.yellow());
+                        println!(
+                            "  ⚠️  No down migration found for: {}",
+                            migration_name.yellow()
+                        );
                         break;
                     }
                 }
@@ -114,11 +135,14 @@ impl MigrationManager {
         // Create migrations table if it doesn't exist
         self.create_migrations_table().await?;
 
-        let rows = sqlx::query("SELECT id, name, applied_at FROM schema_migrations ORDER BY applied_at DESC")
-            .fetch_all(&self.pool)
-            .await?;
+        let rows = sqlx::query(
+            "SELECT id, name, applied_at FROM schema_migrations ORDER BY applied_at DESC",
+        )
+        .fetch_all(&self.pool)
+        .await?;
 
-        let records: Result<Vec<MigrationRecord>, sqlx::Error> = rows.into_iter()
+        let records: Result<Vec<MigrationRecord>, sqlx::Error> = rows
+            .into_iter()
             .map(|row| {
                 Ok(MigrationRecord {
                     id: row.get("id"),
@@ -140,12 +164,17 @@ impl MigrationManager {
                         } else {
                             "  ".to_string()
                         };
-                        println!("  {} {} - Applied at {}", status, record.name.bright_cyan(), record.applied_at.format("%Y-%m-%d %H:%M:%S"));
+                        println!(
+                            "  {} {} - Applied at {}",
+                            status,
+                            record.name.bright_cyan(),
+                            record.applied_at.format("%Y-%m-%d %H:%M:%S")
+                        );
                     }
                 }
                 Ok(history)
             }
-            Err(e) => Err(anyhow::anyhow!("Failed to load migration history: {}", e))
+            Err(e) => Err(anyhow::anyhow!("Failed to load migration history: {}", e)),
         }
     }
 
@@ -197,9 +226,10 @@ impl MigrationManager {
 
     /// Get the last applied migration
     async fn get_last_applied_migration(&self) -> Result<Option<String>> {
-        let row = sqlx::query("SELECT name FROM schema_migrations ORDER BY applied_at DESC LIMIT 1")
-            .fetch_optional(&self.pool)
-            .await?;
+        let row =
+            sqlx::query("SELECT name FROM schema_migrations ORDER BY applied_at DESC LIMIT 1")
+                .fetch_optional(&self.pool)
+                .await?;
 
         Ok(row.map(|r| r.get("name")))
     }
@@ -228,9 +258,7 @@ impl MigrationManager {
     async fn rollback_migration(&self, migration_name: &str, down_content: &str) -> Result<()> {
         let mut tx = self.pool.begin().await?;
 
-        sqlx::raw_sql(down_content)
-            .execute(&mut *tx)
-            .await?;
+        sqlx::raw_sql(down_content).execute(&mut *tx).await?;
 
         sqlx::query("DELETE FROM schema_migrations WHERE name = $1")
             .bind(migration_name)
@@ -285,8 +313,14 @@ impl MigrationManager {
         let down_path = Path::new(migrations_dir).join(format!("{}.down.sql", stem));
         fs::write(&down_path, down_content)?;
 
-        println!("  ✓ Created: {}", up_path.display().to_string().bright_green());
-        println!("  ✓ Created: {}", down_path.display().to_string().bright_green());
+        println!(
+            "  ✓ Created: {}",
+            up_path.display().to_string().bright_green()
+        );
+        println!(
+            "  ✓ Created: {}",
+            down_path.display().to_string().bright_green()
+        );
         Ok(())
     }
 
@@ -299,7 +333,7 @@ impl MigrationManager {
                 name VARCHAR(255) NOT NULL UNIQUE,
                 applied_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
             )
-            "#
+            "#,
         )
         .execute(&self.pool)
         .await?;
@@ -360,9 +394,7 @@ impl MigrationManager {
     async fn apply_migration(&self, migration: &MigrationFile) -> Result<()> {
         let mut tx = self.pool.begin().await?;
 
-        sqlx::raw_sql(&migration.content)
-            .execute(&mut *tx)
-            .await?;
+        sqlx::raw_sql(&migration.content).execute(&mut *tx).await?;
 
         sqlx::query("INSERT INTO schema_migrations (name) VALUES ($1)")
             .bind(&migration.name)

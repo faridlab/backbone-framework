@@ -15,7 +15,12 @@ struct Note {
 
 impl Note {
     fn new(id: &str) -> Self {
-        Self { id: id.to_string(), created_at: None, updated_at: None, deleted_at: None }
+        Self {
+            id: id.to_string(),
+            created_at: None,
+            updated_at: None,
+            deleted_at: None,
+        }
     }
 }
 

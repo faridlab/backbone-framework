@@ -1,13 +1,13 @@
 //! Query parameter parser: converts HTTP query params into QueryFilter
 
+use anyhow::Result;
 use std::collections::HashMap;
 use std::collections::HashSet;
-use anyhow::Result;
 
-use super::types::{FilterOperator, FilterValue, FilterLogical, SortDirection, SortSpec};
 use super::condition::FilterCondition;
-use super::query::QueryFilter;
 use super::error::{QueryParamError, QueryParamReason};
+use super::query::QueryFilter;
+use super::types::{FilterLogical, FilterOperator, FilterValue, SortDirection, SortSpec};
 use super::validation::{is_valid_field, sanitize_field_name};
 
 /// The operator keywords a `field[operator]` filter accepts, as the refusal of an unknown one
@@ -39,11 +39,38 @@ fn count_of(parameter: &str, value: &str) -> Result<u32> {
 /// Any column_type not in this list is treated as a custom enum type whose
 /// values should be converted from PascalCase/camelCase to snake_case.
 const BUILTIN_PG_TYPES: &[&str] = &[
-    "uuid", "numeric", "decimal", "integer", "int", "int4", "int8",
-    "bigint", "smallint", "int2", "real", "float", "float4", "float8",
-    "double precision", "boolean", "bool", "text", "varchar", "char",
-    "timestamp", "timestamptz", "date", "time", "timetz",
-    "interval", "jsonb", "json", "bytea", "inet", "cidr", "macaddr",
+    "uuid",
+    "numeric",
+    "decimal",
+    "integer",
+    "int",
+    "int4",
+    "int8",
+    "bigint",
+    "smallint",
+    "int2",
+    "real",
+    "float",
+    "float4",
+    "float8",
+    "double precision",
+    "boolean",
+    "bool",
+    "text",
+    "varchar",
+    "char",
+    "timestamp",
+    "timestamptz",
+    "date",
+    "time",
+    "timetz",
+    "interval",
+    "jsonb",
+    "json",
+    "bytea",
+    "inet",
+    "cidr",
+    "macaddr",
 ];
 
 /// Check if a column type is a custom enum (not a built-in PostgreSQL type)
@@ -93,7 +120,8 @@ pub(crate) fn to_snake_case(s: &str) -> String {
 /// Handles both single and comma-separated values.
 fn normalize_enum_value(value: String) -> String {
     if value.contains(',') {
-        value.split(',')
+        value
+            .split(',')
             .map(|v| to_snake_case(v.trim()))
             .collect::<Vec<_>>()
             .join(",")
@@ -179,9 +207,15 @@ pub fn parse_filters(
                     let (f, dir) = if let Some(stripped) = v.strip_prefix('-') {
                         (stripped, crate::filter::types::SortDirection::Desc)
                     } else if v.eq_ignore_ascii_case("desc") {
-                        (sort_field.as_str(), crate::filter::types::SortDirection::Desc)
+                        (
+                            sort_field.as_str(),
+                            crate::filter::types::SortDirection::Desc,
+                        )
                     } else {
-                        (sort_field.as_str(), crate::filter::types::SortDirection::Asc)
+                        (
+                            sort_field.as_str(),
+                            crate::filter::types::SortDirection::Asc,
+                        )
                     };
                     let _ = f;
                     filter.add_sort(SortSpec::new(sort_field, dir));
@@ -194,10 +228,7 @@ pub fn parse_filters(
                         // orderby[field]=direction
                         let sort_field = audit_metadata_sql_expr(&sanitized_field)
                             .unwrap_or_else(|| sanitized_field.clone());
-                        filter.add_sort(SortSpec::new(
-                            sort_field,
-                            SortDirection::from_str(value)
-                        ));
+                        filter.add_sort(SortSpec::new(sort_field, SortDirection::from_str(value)));
                         continue;
                     }
                     "or" | "orwhere" => {
@@ -212,8 +243,9 @@ pub fn parse_filters(
                         let condition = FilterCondition::new(
                             sanitized_field.clone(),
                             FilterOperator::Equal,
-                            FilterValue::from_string(or_value, false)
-                        ).with_logical(FilterLogical::Or);
+                            FilterValue::from_string(or_value, false),
+                        )
+                        .with_logical(FilterLogical::Or);
                         let condition = match column_types.get(&sanitized_field) {
                             Some(col_type) => condition.with_column_type(col_type.clone()),
                             None => condition,
@@ -225,15 +257,16 @@ pub fn parse_filters(
                         // Standard operator
                         if let Some(op) = FilterOperator::from_str(operator_str) {
                             // Normalize enum values (PascalCase → snake_case) for custom enum types
-                            let filter_value = if let Some(col_type) = column_types.get(&sanitized_field) {
-                                if is_custom_enum_type(col_type) {
-                                    normalize_enum_value(value.clone())
+                            let filter_value =
+                                if let Some(col_type) = column_types.get(&sanitized_field) {
+                                    if is_custom_enum_type(col_type) {
+                                        normalize_enum_value(value.clone())
+                                    } else {
+                                        value.clone()
+                                    }
                                 } else {
                                     value.clone()
-                                }
-                            } else {
-                                value.clone()
-                            };
+                                };
 
                             // Audit timestamps live in `metadata` JSONB — rewrite the
                             // field to the SQL expression that reads from there.
@@ -256,7 +289,7 @@ pub fn parse_filters(
                             let condition = FilterCondition::new(
                                 condition_field,
                                 op.clone(),
-                                FilterValue::from_string(filter_value, is_list)
+                                FilterValue::from_string(filter_value, is_list),
                             );
 
                             // Add column type for casting. Audit-metadata fields need
@@ -375,7 +408,9 @@ pub fn parse_filters(
                             continue;
                         }
                         let sanitized = field_of(trimmed, key)?;
-                        if allowed_fields.map_or(true, |allowed| is_valid_field(&sanitized, allowed)) {
+                        if allowed_fields
+                            .map_or(true, |allowed| is_valid_field(&sanitized, allowed))
+                        {
                             columns.push(sanitized);
                         }
                     }
@@ -420,15 +455,16 @@ pub fn parse_filters(
                         }
 
                         // Normalize enum values (PascalCase → snake_case) for custom enum types
-                        let filter_value = if let Some(col_type) = column_types.get(&sanitized_field) {
-                            if is_custom_enum_type(col_type) {
-                                normalize_enum_value(value.clone())
+                        let filter_value =
+                            if let Some(col_type) = column_types.get(&sanitized_field) {
+                                if is_custom_enum_type(col_type) {
+                                    normalize_enum_value(value.clone())
+                                } else {
+                                    value.clone()
+                                }
                             } else {
                                 value.clone()
-                            }
-                        } else {
-                            value.clone()
-                        };
+                            };
 
                         // Audit timestamps live in `metadata` JSONB — rewrite the
                         // field to the SQL expression that reads from there.
@@ -438,7 +474,7 @@ pub fn parse_filters(
                         let condition = FilterCondition::new(
                             condition_field,
                             FilterOperator::Equal,
-                            FilterValue::from_string(filter_value, value.contains(','))
+                            FilterValue::from_string(filter_value, value.contains(',')),
                         );
 
                         let condition = if audit_metadata_sql_expr(&sanitized_field).is_some() {
@@ -476,7 +512,10 @@ mod orderby_wire_tests {
         let f = parse_filters(&params, &HashMap::new(), None).unwrap();
         assert_eq!(f.sorts.len(), 1, "sorts: {:?}", f.sorts);
         assert_eq!(f.sorts[0].field, "employee_number");
-        assert!(matches!(f.sorts[0].direction, crate::filter::types::SortDirection::Desc));
+        assert!(matches!(
+            f.sorts[0].direction,
+            crate::filter::types::SortDirection::Desc
+        ));
     }
 
     #[test]

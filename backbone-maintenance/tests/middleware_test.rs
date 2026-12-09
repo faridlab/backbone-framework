@@ -88,7 +88,11 @@ async fn body_json(resp: axum::response::Response) -> serde_json::Value {
 async fn passes_through_when_disabled() {
     let state = MaintenanceState::from_config(&cfg(false));
     let resp = gated_app(state)
-        .oneshot(Request::get("/api/v1/anything").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::get("/api/v1/anything")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
@@ -98,7 +102,11 @@ async fn passes_through_when_disabled() {
 async fn returns_503_with_full_contract_when_enabled() {
     let state = MaintenanceState::from_config(&cfg(true));
     let resp = gated_app(state)
-        .oneshot(Request::get("/api/v1/anything").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::get("/api/v1/anything")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
 
@@ -132,7 +140,11 @@ async fn allow_paths_bypass_gate_with_prefix_match() {
 
     let resp = app
         .clone()
-        .oneshot(Request::get("/health/detailed").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::get("/health/detailed")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
@@ -148,7 +160,11 @@ async fn allow_paths_bypass_gate_with_prefix_match() {
 async fn allow_path_does_not_match_unrelated_paths() {
     let state = MaintenanceState::from_config(&cfg(true));
     let resp = gated_app(state)
-        .oneshot(Request::get("/api/v1/anything").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::get("/api/v1/anything")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
     assert_eq!(resp.status(), StatusCode::SERVICE_UNAVAILABLE);

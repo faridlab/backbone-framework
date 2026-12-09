@@ -8,11 +8,11 @@
 //!
 //! Automatically detects file types and applies optimal compression strategies.
 
-use image::{ImageFormat, DynamicImage, GenericImageView};
-use std::io::Cursor;
 use crate::{StorageError, StorageResult};
-use tracing::{debug, info};
+use image::{DynamicImage, GenericImageView, ImageFormat};
 use serde::{Deserialize, Serialize};
+use std::io::Cursor;
+use tracing::{debug, info};
 
 /// File type categories for compression strategies
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -116,7 +116,10 @@ mod image_format_vec_serde {
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
     pub fn serialize<S: Serializer>(formats: &Vec<ImageFormat>, ser: S) -> Result<S::Ok, S::Error> {
-        let names: Vec<&'static str> = formats.iter().map(super::image_format_serde::name).collect();
+        let names: Vec<&'static str> = formats
+            .iter()
+            .map(super::image_format_serde::name)
+            .collect();
         names.serialize(ser)
     }
 
@@ -192,8 +195,8 @@ impl Default for ImageCompressionConfig {
         Self {
             enabled: true,
             quality: CompressionQuality::Medium,
-            max_width: Some(2048),  // Reasonable max width
-            max_height: Some(2048), // Reasonable max height
+            max_width: Some(2048),                // Reasonable max width
+            max_height: Some(2048),               // Reasonable max height
             max_file_size: Some(2 * 1024 * 1024), // 2MB default
             preferred_formats: vec![ImageFormat::WebP, ImageFormat::Jpeg],
             preserve_metadata: false, // Remove metadata to save space
@@ -294,7 +297,7 @@ impl Default for CompressionConfig {
             text_config: TextCompressionConfig::default(),
             document_config: DocumentCompressionConfig::default(),
             max_file_size: Some(50 * 1024 * 1024), // 50MB
-            min_compression_ratio: 0.9, // Keep compressed if 10%+ reduction
+            min_compression_ratio: 0.9,            // Keep compressed if 10%+ reduction
         }
     }
 }
@@ -303,7 +306,7 @@ impl Default for TextCompressionConfig {
     fn default() -> Self {
         Self {
             enabled: true,
-            level: 6, // Balanced compression
+            level: 6,             // Balanced compression
             min_size: Some(1024), // 1KB minimum
             extensions: vec![
                 "txt".to_string(),
@@ -407,7 +410,11 @@ impl ImageCompressor {
     }
 
     /// Compress image data
-    pub async fn compress(&self, image_data: Vec<u8>, content_type: Option<&str>) -> StorageResult<CompressionResult> {
+    pub async fn compress(
+        &self,
+        image_data: Vec<u8>,
+        content_type: Option<&str>,
+    ) -> StorageResult<CompressionResult> {
         if !self.config.enabled {
             let len = image_data.len() as u64;
             return Ok(CompressionResult {
@@ -465,7 +472,11 @@ impl ImageCompressor {
             original_size,
             compressed_size: final_data.len() as u64,
             original_format: format,
-            final_format: if final_data == image_data { format } else { output_format },
+            final_format: if final_data == image_data {
+                format
+            } else {
+                output_format
+            },
             original_dimensions,
             final_dimensions,
             compression_ratio,
@@ -519,13 +530,15 @@ impl ImageCompressor {
     async fn load_image(&self, data: &[u8], format: ImageFormat) -> StorageResult<DynamicImage> {
         // Run in blocking thread since image processing is CPU-intensive
         let data = data.to_vec();
-        let image = tokio::task::spawn_blocking(move || {
-            image::load_from_memory_with_format(&data, format)
-        }).await.map_err(|e| {
-            StorageError::InvalidFileFormat(format!("Image loading task failed: {}", e))
-        })?.map_err(|e| {
-            StorageError::InvalidFileFormat(format!("Failed to load image: {}", e))
-        })?;
+        let image =
+            tokio::task::spawn_blocking(move || image::load_from_memory_with_format(&data, format))
+                .await
+                .map_err(|e| {
+                    StorageError::InvalidFileFormat(format!("Image loading task failed: {}", e))
+                })?
+                .map_err(|e| {
+                    StorageError::InvalidFileFormat(format!("Failed to load image: {}", e))
+                })?;
 
         Ok(image)
     }
@@ -554,20 +567,32 @@ impl ImageCompressor {
                 let scale_h = max_h as f32 / height as f32;
                 let scale = scale_w.min(scale_h);
 
-                ((width as f32 * scale).round() as u32, (height as f32 * scale).round() as u32)
+                (
+                    (width as f32 * scale).round() as u32,
+                    (height as f32 * scale).round() as u32,
+                )
             }
             (Some(max_w), None) => {
                 let scale = max_w as f32 / width as f32;
-                ((width as f32 * scale).round() as u32, (height as f32 * scale).round() as u32)
+                (
+                    (width as f32 * scale).round() as u32,
+                    (height as f32 * scale).round() as u32,
+                )
             }
             (None, Some(max_h)) => {
                 let scale = max_h as f32 / height as f32;
-                ((width as f32 * scale).round() as u32, (height as f32 * scale).round() as u32)
+                (
+                    (width as f32 * scale).round() as u32,
+                    (height as f32 * scale).round() as u32,
+                )
             }
             (None, None) => (width, height),
         };
 
-        debug!("Resizing image from {}x{} to {}x{}", width, height, new_width, new_height);
+        debug!(
+            "Resizing image from {}x{} to {}x{}",
+            width, height, new_width, new_height
+        );
 
         Ok(image.resize(new_width, new_height, image::imageops::FilterType::Lanczos3))
     }
@@ -601,7 +626,11 @@ impl ImageCompressor {
     }
 
     /// Encode image to target format
-    async fn encode_image(&self, image: &DynamicImage, format: ImageFormat) -> StorageResult<Vec<u8>> {
+    async fn encode_image(
+        &self,
+        image: &DynamicImage,
+        format: ImageFormat,
+    ) -> StorageResult<Vec<u8>> {
         let image_clone = image.clone();
         let quality = self.config.quality.as_u8();
         let progressive = self.config.progressive_jpeg;
@@ -613,16 +642,18 @@ impl ImageCompressor {
             let mut cursor = Cursor::new(&mut buffer);
 
             // For simplicity, always encode as JPEG with compression
-            image_clone.write_to(&mut cursor, ImageFormat::Jpeg)
+            image_clone
+                .write_to(&mut cursor, ImageFormat::Jpeg)
                 .map_err(|e| format!("Image encoding failed: {}", e))?;
 
             Ok::<Vec<u8>, String>(buffer)
-        }).await.map_err(|e| {
-            StorageError::OperationFailed {
-                operation: "image_encoding".to_string(),
-                message: format!("Encoding task failed: {}", e),
-            }
-        })?.map_err(|e| StorageError::OperationFailed {
+        })
+        .await
+        .map_err(|e| StorageError::OperationFailed {
+            operation: "image_encoding".to_string(),
+            message: format!("Encoding task failed: {}", e),
+        })?
+        .map_err(|e| StorageError::OperationFailed {
             operation: "image_encoding".to_string(),
             message: e,
         })?;
@@ -645,24 +676,36 @@ pub mod utils {
             ct if ct.starts_with("image/") => FileCategory::Image,
 
             // Text-based
-            "text/plain" | "text/html" | "text/css" | "text/javascript" |
-            "application/json" | "application/xml" | "text/xml" |
-            "text/csv" | "application/yaml" | "text/yaml" => FileCategory::Text,
+            "text/plain" | "text/html" | "text/css" | "text/javascript" | "application/json"
+            | "application/xml" | "text/xml" | "text/csv" | "application/yaml" | "text/yaml" => {
+                FileCategory::Text
+            }
 
             // Documents
-            "application/pdf" | "application/msword" | "application/vnd.openxmlformats-officedocument.wordprocessingml.document" |
-            "application/vnd.ms-excel" | "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" |
-            "application/vnd.ms-powerpoint" | "application/vnd.openxmlformats-officedocument.presentationml.presentation" => FileCategory::Document,
+            "application/pdf"
+            | "application/msword"
+            | "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            | "application/vnd.ms-excel"
+            | "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            | "application/vnd.ms-powerpoint"
+            | "application/vnd.openxmlformats-officedocument.presentationml.presentation" => {
+                FileCategory::Document
+            }
 
             // Archives
-            "application/zip" | "application/x-tar" | "application/x-rar-compressed" |
-            "application/gzip" | "application/x-7z-compressed" => FileCategory::Archive,
+            "application/zip"
+            | "application/x-tar"
+            | "application/x-rar-compressed"
+            | "application/gzip"
+            | "application/x-7z-compressed" => FileCategory::Archive,
 
             // Audio
             "audio/mpeg" | "audio/wav" | "audio/flac" | "audio/ogg" => FileCategory::Audio,
 
             // Video
-            "video/mp4" | "video/avi" | "video/quicktime" | "video/x-matroska" => FileCategory::Video,
+            "video/mp4" | "video/avi" | "video/quicktime" | "video/x-matroska" => {
+                FileCategory::Video
+            }
 
             _ => {
                 // Fallback to file extension
@@ -681,14 +724,17 @@ pub mod utils {
 
         match extension.as_str() {
             // Images
-            "jpg" | "jpeg" | "png" | "gif" | "webp" | "bmp" | "tiff" | "tif" | "avif" | "svg" => FileCategory::Image,
+            "jpg" | "jpeg" | "png" | "gif" | "webp" | "bmp" | "tiff" | "tif" | "avif" | "svg" => {
+                FileCategory::Image
+            }
 
             // Text files
-            "txt" | "json" | "xml" | "csv" | "yaml" | "yml" | "toml" | "log" |
-            "md" | "html" | "htm" | "css" | "js" | "ts" | "sql" | "py" | "rs" | "java" => FileCategory::Text,
+            "txt" | "json" | "xml" | "csv" | "yaml" | "yml" | "toml" | "log" | "md" | "html"
+            | "htm" | "css" | "js" | "ts" | "sql" | "py" | "rs" | "java" => FileCategory::Text,
 
             // Documents
-            "pdf" | "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "rtf" | "odt" | "ods" | "odp" => FileCategory::Document,
+            "pdf" | "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "rtf" | "odt" | "ods"
+            | "odp" => FileCategory::Document,
 
             // Archives
             "zip" | "tar" | "gz" | "rar" | "7z" | "bz2" | "xz" => FileCategory::Archive,
@@ -710,8 +756,13 @@ pub mod utils {
     pub fn is_compressible_image(content_type: &str) -> bool {
         matches!(
             content_type.to_lowercase().as_str(),
-            "image/jpeg" | "image/jpg" | "image/png" | "image/webp" |
-            "image/tiff" | "image/bmp" | "image/avif"
+            "image/jpeg"
+                | "image/jpg"
+                | "image/png"
+                | "image/webp"
+                | "image/tiff"
+                | "image/bmp"
+                | "image/avif"
         )
     }
 

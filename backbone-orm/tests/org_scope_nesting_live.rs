@@ -11,9 +11,9 @@
 //! one-connection pool cannot serve a nested scope unless the inner call reuses the outer's.
 
 use backbone_orm::org_scope::{fetch_optional_row_scoped, with_org_request_scope, OrgScope};
-use sqlx::Row;
 use sqlx::postgres::PgPoolOptions;
 use sqlx::PgPool;
+use sqlx::Row;
 use std::time::Duration;
 use uuid::Uuid;
 
@@ -138,14 +138,20 @@ async fn the_ambient_scope_survives_a_nested_call() {
     let unit = Uuid::new_v4();
 
     let after = with_org_request_scope(&pool, scope(unit), async {
-        with_org_request_scope(&pool, scope(unit), async {}).await.expect("inner");
+        with_org_request_scope(&pool, scope(unit), async {})
+            .await
+            .expect("inner");
         // The inner call reused this connection and must not have reset it on the way out.
         acting_unit(&pool).await
     })
     .await
     .expect("outer");
 
-    assert_eq!(after, unit.to_string(), "the reused connection keeps the ambient binds");
+    assert_eq!(
+        after,
+        unit.to_string(),
+        "the reused connection keeps the ambient binds"
+    );
 }
 
 /// A four-level nest fits in a 1 MB thread.
@@ -189,5 +195,10 @@ fn a_deep_nest_fits_in_a_small_stack() {
         })
         .expect("spawn");
 
-    assert_eq!(worker.join().expect("the nest must not overflow a 1 MB stack"), 4);
+    assert_eq!(
+        worker
+            .join()
+            .expect("the nest must not overflow a 1 MB stack"),
+        4
+    );
 }

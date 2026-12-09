@@ -6,17 +6,15 @@
 
 use async_trait::async_trait;
 use bytes::Bytes;
+use chrono::DateTime;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use chrono::DateTime;
 use tracing::info;
 
 use crate::{
-    StorageResult, StorageError, StorageService, StorageConfig, StorageFile,
-    StorageStats, UploadOptions, DownloadOptions, PresignedUrlOptions,
-    ByteRange, detect_mime_type, sanitize_filename,
-    LocalStorageConfig,
-    traits::FileListResult,
+    detect_mime_type, sanitize_filename, traits::FileListResult, ByteRange, DownloadOptions,
+    LocalStorageConfig, PresignedUrlOptions, StorageConfig, StorageError, StorageFile,
+    StorageResult, StorageService, StorageStats, UploadOptions,
 };
 
 // Simple MD5 implementation for ID generation
@@ -42,19 +40,25 @@ impl LocalStorage {
 
         // Ensure base directory exists
         std::fs::create_dir_all(&base_dir).map_err(|e| {
-            StorageError::FilesystemError(std::io::Error::other(
-                format!("Failed to create base directory {}: {}", base_dir.display(), e)
-            ))
+            StorageError::FilesystemError(std::io::Error::other(format!(
+                "Failed to create base directory {}: {}",
+                base_dir.display(),
+                e
+            )))
         })?;
 
         // Check if directory is writable
         if !base_dir.exists() || !base_dir.is_dir() {
-            return Err(StorageError::InvalidConfiguration(
-                format!("Base directory is not a valid directory: {}", base_dir.display())
-            ));
+            return Err(StorageError::InvalidConfiguration(format!(
+                "Base directory is not a valid directory: {}",
+                base_dir.display()
+            )));
         }
 
-        info!("Local storage initialized with base directory: {}", base_dir.display());
+        info!(
+            "Local storage initialized with base directory: {}",
+            base_dir.display()
+        );
 
         Ok(Self { base_dir, config })
     }
@@ -76,10 +80,8 @@ impl LocalStorage {
             }
         })?;
 
-        let modified = metadata.modified()
-            .map_err(StorageError::FilesystemError)?;
-        let created = metadata.created()
-            .unwrap_or(modified); // Use modified time if created time not available
+        let modified = metadata.modified().map_err(StorageError::FilesystemError)?;
+        let created = metadata.created().unwrap_or(modified); // Use modified time if created time not available
 
         let content_type = detect_mime_type(key);
 
@@ -125,7 +127,9 @@ impl StorageService for LocalStorage {
         }
 
         // Write file
-        tokio::fs::write(&file_path, data).await.map_err(StorageError::FilesystemError)?;
+        tokio::fs::write(&file_path, data)
+            .await
+            .map_err(StorageError::FilesystemError)?;
 
         // Return file metadata
         self.get_file_metadata(&file_path, path)
@@ -146,9 +150,13 @@ impl StorageService for LocalStorage {
         }
 
         // Write from reader to file
-        let mut file = tokio::fs::File::create(&file_path).await.map_err(StorageError::FilesystemError)?;
-        
-        tokio::io::copy(&mut reader, &mut file).await.map_err(StorageError::FilesystemError)?;
+        let mut file = tokio::fs::File::create(&file_path)
+            .await
+            .map_err(StorageError::FilesystemError)?;
+
+        tokio::io::copy(&mut reader, &mut file)
+            .await
+            .map_err(StorageError::FilesystemError)?;
 
         // Return file metadata
         self.get_file_metadata(&file_path, path)
@@ -168,7 +176,9 @@ impl StorageService for LocalStorage {
         }
 
         // Copy local file
-        tokio::fs::copy(local_path, &file_path).await.map_err(StorageError::FilesystemError)?;
+        tokio::fs::copy(local_path, &file_path)
+            .await
+            .map_err(StorageError::FilesystemError)?;
 
         // Return file metadata
         self.get_file_metadata(&file_path, path)
@@ -185,7 +195,9 @@ impl StorageService for LocalStorage {
             return Err(StorageError::FileNotFound(path.to_string()));
         }
 
-        let data = tokio::fs::read(&file_path).await.map_err(StorageError::FilesystemError)?;
+        let data = tokio::fs::read(&file_path)
+            .await
+            .map_err(StorageError::FilesystemError)?;
         Ok(Bytes::from(data))
     }
 
@@ -201,9 +213,13 @@ impl StorageService for LocalStorage {
             return Err(StorageError::FileNotFound(path.to_string()));
         }
 
-        let mut file = tokio::fs::File::open(&file_path).await.map_err(StorageError::FilesystemError)?;
-        
-        tokio::io::copy(&mut file, &mut writer).await.map_err(StorageError::FilesystemError)?;
+        let mut file = tokio::fs::File::open(&file_path)
+            .await
+            .map_err(StorageError::FilesystemError)?;
+
+        tokio::io::copy(&mut file, &mut writer)
+            .await
+            .map_err(StorageError::FilesystemError)?;
         Ok(())
     }
 
@@ -224,7 +240,9 @@ impl StorageService for LocalStorage {
             std::fs::create_dir_all(parent).map_err(StorageError::FilesystemError)?;
         }
 
-        tokio::fs::copy(&file_path, local_path).await.map_err(StorageError::FilesystemError)?;
+        tokio::fs::copy(&file_path, local_path)
+            .await
+            .map_err(StorageError::FilesystemError)?;
         Ok(())
     }
 
@@ -232,10 +250,14 @@ impl StorageService for LocalStorage {
         &self,
         path: &str,
         _range: Option<ByteRange>,
-    ) -> StorageResult<Box<dyn futures::stream::Stream<Item = StorageResult<Bytes>> + Send + Unpin>> {
+    ) -> StorageResult<Box<dyn futures::stream::Stream<Item = StorageResult<Bytes>> + Send + Unpin>>
+    {
         let data = self.download_bytes(path, None).await?;
         let stream = futures::stream::once(async { Ok(data) });
-        Ok(Box::new(Box::pin(stream)) as Box<dyn futures::stream::Stream<Item = StorageResult<Bytes>> + Send + Unpin>)
+        Ok(Box::new(Box::pin(stream))
+            as Box<
+                dyn futures::stream::Stream<Item = StorageResult<Bytes>> + Send + Unpin,
+            >)
     }
 
     async fn get_file(&self, path: &str) -> StorageResult<StorageFile> {
@@ -255,7 +277,9 @@ impl StorageService for LocalStorage {
             return Ok(false);
         }
 
-        tokio::fs::remove_file(&file_path).await.map_err(StorageError::FilesystemError)?;
+        tokio::fs::remove_file(&file_path)
+            .await
+            .map_err(StorageError::FilesystemError)?;
         Ok(true)
     }
 
@@ -272,7 +296,9 @@ impl StorageService for LocalStorage {
             std::fs::create_dir_all(parent).map_err(StorageError::FilesystemError)?;
         }
 
-        tokio::fs::copy(&source_path, &dest_path).await.map_err(StorageError::FilesystemError)?;
+        tokio::fs::copy(&source_path, &dest_path)
+            .await
+            .map_err(StorageError::FilesystemError)?;
         self.get_file_metadata(&dest_path, to_path)
     }
 
@@ -291,7 +317,9 @@ impl StorageService for LocalStorage {
         let mut files = Vec::new();
         let start_after = continuation_token.unwrap_or_default();
 
-        let mut entries = tokio::fs::read_dir(&self.base_dir).await.map_err(StorageError::FilesystemError)?;
+        let mut entries = tokio::fs::read_dir(&self.base_dir)
+            .await
+            .map_err(StorageError::FilesystemError)?;
 
         while let Ok(Some(entry)) = entries.next_entry().await {
             let path = entry.path();
@@ -300,7 +328,8 @@ impl StorageService for LocalStorage {
                 continue;
             }
 
-            let key = path.strip_prefix(&self.base_dir)
+            let key = path
+                .strip_prefix(&self.base_dir)
                 .unwrap_or(&path)
                 .to_string_lossy()
                 .to_string();
@@ -360,7 +389,8 @@ impl StorageService for LocalStorage {
         path: &str,
         _expiry_seconds: Option<u64>,
     ) -> StorageResult<String> {
-        self.generate_presigned_url(path, PresignedUrlOptions::default()).await
+        self.generate_presigned_url(path, PresignedUrlOptions::default())
+            .await
     }
 
     async fn update_metadata(
@@ -379,7 +409,9 @@ impl StorageService for LocalStorage {
         let mut backend_usage = HashMap::new();
         let mut content_type_counts = HashMap::new();
 
-        let mut entries = tokio::fs::read_dir(&self.base_dir).await.map_err(StorageError::FilesystemError)?;
+        let mut entries = tokio::fs::read_dir(&self.base_dir)
+            .await
+            .map_err(StorageError::FilesystemError)?;
 
         while let Ok(Some(entry)) = entries.next_entry().await {
             let path = entry.path();
@@ -405,7 +437,11 @@ impl StorageService for LocalStorage {
             total_bytes: total_size,
             backend_usage,
             content_type_counts,
-            average_file_size: if total_files > 0 { total_size as f64 / total_files as f64 } else { 0.0 },
+            average_file_size: if total_files > 0 {
+                total_size as f64 / total_files as f64
+            } else {
+                0.0
+            },
             largest_file_size: 0, // Would need additional scanning to find largest
             last_updated: chrono::Utc::now(),
         })
@@ -431,7 +467,7 @@ impl StorageService for LocalStorage {
             bucket: "local".to_string(),
             base_path: Some(self.config.base_dir.clone()),
             multipart_threshold: 100 * 1024 * 1024, // 100MB
-            chunk_size: 8 * 1024 * 1024, // 8MB
+            chunk_size: 8 * 1024 * 1024,            // 8MB
             versioning: false,
             compression: false,
             encryption: None,
@@ -473,8 +509,9 @@ impl LocalStorageBuilder {
 
     /// Build LocalStorage
     pub fn build(self) -> StorageResult<LocalStorage> {
-        let base_dir = self.base_dir
-            .ok_or_else(|| StorageError::InvalidConfiguration("Base directory is required".to_string()))?;
+        let base_dir = self.base_dir.ok_or_else(|| {
+            StorageError::InvalidConfiguration("Base directory is required".to_string())
+        })?;
 
         let config = LocalStorageConfig {
             base_dir,

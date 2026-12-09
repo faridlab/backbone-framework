@@ -6,8 +6,8 @@ use criterion::{black_box, criterion_group, criterion_main, BenchmarkId, Criteri
 use std::collections::{HashMap, HashSet};
 
 use backbone_orm::filter::{
-    parse_filters, sanitize_field_name, FilterCondition,
-    FilterOperator, FilterValue, QueryFilter, SortDirection, SortSpec,
+    parse_filters, sanitize_field_name, FilterCondition, FilterOperator, FilterValue, QueryFilter,
+    SortDirection, SortSpec,
 };
 use backbone_orm::query_builder::{QueryBuilder, QueryValue};
 use backbone_orm::raw_query::JoinType;
@@ -30,7 +30,18 @@ fn make_column_types(n: usize) -> HashMap<String, String> {
 }
 
 fn make_filter_params(n: usize) -> HashMap<String, String> {
-    let operators = ["eq", "gt", "lt", "contain", "like", "gte", "lte", "noteq", "ilike", "startwith"];
+    let operators = [
+        "eq",
+        "gt",
+        "lt",
+        "contain",
+        "like",
+        "gte",
+        "lte",
+        "noteq",
+        "ilike",
+        "startwith",
+    ];
     let mut params = HashMap::new();
     for i in 0..n {
         let op = operators[i % operators.len()];
@@ -56,7 +67,11 @@ fn make_query_filter_with_sorts(n_sorts: usize) -> QueryFilter {
     for i in 0..n_sorts {
         filter.add_sort(SortSpec::new(
             format!("field_{}", i),
-            if i % 2 == 0 { SortDirection::Asc } else { SortDirection::Desc },
+            if i % 2 == 0 {
+                SortDirection::Asc
+            } else {
+                SortDirection::Desc
+            },
         ));
     }
     filter
@@ -90,8 +105,7 @@ fn bench_sanitize_field_name(c: &mut Criterion) {
 
 fn bench_filter_operator_from_str(c: &mut Criterion) {
     let operators = [
-        "eq", "noteq", "gt", "gte", "lt", "lte",
-        "like", "ilike", "contain", "in", "between",
+        "eq", "noteq", "gt", "gte", "lt", "lte", "like", "ilike", "contain", "in", "between",
     ];
 
     let mut group = c.benchmark_group("filter_operator_from_str");
@@ -137,7 +151,13 @@ fn bench_parse_filters_with_whitelist(c: &mut Criterion) {
             BenchmarkId::from_parameter(size),
             &(params, column_types, allowed),
             |b, (params, column_types, allowed)| {
-                b.iter(|| parse_filters(black_box(params), black_box(column_types), Some(black_box(allowed))))
+                b.iter(|| {
+                    parse_filters(
+                        black_box(params),
+                        black_box(column_types),
+                        Some(black_box(allowed)),
+                    )
+                })
             },
         );
     }
@@ -152,13 +172,9 @@ fn bench_build_where_clause(c: &mut Criterion) {
         let filter = make_query_filter(size);
 
         group.throughput(Throughput::Elements(size as u64));
-        group.bench_with_input(
-            BenchmarkId::from_parameter(size),
-            &filter,
-            |b, filter| {
-                b.iter(|| black_box(filter).build_where_clause())
-            },
-        );
+        group.bench_with_input(BenchmarkId::from_parameter(size), &filter, |b, filter| {
+            b.iter(|| black_box(filter).build_where_clause())
+        });
     }
     group.finish();
 }
@@ -170,13 +186,9 @@ fn bench_build_order_by_clause(c: &mut Criterion) {
     for &size in sizes {
         let filter = make_query_filter_with_sorts(size);
 
-        group.bench_with_input(
-            BenchmarkId::from_parameter(size),
-            &filter,
-            |b, filter| {
-                b.iter(|| black_box(filter).build_order_by_clause())
-            },
-        );
+        group.bench_with_input(BenchmarkId::from_parameter(size), &filter, |b, filter| {
+            b.iter(|| black_box(filter).build_order_by_clause())
+        });
     }
     group.finish();
 }
@@ -186,8 +198,7 @@ fn bench_query_builder_build_sql(c: &mut Criterion) {
 
     group.bench_function("simple_select", |b| {
         b.iter(|| {
-            let qb = QueryBuilder::new("users")
-                .select(&["id", "name", "email"]);
+            let qb = QueryBuilder::new("users").select(&["id", "name", "email"]);
             black_box(qb.build_sql())
         })
     });
@@ -208,7 +219,11 @@ fn bench_query_builder_build_sql(c: &mut Criterion) {
             let qb = QueryBuilder::new("orders")
                 .select(&["orders.id", "users.name", "products.title"])
                 .join(JoinType::Inner, "users", "users.id = orders.user_id")
-                .join(JoinType::Left, "products", "products.id = orders.product_id")
+                .join(
+                    JoinType::Left,
+                    "products",
+                    "products.id = orders.product_id",
+                )
                 .where_eq("orders.status", QueryValue::Text("pending".into()))
                 .order_by("orders.created_at", "DESC")
                 .limit(20)
@@ -220,17 +235,35 @@ fn bench_query_builder_build_sql(c: &mut Criterion) {
     group.bench_function("complex_query", |b| {
         b.iter(|| {
             let qb = QueryBuilder::new("orders")
-                .select(&["orders.*", "users.name", "users.email", "p.title", "p.price"])
+                .select(&[
+                    "orders.*",
+                    "users.name",
+                    "users.email",
+                    "p.title",
+                    "p.price",
+                ])
                 .join(JoinType::Inner, "users", "users.id = orders.user_id")
-                .join(JoinType::Left, "products", "products.id = orders.product_id")
-                .join_alias(JoinType::Left, "product_categories", "pc", "pc.product_id = products.id")
+                .join(
+                    JoinType::Left,
+                    "products",
+                    "products.id = orders.product_id",
+                )
+                .join_alias(
+                    JoinType::Left,
+                    "product_categories",
+                    "pc",
+                    "pc.product_id = products.id",
+                )
                 .where_eq("orders.status", QueryValue::Text("pending".into()))
                 .where_gt("orders.total", QueryValue::Float(100.0))
-                .where_in("orders.region", vec![
-                    QueryValue::Text("US".into()),
-                    QueryValue::Text("EU".into()),
-                    QueryValue::Text("APAC".into()),
-                ])
+                .where_in(
+                    "orders.region",
+                    vec![
+                        QueryValue::Text("US".into()),
+                        QueryValue::Text("EU".into()),
+                        QueryValue::Text("APAC".into()),
+                    ],
+                )
                 .order_by("orders.created_at", "DESC")
                 .order_by("orders.total", "ASC")
                 .limit(50)

@@ -1,13 +1,19 @@
+use super::parser::{is_custom_enum_type, to_snake_case};
 use super::*;
-use super::parser::{to_snake_case, is_custom_enum_type};
 use std::collections::HashMap;
 use std::collections::HashSet;
 
 #[test]
 fn test_parse_operator() {
     assert_eq!(FilterOperator::from_str("eq"), Some(FilterOperator::Equal));
-    assert_eq!(FilterOperator::from_str("gt"), Some(FilterOperator::GreaterThan));
-    assert_eq!(FilterOperator::from_str("contain"), Some(FilterOperator::Contains));
+    assert_eq!(
+        FilterOperator::from_str("gt"),
+        Some(FilterOperator::GreaterThan)
+    );
+    assert_eq!(
+        FilterOperator::from_str("contain"),
+        Some(FilterOperator::Contains)
+    );
     assert_eq!(FilterOperator::from_str("unknown"), None);
 }
 
@@ -21,7 +27,11 @@ fn test_parse_simple_filters() {
 
     assert_eq!(filter.conditions.len(), 2);
     // HashMap iteration order is non-deterministic, so check by field name
-    let username_cond = filter.conditions.iter().find(|c| c.field == "username").unwrap();
+    let username_cond = filter
+        .conditions
+        .iter()
+        .find(|c| c.field == "username")
+        .unwrap();
     assert_eq!(username_cond.operator, FilterOperator::Equal);
     let age_cond = filter.conditions.iter().find(|c| c.field == "age").unwrap();
     assert_eq!(age_cond.operator, FilterOperator::GreaterThan);
@@ -33,7 +43,7 @@ fn test_build_where_clause() {
     filter.add_condition(FilterCondition::new(
         "username".to_string(),
         FilterOperator::Equal,
-        FilterValue::Single("john".to_string())
+        FilterValue::Single("john".to_string()),
     ));
 
     let (where_clause, params) = filter.build_where_clause();
@@ -49,7 +59,7 @@ fn test_contains_operator() {
     filter.add_condition(FilterCondition::new(
         "username".to_string(),
         FilterOperator::Contains,
-        FilterValue::Single("john".to_string())
+        FilterValue::Single("john".to_string()),
     ));
 
     let (where_clause, params) = filter.build_where_clause();
@@ -64,7 +74,7 @@ fn test_in_operator() {
     filter.add_condition(FilterCondition::new(
         "status".to_string(),
         FilterOperator::In,
-        FilterValue::Multiple(vec!["active".to_string(), "pending".to_string()])
+        FilterValue::Multiple(vec!["active".to_string(), "pending".to_string()]),
     ));
 
     let (where_clause, params) = filter.build_where_clause();
@@ -79,7 +89,7 @@ fn test_between_operator() {
     filter.add_condition(FilterCondition::new(
         "age".to_string(),
         FilterOperator::Between,
-        FilterValue::Multiple(vec!["18".to_string(), "65".to_string()])
+        FilterValue::Multiple(vec!["18".to_string(), "65".to_string()]),
     ));
 
     let (where_clause, params) = filter.build_where_clause();
@@ -94,7 +104,7 @@ fn test_not_between_operator() {
     filter.add_condition(FilterCondition::new(
         "id".to_string(),
         FilterOperator::NotBetween,
-        FilterValue::Multiple(vec!["1".to_string(), "100".to_string()])
+        FilterValue::Multiple(vec!["1".to_string(), "100".to_string()]),
     ));
 
     let (where_clause, params) = filter.build_where_clause();
@@ -109,7 +119,7 @@ fn test_startswith_operator() {
     filter.add_condition(FilterCondition::new(
         "username".to_string(),
         FilterOperator::StartsWith,
-        FilterValue::Single("admin".to_string())
+        FilterValue::Single("admin".to_string()),
     ));
 
     let (where_clause, params) = filter.build_where_clause();
@@ -124,7 +134,7 @@ fn test_endswith_operator() {
     filter.add_condition(FilterCondition::new(
         "email".to_string(),
         FilterOperator::EndsWith,
-        FilterValue::Single("@gmail.com".to_string())
+        FilterValue::Single("@gmail.com".to_string()),
     ));
 
     let (where_clause, params) = filter.build_where_clause();
@@ -220,7 +230,7 @@ fn test_null_operators() {
     filter.add_condition(FilterCondition::new(
         "deleted_at".to_string(),
         FilterOperator::IsNull,
-        FilterValue::Null
+        FilterValue::Null,
     ));
 
     let (where_clause, params) = filter.build_where_clause();
@@ -233,7 +243,7 @@ fn test_null_operators() {
     filter2.add_condition(FilterCondition::new(
         "verified_at".to_string(),
         FilterOperator::IsNotNull,
-        FilterValue::Null
+        FilterValue::Null,
     ));
 
     let (where_clause2, params2) = filter2.build_where_clause();
@@ -261,8 +271,9 @@ fn test_column_type_casting() {
     let condition = FilterCondition::new(
         "status".to_string(),
         FilterOperator::Equal,
-        FilterValue::Single("active".to_string())
-    ).with_column_type("user_status".to_string());
+        FilterValue::Single("active".to_string()),
+    )
+    .with_column_type("user_status".to_string());
 
     let mut param_idx = 1;
     let sql = condition.build_sql_without_prefix(&mut param_idx);
@@ -276,7 +287,9 @@ fn test_filterable_entity_trait() {
     impl FilterableEntity for TestEntity {
         fn filterable_fields() -> HashSet<String> {
             ["id", "name", "email", "status"]
-                .iter().map(|s| s.to_string()).collect()
+                .iter()
+                .map(|s| s.to_string())
+                .collect()
         }
     }
 
@@ -299,7 +312,9 @@ fn test_whitelist_blocks_sensitive_fields() {
     params.insert("email[eq]".to_string(), "john@test.com".to_string());
 
     let allowed: HashSet<String> = ["username", "email", "status"]
-        .iter().map(|s| s.to_string()).collect();
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
 
     let filter = parse_filters(&params, &HashMap::new(), Some(&allowed)).unwrap();
 
@@ -338,8 +353,7 @@ fn test_whitelist_with_sort_fields() {
     params.insert("orderby".to_string(), "name,-secret_score".to_string());
     params.insert("name[eq]".to_string(), "test".to_string());
 
-    let allowed: HashSet<String> = ["name", "email"]
-        .iter().map(|s| s.to_string()).collect();
+    let allowed: HashSet<String> = ["name", "email"].iter().map(|s| s.to_string()).collect();
 
     let filter = parse_filters(&params, &HashMap::new(), Some(&allowed)).unwrap();
 
@@ -413,7 +427,10 @@ fn test_enum_normalization_bracket_notation() {
 #[test]
 fn test_enum_normalization_does_not_affect_builtin_types() {
     let mut params = HashMap::new();
-    params.insert("provider_id".to_string(), "153662ad-11bc-47cc-b611-7ae89784b916".to_string());
+    params.insert(
+        "provider_id".to_string(),
+        "153662ad-11bc-47cc-b611-7ae89784b916".to_string(),
+    );
 
     let mut column_types = HashMap::new();
     column_types.insert("provider_id".to_string(), "uuid".to_string());
@@ -443,7 +460,10 @@ fn test_enum_normalization_already_snake_case() {
 fn test_audit_metadata_rewrite_bracket() {
     // ?updated_at[gte]=... must read from metadata JSONB, not a top-level column
     let mut params = HashMap::new();
-    params.insert("updated_at[gte]".to_string(), "2026-01-01T00:00:00Z".to_string());
+    params.insert(
+        "updated_at[gte]".to_string(),
+        "2026-01-01T00:00:00Z".to_string(),
+    );
 
     let column_types = HashMap::new();
     let filter = parse_filters(&params, &column_types, None).unwrap();
@@ -452,14 +472,20 @@ fn test_audit_metadata_rewrite_bracket() {
     let (where_clause, _) = filter.build_where_clause();
     assert!(
         where_clause.contains("(metadata->>'updated_at')::timestamptz"),
-        "expected metadata rewrite, got: {}", where_clause
+        "expected metadata rewrite, got: {}",
+        where_clause
     );
-    assert!(!where_clause.contains(" updated_at "), "bare column leaked: {}", where_clause);
+    assert!(
+        !where_clause.contains(" updated_at "),
+        "bare column leaked: {}",
+        where_clause
+    );
     // RHS must also be cast to timestamptz — params are bound as text and Postgres
     // has no implicit `timestamptz <op> text` operator.
     assert!(
         where_clause.contains("$1::timestamptz"),
-        "expected RHS timestamptz cast, got: {}", where_clause
+        "expected RHS timestamptz cast, got: {}",
+        where_clause
     );
 }
 
@@ -475,7 +501,8 @@ fn test_audit_metadata_rewrite_simple_equality() {
     assert!(where_clause.contains("(metadata->>'created_at')::timestamptz"));
     assert!(
         where_clause.contains("$1::timestamptz"),
-        "expected RHS timestamptz cast, got: {}", where_clause
+        "expected RHS timestamptz cast, got: {}",
+        where_clause
     );
 }
 
@@ -489,14 +516,20 @@ fn test_audit_metadata_rewrite_orderby() {
     let filter = parse_filters(&params, &column_types, None).unwrap();
 
     assert_eq!(filter.sorts.len(), 1);
-    assert_eq!(filter.sorts[0].field, "(metadata->>'updated_at')::timestamptz");
+    assert_eq!(
+        filter.sorts[0].field,
+        "(metadata->>'updated_at')::timestamptz"
+    );
 
     // Multi-field form with DESC prefix: orderby=-updated_at,name
     let mut params2 = HashMap::new();
     params2.insert("orderby".to_string(), "-updated_at,name".to_string());
     let filter2 = parse_filters(&params2, &column_types, None).unwrap();
     assert_eq!(filter2.sorts.len(), 2);
-    assert_eq!(filter2.sorts[0].field, "(metadata->>'updated_at')::timestamptz");
+    assert_eq!(
+        filter2.sorts[0].field,
+        "(metadata->>'updated_at')::timestamptz"
+    );
     assert_eq!(filter2.sorts[1].field, "name");
 }
 
@@ -516,13 +549,22 @@ fn test_audit_metadata_does_not_affect_other_fields() {
 #[test]
 fn between_on_the_wire_binds_both_bounds_with_the_hinted_cast() {
     let mut params = HashMap::new();
-    params.insert("scheduled_at[between]".to_string(), "2026-10-01,2026-10-03".to_string());
+    params.insert(
+        "scheduled_at[between]".to_string(),
+        "2026-10-01,2026-10-03".to_string(),
+    );
     let mut hints = HashMap::new();
     hints.insert("scheduled_at".to_string(), "timestamptz".to_string());
     let filter = parse_filters(&params, &hints, None).unwrap();
     let (where_clause, binds) = filter.build_where_clause();
-    assert_eq!(where_clause, " WHERE scheduled_at BETWEEN $1::timestamptz AND $2::timestamptz");
-    assert_eq!(binds, vec!["2026-10-01".to_string(), "2026-10-03".to_string()]);
+    assert_eq!(
+        where_clause,
+        " WHERE scheduled_at BETWEEN $1::timestamptz AND $2::timestamptz"
+    );
+    assert_eq!(
+        binds,
+        vec!["2026-10-01".to_string(), "2026-10-03".to_string()]
+    );
 }
 
 #[test]
@@ -572,15 +614,19 @@ fn a_double_underscore_sort_or_search_column_is_refused_by_name() {
         let mut params = HashMap::new();
         params.insert(key.to_string(), "__internal".to_string());
         let err = parse_filters(&params, &HashMap::new(), None).unwrap_err();
-        let named = err.downcast_ref::<QueryParamError>().expect("a named refusal");
+        let named = err
+            .downcast_ref::<QueryParamError>()
+            .expect("a named refusal");
         assert_eq!(named.parameter, key);
         assert_eq!(named.reason, QueryParamReason::InvalidFieldName);
     }
 }
 
 fn refusal_of(pairs: &[(&str, &str)]) -> QueryParamError {
-    let params: HashMap<String, String> =
-        pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+    let params: HashMap<String, String> = pairs
+        .iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
     parse_filters(&params, &HashMap::new(), None)
         .expect_err("the request should be refused")
         .downcast::<QueryParamError>()
@@ -592,8 +638,16 @@ fn an_unknown_filter_operator_is_refused_naming_the_parameter() {
     let e = refusal_of(&[("priority[neq]", "3")]);
     assert_eq!(e.parameter, "priority[neq]");
     assert_eq!(e.reason, QueryParamReason::UnknownOperator);
-    assert!(e.message.contains("priority[neq]") && e.message.contains("neq"), "{}", e.message);
-    assert!(e.message.contains("gte"), "the sentence lists the operators: {}", e.message);
+    assert!(
+        e.message.contains("priority[neq]") && e.message.contains("neq"),
+        "{}",
+        e.message
+    );
+    assert!(
+        e.message.contains("gte"),
+        "the sentence lists the operators: {}",
+        e.message
+    );
 }
 
 #[test]
@@ -608,11 +662,20 @@ fn a_filter_key_that_is_not_a_field_name_is_refused_naming_it() {
 #[test]
 fn an_unusable_sort_column_is_refused_naming_the_sort_parameter() {
     let e = refusal_of(&[("orderby", "na-me:desc")]);
-    assert_eq!((e.parameter.as_str(), e.reason), ("orderby", QueryParamReason::InvalidFieldName));
+    assert_eq!(
+        (e.parameter.as_str(), e.reason),
+        ("orderby", QueryParamReason::InvalidFieldName)
+    );
     let e = refusal_of(&[("sort", "name,-a b")]);
-    assert_eq!((e.parameter.as_str(), e.reason), ("sort", QueryParamReason::InvalidFieldName));
+    assert_eq!(
+        (e.parameter.as_str(), e.reason),
+        ("sort", QueryParamReason::InvalidFieldName)
+    );
     let e = refusal_of(&[("orderby[na-me]", "desc")]);
-    assert_eq!((e.parameter.as_str(), e.reason), ("orderby[na-me]", QueryParamReason::InvalidFieldName));
+    assert_eq!(
+        (e.parameter.as_str(), e.reason),
+        ("orderby[na-me]", QueryParamReason::InvalidFieldName)
+    );
 }
 
 #[test]
@@ -637,19 +700,53 @@ fn an_empty_sort_or_paging_value_asks_for_nothing() {
     assert!(filter.sorts.is_empty() && filter.limit.is_none() && filter.offset.is_none());
     let mut params = HashMap::new();
     params.insert("orderby".to_string(), "name,".to_string());
-    assert_eq!(parse_filters(&params, &HashMap::new(), None).unwrap().sorts.len(), 1);
+    assert_eq!(
+        parse_filters(&params, &HashMap::new(), None)
+            .unwrap()
+            .sorts
+            .len(),
+        1
+    );
 }
 
 #[test]
 fn a_known_operator_in_any_case_and_every_documented_spelling_still_parses() {
     for op in [
-        "eq", "where", "ne", "noteq", "gt", "gte", "gteq", "lt", "lte", "lteq", "like", "ilike",
-        "notlike", "contain", "notcontain", "startwith", "startswith", "endwith", "endswith",
-        "in", "notin", "between", "notbetween", "isnull", "isnotnull", "or", "orwhere", "GTE",
+        "eq",
+        "where",
+        "ne",
+        "noteq",
+        "gt",
+        "gte",
+        "gteq",
+        "lt",
+        "lte",
+        "lteq",
+        "like",
+        "ilike",
+        "notlike",
+        "contain",
+        "notcontain",
+        "startwith",
+        "startswith",
+        "endwith",
+        "endswith",
+        "in",
+        "notin",
+        "between",
+        "notbetween",
+        "isnull",
+        "isnotnull",
+        "or",
+        "orwhere",
+        "GTE",
     ] {
         let mut params = HashMap::new();
         params.insert(format!("priority[{op}]"), "1,2".to_string());
-        assert!(parse_filters(&params, &HashMap::new(), None).is_ok(), "{op}");
+        assert!(
+            parse_filters(&params, &HashMap::new(), None).is_ok(),
+            "{op}"
+        );
     }
 }
 

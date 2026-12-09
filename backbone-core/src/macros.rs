@@ -126,7 +126,8 @@ macro_rules! impl_crud_repository {
                 &self,
                 entity: $entity,
             ) -> Result<$entity, backbone_core::RepositoryError> {
-                (&**self).create(&entity)
+                (&**self)
+                    .create(&entity)
                     .await
                     .map_err(backbone_core::RepositoryError::from_source)
             }
@@ -135,7 +136,8 @@ macro_rules! impl_crud_repository {
                 &self,
                 id: &str,
             ) -> Result<Option<$entity>, backbone_core::RepositoryError> {
-                (&**self).find_by_id(id)
+                (&**self)
+                    .find_by_id(id)
                     .await
                     .map_err(backbone_core::RepositoryError::from_source)
             }
@@ -144,7 +146,8 @@ macro_rules! impl_crud_repository {
                 &self,
                 id: &str,
             ) -> Result<Option<$entity>, backbone_core::RepositoryError> {
-                (&**self).find_deleted_by_id(id)
+                (&**self)
+                    .find_deleted_by_id(id)
                     .await
                     .map_err(backbone_core::RepositoryError::from_source)
             }
@@ -154,7 +157,8 @@ macro_rules! impl_crud_repository {
                 entity: $entity,
             ) -> Result<$entity, backbone_core::RepositoryError> {
                 let id = backbone_core::PersistentEntity::entity_id(&entity);
-                (&**self).update(&id, &entity)
+                (&**self)
+                    .update(&id, &entity)
                     .await
                     .map_err(backbone_core::RepositoryError::from_source)
                     .and_then(|opt| opt.ok_or(backbone_core::RepositoryError::NotFound))
@@ -172,11 +176,9 @@ macro_rules! impl_crud_repository {
                     .map_err(backbone_core::RepositoryError::from_source)
             }
 
-            async fn soft_delete(
-                &self,
-                id: &str,
-            ) -> Result<bool, backbone_core::RepositoryError> {
-                (&**self).soft_delete(id)
+            async fn soft_delete(&self, id: &str) -> Result<bool, backbone_core::RepositoryError> {
+                (&**self)
+                    .soft_delete(id)
                     .await
                     .map_err(backbone_core::RepositoryError::from_source)
             }
@@ -185,16 +187,15 @@ macro_rules! impl_crud_repository {
                 &self,
                 id: &str,
             ) -> Result<Option<$entity>, backbone_core::RepositoryError> {
-                (&**self).restore(id)
+                (&**self)
+                    .restore(id)
                     .await
                     .map_err(backbone_core::RepositoryError::from_source)
             }
 
-            async fn hard_delete(
-                &self,
-                id: &str,
-            ) -> Result<bool, backbone_core::RepositoryError> {
-                (&**self).permanent_delete(id)
+            async fn hard_delete(&self, id: &str) -> Result<bool, backbone_core::RepositoryError> {
+                (&**self)
+                    .permanent_delete(id)
                     .await
                     .map_err(backbone_core::RepositoryError::from_source)
             }
@@ -204,9 +205,9 @@ macro_rules! impl_crud_repository {
                 page: u32,
                 limit: u32,
             ) -> Result<(Vec<$entity>, u64), backbone_core::RepositoryError> {
-                let pagination =
-                    backbone_orm::repository::PaginationParams::new(page, limit);
-                (&**self).list_paginated(pagination)
+                let pagination = backbone_orm::repository::PaginationParams::new(page, limit);
+                (&**self)
+                    .list_paginated(pagination)
                     .await
                     .map(|r| (r.data, r.pagination.total))
                     .map_err(backbone_core::RepositoryError::from_source)
@@ -218,9 +219,9 @@ macro_rules! impl_crud_repository {
                 limit: u32,
                 filters: std::collections::HashMap<String, String>,
             ) -> Result<(Vec<$entity>, u64), backbone_core::RepositoryError> {
-                let pagination =
-                    backbone_orm::repository::PaginationParams::new(page, limit);
-                (&**self).list_paginated_filtered(pagination, Some(&filters))
+                let pagination = backbone_orm::repository::PaginationParams::new(page, limit);
+                (&**self)
+                    .list_paginated_filtered(pagination, Some(&filters))
                     .await
                     .map(|r| (r.data, r.pagination.total))
                     .map_err(backbone_core::RepositoryError::from_source)
@@ -235,8 +236,7 @@ macro_rules! impl_crud_repository {
                 (Vec<$entity>, backbone_orm::repository::PaginationInfo),
                 backbone_core::RepositoryError,
             > {
-                let pagination =
-                    backbone_orm::repository::PaginationParams::new(page, limit);
+                let pagination = backbone_orm::repository::PaginationParams::new(page, limit);
                 (&**self)
                     .list_paginated_filtered(pagination, Some(&filters))
                     .await
@@ -256,8 +256,10 @@ macro_rules! impl_crud_repository {
                 &self,
                 spec: &backbone_orm::repository::AggregateSpec,
                 filters: std::collections::HashMap<String, String>,
-            ) -> Result<backbone_orm::repository::AggregateResult, backbone_core::RepositoryError> {
-                (&**self).aggregate_filtered(spec, Some(&filters))
+            ) -> Result<backbone_orm::repository::AggregateResult, backbone_core::RepositoryError>
+            {
+                (&**self)
+                    .aggregate_filtered(spec, Some(&filters))
                     .await
                     .map_err(backbone_core::RepositoryError::from_source)
             }
@@ -267,9 +269,9 @@ macro_rules! impl_crud_repository {
                 page: u32,
                 limit: u32,
             ) -> Result<(Vec<$entity>, u64), backbone_core::RepositoryError> {
-                let pagination =
-                    backbone_orm::repository::PaginationParams::new(page, limit);
-                (&**self).list_deleted(pagination)
+                let pagination = backbone_orm::repository::PaginationParams::new(page, limit);
+                (&**self)
+                    .list_deleted(pagination)
                     .await
                     .map(|r| (r.data, r.pagination.total))
                     .map_err(backbone_core::RepositoryError::from_source)
@@ -281,22 +283,24 @@ macro_rules! impl_crud_repository {
                 limit: u32,
                 filters: std::collections::HashMap<String, String>,
             ) -> Result<(Vec<$entity>, u64), backbone_core::RepositoryError> {
-                let pagination =
-                    backbone_orm::repository::PaginationParams::new(page, limit);
-                (&**self).list_deleted_filtered(pagination, Some(&filters))
+                let pagination = backbone_orm::repository::PaginationParams::new(page, limit);
+                (&**self)
+                    .list_deleted_filtered(pagination, Some(&filters))
                     .await
                     .map(|r| (r.data, r.pagination.total))
                     .map_err(backbone_core::RepositoryError::from_source)
             }
 
             async fn count(&self) -> Result<u64, backbone_core::RepositoryError> {
-                (&**self).count_active()
+                (&**self)
+                    .count_active()
                     .await
                     .map_err(backbone_core::RepositoryError::from_source)
             }
 
             async fn count_deleted(&self) -> Result<u64, backbone_core::RepositoryError> {
-                (&**self).count_deleted()
+                (&**self)
+                    .count_deleted()
                     .await
                     .map_err(backbone_core::RepositoryError::from_source)
             }
@@ -306,13 +310,15 @@ macro_rules! impl_crud_repository {
                 entities: Vec<$entity>,
             ) -> Result<Vec<$entity>, backbone_core::RepositoryError> {
                 // One transaction: every row or none, the failed row named by its index.
-                (&**self).bulk_create(&entities)
+                (&**self)
+                    .bulk_create(&entities)
                     .await
                     .map_err(backbone_core::RepositoryError::from_batch_source)
             }
 
             async fn empty_trash(&self) -> Result<u64, backbone_core::RepositoryError> {
-                (&**self).empty_trash()
+                (&**self)
+                    .empty_trash()
                     .await
                     .map_err(backbone_core::RepositoryError::from_source)
             }
@@ -323,7 +329,8 @@ macro_rules! impl_crud_repository {
                 &self,
                 ids: &[String],
             ) -> Result<u64, backbone_core::RepositoryError> {
-                (&**self).bulk_soft_delete(ids)
+                (&**self)
+                    .bulk_soft_delete(ids)
                     .await
                     .map_err(backbone_core::RepositoryError::from_source)
             }
@@ -332,7 +339,8 @@ macro_rules! impl_crud_repository {
                 &self,
                 ids: &[String],
             ) -> Result<Vec<$entity>, backbone_core::RepositoryError> {
-                (&**self).bulk_restore(ids)
+                (&**self)
+                    .bulk_restore(ids)
                     .await
                     .map_err(backbone_core::RepositoryError::from_source)
             }
@@ -341,13 +349,15 @@ macro_rules! impl_crud_repository {
                 &self,
                 ids: &[String],
             ) -> Result<u64, backbone_core::RepositoryError> {
-                (&**self).bulk_permanent_delete(ids)
+                (&**self)
+                    .bulk_permanent_delete(ids)
                     .await
                     .map_err(backbone_core::RepositoryError::from_source)
             }
 
             async fn restore_all(&self) -> Result<Vec<$entity>, backbone_core::RepositoryError> {
-                (&**self).restore_all()
+                (&**self)
+                    .restore_all()
                     .await
                     .map_err(backbone_core::RepositoryError::from_source)
             }
@@ -356,7 +366,8 @@ macro_rules! impl_crud_repository {
                 &self,
                 entities: Vec<$entity>,
             ) -> Result<Vec<$entity>, backbone_core::RepositoryError> {
-                (&**self).bulk_update(&entities)
+                (&**self)
+                    .bulk_update(&entities)
                     .await
                     .map_err(backbone_core::RepositoryError::from_source)
             }
@@ -365,7 +376,8 @@ macro_rules! impl_crud_repository {
                 &self,
                 pairs: Vec<($entity, $entity)>,
             ) -> Result<Vec<$entity>, backbone_core::RepositoryError> {
-                (&**self).bulk_update_changed(&pairs)
+                (&**self)
+                    .bulk_update_changed(&pairs)
                     .await
                     .map_err(backbone_core::RepositoryError::from_batch_source)
             }
@@ -421,7 +433,8 @@ macro_rules! impl_crud_repository {
                 &self,
                 entity: $entity,
             ) -> Result<$entity, backbone_core::RepositoryError> {
-                (&**self).create(&entity)
+                (&**self)
+                    .create(&entity)
                     .await
                     .map_err(backbone_core::RepositoryError::from_source)
             }
@@ -430,7 +443,8 @@ macro_rules! impl_crud_repository {
                 &self,
                 id: &str,
             ) -> Result<Option<$entity>, backbone_core::RepositoryError> {
-                (&**self).find_by_id(id)
+                (&**self)
+                    .find_by_id(id)
                     .await
                     .map_err(backbone_core::RepositoryError::from_source)
             }
@@ -440,7 +454,8 @@ macro_rules! impl_crud_repository {
                 id: &str,
             ) -> Result<Option<$entity>, backbone_core::RepositoryError> {
                 // No soft delete: "including deleted" == normal lookup
-                (&**self).find_by_id(id)
+                (&**self)
+                    .find_by_id(id)
                     .await
                     .map_err(backbone_core::RepositoryError::from_source)
             }
@@ -450,7 +465,8 @@ macro_rules! impl_crud_repository {
                 entity: $entity,
             ) -> Result<$entity, backbone_core::RepositoryError> {
                 let id = backbone_core::PersistentEntity::entity_id(&entity);
-                (&**self).update(&id, &entity)
+                (&**self)
+                    .update(&id, &entity)
                     .await
                     .map_err(backbone_core::RepositoryError::from_source)
                     .and_then(|opt| opt.ok_or(backbone_core::RepositoryError::NotFound))
@@ -468,12 +484,10 @@ macro_rules! impl_crud_repository {
                     .map_err(backbone_core::RepositoryError::from_source)
             }
 
-            async fn soft_delete(
-                &self,
-                id: &str,
-            ) -> Result<bool, backbone_core::RepositoryError> {
+            async fn soft_delete(&self, id: &str) -> Result<bool, backbone_core::RepositoryError> {
                 // No soft delete: fall back to hard delete
-                (&**self).delete(id)
+                (&**self)
+                    .delete(id)
                     .await
                     .map_err(backbone_core::RepositoryError::from_source)
             }
@@ -483,16 +497,15 @@ macro_rules! impl_crud_repository {
                 id: &str,
             ) -> Result<Option<$entity>, backbone_core::RepositoryError> {
                 // No soft delete: "restore" is a no-op, return the current row
-                (&**self).find_by_id(id)
+                (&**self)
+                    .find_by_id(id)
                     .await
                     .map_err(backbone_core::RepositoryError::from_source)
             }
 
-            async fn hard_delete(
-                &self,
-                id: &str,
-            ) -> Result<bool, backbone_core::RepositoryError> {
-                (&**self).delete(id)
+            async fn hard_delete(&self, id: &str) -> Result<bool, backbone_core::RepositoryError> {
+                (&**self)
+                    .delete(id)
                     .await
                     .map_err(backbone_core::RepositoryError::from_source)
             }
@@ -502,9 +515,9 @@ macro_rules! impl_crud_repository {
                 page: u32,
                 limit: u32,
             ) -> Result<(Vec<$entity>, u64), backbone_core::RepositoryError> {
-                let pagination =
-                    backbone_orm::repository::PaginationParams::new(page, limit);
-                (&**self).list_paginated(pagination)
+                let pagination = backbone_orm::repository::PaginationParams::new(page, limit);
+                (&**self)
+                    .list_paginated(pagination)
                     .await
                     .map(|r| (r.data, r.pagination.total))
                     .map_err(backbone_core::RepositoryError::from_source)
@@ -516,9 +529,9 @@ macro_rules! impl_crud_repository {
                 limit: u32,
                 filters: std::collections::HashMap<String, String>,
             ) -> Result<(Vec<$entity>, u64), backbone_core::RepositoryError> {
-                let pagination =
-                    backbone_orm::repository::PaginationParams::new(page, limit);
-                (&**self).list_paginated_filtered(pagination, Some(&filters))
+                let pagination = backbone_orm::repository::PaginationParams::new(page, limit);
+                (&**self)
+                    .list_paginated_filtered(pagination, Some(&filters))
                     .await
                     .map(|r| (r.data, r.pagination.total))
                     .map_err(backbone_core::RepositoryError::from_source)
@@ -533,8 +546,7 @@ macro_rules! impl_crud_repository {
                 (Vec<$entity>, backbone_orm::repository::PaginationInfo),
                 backbone_core::RepositoryError,
             > {
-                let pagination =
-                    backbone_orm::repository::PaginationParams::new(page, limit);
+                let pagination = backbone_orm::repository::PaginationParams::new(page, limit);
                 (&**self)
                     .list_paginated_filtered(pagination, Some(&filters))
                     .await
@@ -554,8 +566,10 @@ macro_rules! impl_crud_repository {
                 &self,
                 spec: &backbone_orm::repository::AggregateSpec,
                 filters: std::collections::HashMap<String, String>,
-            ) -> Result<backbone_orm::repository::AggregateResult, backbone_core::RepositoryError> {
-                (&**self).aggregate_filtered(spec, Some(&filters))
+            ) -> Result<backbone_orm::repository::AggregateResult, backbone_core::RepositoryError>
+            {
+                (&**self)
+                    .aggregate_filtered(spec, Some(&filters))
                     .await
                     .map_err(backbone_core::RepositoryError::from_source)
             }
@@ -580,7 +594,8 @@ macro_rules! impl_crud_repository {
             }
 
             async fn count(&self) -> Result<u64, backbone_core::RepositoryError> {
-                (&**self).count()
+                (&**self)
+                    .count()
                     .await
                     .map_err(backbone_core::RepositoryError::from_source)
             }
@@ -594,7 +609,8 @@ macro_rules! impl_crud_repository {
                 entities: Vec<$entity>,
             ) -> Result<Vec<$entity>, backbone_core::RepositoryError> {
                 // One transaction: every row or none, the failed row named by its index.
-                (&**self).bulk_create(&entities)
+                (&**self)
+                    .bulk_create(&entities)
                     .await
                     .map_err(backbone_core::RepositoryError::from_batch_source)
             }
@@ -610,7 +626,8 @@ macro_rules! impl_crud_repository {
                 ids: &[String],
             ) -> Result<u64, backbone_core::RepositoryError> {
                 // No soft delete: fall back to hard delete
-                (&**self).bulk_delete(ids)
+                (&**self)
+                    .bulk_delete(ids)
                     .await
                     .map_err(backbone_core::RepositoryError::from_source)
             }
@@ -627,7 +644,8 @@ macro_rules! impl_crud_repository {
                 &self,
                 ids: &[String],
             ) -> Result<u64, backbone_core::RepositoryError> {
-                (&**self).bulk_delete(ids)
+                (&**self)
+                    .bulk_delete(ids)
                     .await
                     .map_err(backbone_core::RepositoryError::from_source)
             }
@@ -641,7 +659,8 @@ macro_rules! impl_crud_repository {
                 &self,
                 entities: Vec<$entity>,
             ) -> Result<Vec<$entity>, backbone_core::RepositoryError> {
-                (&**self).bulk_update(&entities)
+                (&**self)
+                    .bulk_update(&entities)
                     .await
                     .map_err(backbone_core::RepositoryError::from_source)
             }
@@ -650,7 +669,8 @@ macro_rules! impl_crud_repository {
                 &self,
                 pairs: Vec<($entity, $entity)>,
             ) -> Result<Vec<$entity>, backbone_core::RepositoryError> {
-                (&**self).bulk_update_changed(&pairs)
+                (&**self)
+                    .bulk_update_changed(&pairs)
                     .await
                     .map_err(backbone_core::RepositoryError::from_batch_source)
             }

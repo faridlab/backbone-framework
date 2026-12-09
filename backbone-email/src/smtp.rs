@@ -1,15 +1,15 @@
 //! SMTP email provider implementation
 
+use crate::{
+    EmailDeliveryReport, EmailError, EmailMessage, EmailProviderConfig, EmailResult, EmailService,
+    EmailServiceStats, EmailStatus,
+};
 use async_trait::async_trait;
 use lettre::{
-    Message, SmtpTransport, Transport,
     message::{header::ContentType, MultiPart, SinglePart},
     transport::smtp::authentication::Credentials,
     transport::smtp::client::{Tls, TlsParameters},
-};
-use crate::{
-    EmailResult, EmailError, EmailService, EmailMessage, EmailDeliveryReport,
-    EmailStatus, EmailServiceStats, EmailProviderConfig
+    Message, SmtpTransport, Transport,
 };
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -17,8 +17,17 @@ use std::sync::{Arc, Mutex};
 /// Headers the message builder writes itself; a custom header of the same name would be a
 /// duplicate, so it is not added.
 const BUILDER_HEADERS: &[&str] = &[
-    "from", "to", "cc", "bcc", "reply-to", "subject", "date", "mime-version",
-    "content-type", "content-transfer-encoding", "sender",
+    "from",
+    "to",
+    "cc",
+    "bcc",
+    "reply-to",
+    "subject",
+    "date",
+    "mime-version",
+    "content-type",
+    "content-transfer-encoding",
+    "sender",
 ];
 
 /// Add a message's custom headers to the builder. A header the builder already writes is left to
@@ -46,13 +55,17 @@ fn apply_custom_headers(
             continue;
         }
         match HeaderName::new_from_ascii(name.clone()) {
-            Ok(header_name) => message = message.raw_header(HeaderValue::new(header_name, value.clone())),
-            Err(_) => tracing::warn!(header = %name, "dropping a custom header whose name is not a valid header name"),
+            Ok(header_name) => {
+                message = message.raw_header(HeaderValue::new(header_name, value.clone()))
+            }
+            Err(_) => {
+                tracing::warn!(header = %name, "dropping a custom header whose name is not a valid header name")
+            }
         }
     }
     message
 }
-use chrono::{Utc, DateTime};
+use chrono::{DateTime, Utc};
 
 /// SMTP configuration
 #[derive(Debug, Clone, serde::Serialize)]
@@ -146,18 +159,23 @@ pub struct SmtpEmailService {
 impl SmtpEmailService {
     /// Create new SMTP email service
     pub fn new(config: SmtpConfig) -> EmailResult<Self> {
-        config.validate()
-            .map_err(EmailError::ConfigError)?;
+        config.validate().map_err(EmailError::ConfigError)?;
 
         // Create TLS parameters with proper certificate chain
         let tls_params = TlsParameters::builder(config.host.clone())
             .build()
-            .map_err(|e| EmailError::SmtpConnection(format!("TLS parameters build failed: {}", e)))?;
+            .map_err(|e| {
+                EmailError::SmtpConnection(format!("TLS parameters build failed: {}", e))
+            })?;
 
         // Create transport - handle SSL (port 465) vs STARTTLS (port 587)
         let transport = if config.use_ssl || config.port == 465 {
             // For SSL (port 465), use implicit TLS with builder_dangerous
-            tracing::debug!("Building SMTP transport with SSL/TLS wrapper for {}:{}", config.host, config.port);
+            tracing::debug!(
+                "Building SMTP transport with SSL/TLS wrapper for {}:{}",
+                config.host,
+                config.port
+            );
 
             let mut builder = SmtpTransport::builder_dangerous(&config.host)
                 .port(config.port)
@@ -173,7 +191,11 @@ impl SmtpEmailService {
             builder.build()
         } else if config.use_tls {
             // For STARTTLS (port 587)
-            tracing::debug!("Building SMTP transport with opportunistic TLS for {}:{}", config.host, config.port);
+            tracing::debug!(
+                "Building SMTP transport with opportunistic TLS for {}:{}",
+                config.host,
+                config.port
+            );
 
             let mut builder = SmtpTransport::relay(&config.host)
                 .map_err(|e| EmailError::SmtpConnection(format!("Relay build failed: {}", e)))?
@@ -193,10 +215,13 @@ impl SmtpEmailService {
             // (lettre's relay builder enforces TLS), so a "none" server row
             // still handshook and died on self-signed dev certificates;
             // builder_dangerous + no tls() is the actual plaintext path.
-            tracing::debug!("Building plain SMTP transport for {}:{}", config.host, config.port);
+            tracing::debug!(
+                "Building plain SMTP transport for {}:{}",
+                config.host,
+                config.port
+            );
 
-            let mut builder = SmtpTransport::builder_dangerous(&config.host)
-                .port(config.port);
+            let mut builder = SmtpTransport::builder_dangerous(&config.host).port(config.port);
 
             if let (Some(username), Some(password)) = (&config.username, &config.password) {
                 // Security: Don't log password metadata (length, chars) - only username
@@ -241,12 +266,18 @@ impl SmtpEmailService {
                     .parse()
                     .map_err(|e| EmailError::InvalidEmail(format!("Invalid from address: {}", e)))?
             } else {
-                email_message.from.email.clone()
+                email_message
+                    .from
+                    .email
+                    .clone()
                     .parse()
                     .map_err(|e| EmailError::InvalidEmail(format!("Invalid from address: {}", e)))?
             }
         } else {
-            email_message.from.email.clone()
+            email_message
+                .from
+                .email
+                .clone()
                 .parse()
                 .map_err(|e| EmailError::InvalidEmail(format!("Invalid from address: {}", e)))?
         };
@@ -258,56 +289,64 @@ impl SmtpEmailService {
                 if !name.is_empty() {
                     format!("{} <{}>", name, reply_to.email)
                         .parse()
-                        .map_err(|e| EmailError::InvalidEmail(format!("Invalid reply-to address: {}", e)))?
+                        .map_err(|e| {
+                            EmailError::InvalidEmail(format!("Invalid reply-to address: {}", e))
+                        })?
                 } else {
-                    reply_to.email.clone()
-                        .parse()
-                        .map_err(|e| EmailError::InvalidEmail(format!("Invalid reply-to address: {}", e)))?
+                    reply_to.email.clone().parse().map_err(|e| {
+                        EmailError::InvalidEmail(format!("Invalid reply-to address: {}", e))
+                    })?
                 }
             } else {
-                reply_to.email.clone()
-                    .parse()
-                    .map_err(|e| EmailError::InvalidEmail(format!("Invalid reply-to address: {}", e)))?
+                reply_to.email.clone().parse().map_err(|e| {
+                    EmailError::InvalidEmail(format!("Invalid reply-to address: {}", e))
+                })?
             };
             message = message.reply_to(reply_addr);
         }
 
         // Add recipients
         for recipient in &email_message.recipients.to {
-            let to_addr = if let Some(name) = &recipient.name {
-                if !name.is_empty() {
-                    format!("{} <{}>", name, recipient.email)
-                        .parse()
-                        .map_err(|e| EmailError::InvalidEmail(format!("Invalid to address: {}", e)))?
+            let to_addr =
+                if let Some(name) = &recipient.name {
+                    if !name.is_empty() {
+                        format!("{} <{}>", name, recipient.email)
+                            .parse()
+                            .map_err(|e| {
+                                EmailError::InvalidEmail(format!("Invalid to address: {}", e))
+                            })?
+                    } else {
+                        recipient.email.clone().parse().map_err(|e| {
+                            EmailError::InvalidEmail(format!("Invalid to address: {}", e))
+                        })?
+                    }
                 } else {
-                    recipient.email.clone()
-                        .parse()
-                        .map_err(|e| EmailError::InvalidEmail(format!("Invalid to address: {}", e)))?
-                }
-            } else {
-                recipient.email.clone()
-                    .parse()
-                    .map_err(|e| EmailError::InvalidEmail(format!("Invalid to address: {}", e)))?
-            };
+                    recipient.email.clone().parse().map_err(|e| {
+                        EmailError::InvalidEmail(format!("Invalid to address: {}", e))
+                    })?
+                };
             message = message.to(to_addr);
         }
 
         for recipient in &email_message.recipients.cc {
-            let cc_addr = if let Some(name) = &recipient.name {
-                if !name.is_empty() {
-                    format!("{} <{}>", name, recipient.email)
-                        .parse()
-                        .map_err(|e| EmailError::InvalidEmail(format!("Invalid cc address: {}", e)))?
+            let cc_addr =
+                if let Some(name) = &recipient.name {
+                    if !name.is_empty() {
+                        format!("{} <{}>", name, recipient.email)
+                            .parse()
+                            .map_err(|e| {
+                                EmailError::InvalidEmail(format!("Invalid cc address: {}", e))
+                            })?
+                    } else {
+                        recipient.email.clone().parse().map_err(|e| {
+                            EmailError::InvalidEmail(format!("Invalid cc address: {}", e))
+                        })?
+                    }
                 } else {
-                    recipient.email.clone()
-                        .parse()
-                        .map_err(|e| EmailError::InvalidEmail(format!("Invalid cc address: {}", e)))?
-                }
-            } else {
-                recipient.email.clone()
-                    .parse()
-                    .map_err(|e| EmailError::InvalidEmail(format!("Invalid cc address: {}", e)))?
-            };
+                    recipient.email.clone().parse().map_err(|e| {
+                        EmailError::InvalidEmail(format!("Invalid cc address: {}", e))
+                    })?
+                };
             message = message.cc(cc_addr);
         }
 
@@ -343,27 +382,37 @@ impl SmtpEmailService {
             message.multipart(multipart).map_err(built)?
         } else if let Some(html_content) = &email_message.html {
             // HTML only
-            message.singlepart(
-                SinglePart::builder()
-                    .header(ContentType::TEXT_HTML)
-                    .body(html_content.clone())
-            ).map_err(built)?
+            message
+                .singlepart(
+                    SinglePart::builder()
+                        .header(ContentType::TEXT_HTML)
+                        .body(html_content.clone()),
+                )
+                .map_err(built)?
         } else if let Some(text_content) = &email_message.text {
             // Text only
-            message.singlepart(
-                SinglePart::builder()
-                    .header(ContentType::TEXT_PLAIN)
-                    .body(text_content.clone())
-            ).map_err(built)?
+            message
+                .singlepart(
+                    SinglePart::builder()
+                        .header(ContentType::TEXT_PLAIN)
+                        .body(text_content.clone()),
+                )
+                .map_err(built)?
         } else {
-            return Err(EmailError::ConfigError("Email must have either text or HTML content".to_string()));
+            return Err(EmailError::ConfigError(
+                "Email must have either text or HTML content".to_string(),
+            ));
         };
 
         Ok(message)
     }
 
     /// Render template with provided data
-    fn render_template(&self, template: &str, data: &HashMap<String, serde_json::Value>) -> EmailResult<String> {
+    fn render_template(
+        &self,
+        template: &str,
+        data: &HashMap<String, serde_json::Value>,
+    ) -> EmailResult<String> {
         // Simple template rendering (in production, use a proper template engine like Handlebars or Tera)
         let mut rendered = template.to_string();
 
@@ -395,7 +444,10 @@ impl SmtpEmailService {
                     };
 
                     let replacement = if should_include { content_between } else { "" };
-                    result = result.replace(&result[start_idx..=end_idx + end_if_pattern.len() - 1], replacement);
+                    result = result.replace(
+                        &result[start_idx..=end_idx + end_if_pattern.len() - 1],
+                        replacement,
+                    );
                 }
             }
         }
@@ -435,8 +487,7 @@ impl SmtpEmailService {
     /// into an error for the single-message caller.
     async fn deliver(&self, message: EmailMessage) -> EmailResult<EmailDeliveryReport> {
         // Validate message
-        message.validate()
-            .map_err(EmailError::Other)?;
+        message.validate().map_err(EmailError::Other)?;
 
         // Convert message
         let smtp_message = self.convert_message(&message)?;
@@ -469,7 +520,11 @@ impl SmtpEmailService {
         // Store tracking information
         let tracking_data = SmtpEmailTracking {
             status,
-            delivered_at: if status == EmailStatus::Sent { Some(Utc::now()) } else { None },
+            delivered_at: if status == EmailStatus::Sent {
+                Some(Utc::now())
+            } else {
+                None
+            },
             error: error.clone(),
             opened_at: None,
             clicked_at: Vec::new(),
@@ -487,7 +542,11 @@ impl SmtpEmailService {
             message_id: message.id.clone(),
             status,
             provider_message_id: None, // SMTP doesn't always provide message IDs
-            delivered_at: if status == EmailStatus::Sent { Some(Utc::now()) } else { None },
+            delivered_at: if status == EmailStatus::Sent {
+                Some(Utc::now())
+            } else {
+                None
+            },
             error,
             bounce_reason: None,
             opened_at: None,
@@ -547,11 +606,13 @@ impl EmailService for SmtpEmailService {
 
         for recipient_email in recipients {
             // Render HTML template
-            let rendered_html = self.render_template(&html_template, &template_data.clone())
+            let rendered_html = self
+                .render_template(&html_template, &template_data.clone())
                 .unwrap_or_else(|_| "Template rendering failed".to_string());
 
             // Render text template
-            let rendered_text = self.render_template(&text_template, &template_data.clone())
+            let rendered_text = self
+                .render_template(&text_template, &template_data.clone())
                 .unwrap_or_else(|_| "Template rendering failed".to_string());
 
             // Create email message
@@ -571,7 +632,10 @@ impl EmailService for SmtpEmailService {
         Ok(reports)
     }
 
-    async fn get_delivery_status(&self, message_id: &str) -> EmailResult<Option<EmailDeliveryReport>> {
+    async fn get_delivery_status(
+        &self,
+        message_id: &str,
+    ) -> EmailResult<Option<EmailDeliveryReport>> {
         // Use our internal tracking system
         if let Ok(tracking) = self.tracking.lock() {
             if let Some(tracking_data) = tracking.get(message_id) {
@@ -712,12 +776,17 @@ mod header_tests {
     use super::*;
 
     fn rendered(headers: &[(&str, &str)]) -> String {
-        let map: HashMap<String, String> = headers.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        let map: HashMap<String, String> = headers
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
         let builder = Message::builder()
             .from("sender@example.test".parse().unwrap())
             .to("someone@example.test".parse().unwrap())
             .subject("hello");
-        let message = apply_custom_headers(builder, &map).body(String::from("body")).unwrap();
+        let message = apply_custom_headers(builder, &map)
+            .body(String::from("body"))
+            .unwrap();
         String::from_utf8(message.formatted()).unwrap()
     }
 
@@ -728,14 +797,23 @@ mod header_tests {
             ("List-Unsubscribe-Post", "List-Unsubscribe=One-Click"),
             ("In-Reply-To", "<a@example.test>"),
         ]);
-        assert!(out.contains("List-Unsubscribe: <https://example.test/u/1>"), "{out}");
-        assert!(out.contains("List-Unsubscribe-Post: List-Unsubscribe=One-Click"), "{out}");
+        assert!(
+            out.contains("List-Unsubscribe: <https://example.test/u/1>"),
+            "{out}"
+        );
+        assert!(
+            out.contains("List-Unsubscribe-Post: List-Unsubscribe=One-Click"),
+            "{out}"
+        );
         assert!(out.contains("In-Reply-To: <a@example.test>"), "{out}");
     }
 
     #[test]
     fn builder_headers_and_injection_attempts_are_not_added() {
-        let out = rendered(&[("To", "evil@example.test"), ("X-Note", "a\r\nBcc: evil@example.test")]);
+        let out = rendered(&[
+            ("To", "evil@example.test"),
+            ("X-Note", "a\r\nBcc: evil@example.test"),
+        ]);
         assert!(!out.contains("evil@example.test"), "{out}");
         assert_eq!(out.matches("To: ").count(), 1, "{out}");
     }

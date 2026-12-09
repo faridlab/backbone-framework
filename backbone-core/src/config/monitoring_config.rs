@@ -4,7 +4,9 @@
 
 use serde::{Deserialize, Serialize};
 
-fn default_true() -> bool { true }
+fn default_true() -> bool {
+    true
+}
 
 /// Monitoring configuration
 #[derive(Debug, Clone, Serialize, Deserialize)]

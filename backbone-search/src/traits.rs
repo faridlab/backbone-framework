@@ -1,18 +1,19 @@
 //! Search service traits
 #![allow(dead_code)]
 
+use crate::{SearchBackend, SearchDocument, SearchQuery, SearchResult, SearchResults, SearchStats};
 use async_trait::async_trait;
-use crate::{
-    SearchResult, SearchDocument, SearchQuery, SearchStats,
-    SearchBackend, SearchResults
-};
 use std::collections::HashMap;
 
 /// Generic search service trait
 #[async_trait]
 pub trait SearchService: Send + Sync {
     /// Create search index
-    async fn create_index(&self, index_name: &str, config: Option<IndexConfig>) -> SearchResult<bool>;
+    async fn create_index(
+        &self,
+        index_name: &str,
+        config: Option<IndexConfig>,
+    ) -> SearchResult<bool>;
 
     /// Delete search index
     async fn delete_index(&self, index_name: &str) -> SearchResult<bool>;
@@ -27,43 +28,87 @@ pub trait SearchService: Send + Sync {
     async fn index_exists(&self, index_name: &str) -> SearchResult<bool>;
 
     /// Index a single document
-    async fn index_document(&self, index_name: &str, document: SearchDocument) -> SearchResult<String>;
+    async fn index_document(
+        &self,
+        index_name: &str,
+        document: SearchDocument,
+    ) -> SearchResult<String>;
 
     /// Index multiple documents
-    async fn index_documents(&self, index_name: &str, documents: Vec<SearchDocument>) -> SearchResult<Vec<IndexResult>>;
+    async fn index_documents(
+        &self,
+        index_name: &str,
+        documents: Vec<SearchDocument>,
+    ) -> SearchResult<Vec<IndexResult>>;
 
     /// Update a document
-    async fn update_document(&self, index_name: &str, document_id: &str, updates: HashMap<String, serde_json::Value>) -> SearchResult<bool>;
+    async fn update_document(
+        &self,
+        index_name: &str,
+        document_id: &str,
+        updates: HashMap<String, serde_json::Value>,
+    ) -> SearchResult<bool>;
 
     /// Delete a document
     async fn delete_document(&self, index_name: &str, document_id: &str) -> SearchResult<bool>;
 
     /// Get document by ID
-    async fn get_document(&self, index_name: &str, document_id: &str) -> SearchResult<Option<SearchDocument>>;
+    async fn get_document(
+        &self,
+        index_name: &str,
+        document_id: &str,
+    ) -> SearchResult<Option<SearchDocument>>;
 
     /// Update document fields
-    async fn update_fields(&self, index_name: &str, document_id: &str, fields: HashMap<String, serde_json::Value>) -> SearchResult<bool>;
+    async fn update_fields(
+        &self,
+        index_name: &str,
+        document_id: &str,
+        fields: HashMap<String, serde_json::Value>,
+    ) -> SearchResult<bool>;
 
     /// Search documents
     async fn search(&self, index_name: &str, query: SearchQuery) -> SearchResult<SearchResults>;
 
     /// Search across multiple indices
-    async fn search_multiple(&self, indices: Vec<String>, query: SearchQuery) -> SearchResult<SearchResults>;
+    async fn search_multiple(
+        &self,
+        indices: Vec<String>,
+        query: SearchQuery,
+    ) -> SearchResult<SearchResults>;
 
     /// Simple text search
-    async fn text_search(&self, index_name: &str, text: &str, limit: Option<usize>) -> SearchResult<SearchResults>;
+    async fn text_search(
+        &self,
+        index_name: &str,
+        text: &str,
+        limit: Option<usize>,
+    ) -> SearchResult<SearchResults>;
 
     /// Get search suggestions
-    async fn suggestions(&self, index_name: &str, text: &str, limit: usize) -> SearchResult<Vec<String>>;
+    async fn suggestions(
+        &self,
+        index_name: &str,
+        text: &str,
+        limit: usize,
+    ) -> SearchResult<Vec<String>>;
 
     /// Get search analytics
-    async fn get_analytics(&self, index_name: &str, time_range: TimeRange) -> SearchResult<SearchAnalytics>;
+    async fn get_analytics(
+        &self,
+        index_name: &str,
+        time_range: TimeRange,
+    ) -> SearchResult<SearchAnalytics>;
 
     /// Get search statistics
     async fn get_stats(&self, index_name: &str) -> SearchResult<SearchStats>;
 
     /// Rebuild index
-    async fn rebuild_index(&self, index_name: &str, config: Option<IndexConfig>) -> SearchResult<bool>;
+    async fn rebuild_index(
+        &self,
+        index_name: &str,
+        config: Option<IndexConfig>,
+    ) -> SearchResult<bool>;
 
     /// Validate search configuration
     async fn validate_config(&self) -> SearchResult<bool>;
@@ -84,7 +129,11 @@ pub trait SearchService: Send + Sync {
     async fn update_mapping(&self, index_name: &str, mapping: IndexMapping) -> SearchResult<bool>;
 
     /// Bulk operation (index, update, delete)
-    async fn bulk_operation(&self, index_name: &str, operations: Vec<BulkOperation>) -> SearchResult<BulkResult>;
+    async fn bulk_operation(
+        &self,
+        index_name: &str,
+        operations: Vec<BulkOperation>,
+    ) -> SearchResult<BulkResult>;
 }
 
 /// Search index configuration

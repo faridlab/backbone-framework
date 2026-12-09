@@ -1,12 +1,12 @@
 //! In-memory cache implementation
 
+use crate::{Cache, CacheEntry, CacheError, CacheResult, CacheStats};
+use async_trait::async_trait;
+use chrono::Utc;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::RwLock;
-use async_trait::async_trait;
-use serde::{Serialize, Deserialize};
-use crate::{CacheResult, CacheError, CacheEntry, CacheStats, Cache};
-use chrono::Utc;
 
 /// In-memory cache implementation
 pub struct MemoryCache {
@@ -83,8 +83,8 @@ impl Cache for MemoryCache {
         self.evict_if_needed().await;
 
         // Serialize the value
-        let data = serde_json::to_vec(value)
-            .map_err(|e| CacheError::Serialization(e.to_string()))?;
+        let data =
+            serde_json::to_vec(value).map_err(|e| CacheError::Serialization(e.to_string()))?;
 
         // Create cache entry
         let entry = CacheEntry::new(data, ttl_seconds);

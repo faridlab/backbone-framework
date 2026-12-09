@@ -11,7 +11,12 @@ use crate::error::{validate_schema, Result};
 /// effect), and `false` on any redelivery (the caller should skip — the effect already happened). This
 /// is what turns the relay's at-least-once delivery into an exactly-once effect. The dedup is scoped by
 /// `consumer`, so N independent consumers each process the same event once.
-pub async fn once<'c, E>(executor: E, schema: &str, consumer: &str, event_id: uuid::Uuid) -> Result<bool>
+pub async fn once<'c, E>(
+    executor: E,
+    schema: &str,
+    consumer: &str,
+    event_id: uuid::Uuid,
+) -> Result<bool>
 where
     E: PgExecutor<'c>,
 {

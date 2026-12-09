@@ -75,12 +75,18 @@ impl TenantProvisioner {
     pub fn database_name(&self, tenant: &TenantId) -> Result<String, ProvisionError> {
         let id = tenant.as_str();
         let reject = |reason| {
-            Err(ProvisionError::UnsafeTenantId { id: id.to_string(), reason })
+            Err(ProvisionError::UnsafeTenantId {
+                id: id.to_string(),
+                reason,
+            })
         };
         if id.is_empty() {
             return reject("empty");
         }
-        if !id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_') {
+        if !id
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
+        {
             return reject("only lowercase letters, digits, '-' and '_' are allowed");
         }
         // First char must be a letter or underscore — a database name cannot start with a digit or
@@ -144,10 +150,16 @@ impl TenantProvisioner {
     ///
     /// Intended for a module's migration SQL. The database must already exist
     /// ([`create_database`](Self::create_database)).
-    pub async fn migrate(&self, tenant: &TenantId, statements: &[&str]) -> Result<(), ProvisionError> {
+    pub async fn migrate(
+        &self,
+        tenant: &TenantId,
+        statements: &[&str],
+    ) -> Result<(), ProvisionError> {
         let db = self.database_name(tenant)?;
-        let dsn = render_dsn(&self.admin_dsn, &db)
-            .ok_or(ProvisionError::UnsafeTenantId { id: tenant.as_str().to_string(), reason: "admin DSN could not be re-targeted" })?;
+        let dsn = render_dsn(&self.admin_dsn, &db).ok_or(ProvisionError::UnsafeTenantId {
+            id: tenant.as_str().to_string(),
+            reason: "admin DSN could not be re-targeted",
+        })?;
         let mut conn = PgConnection::connect(&dsn).await?;
         for stmt in statements {
             conn.execute(*stmt).await?;
@@ -156,7 +168,11 @@ impl TenantProvisioner {
     }
 
     /// Create (if needed) then migrate — the full path to a ready tenant database. Returns its name.
-    pub async fn provision(&self, tenant: &TenantId, statements: &[&str]) -> Result<String, ProvisionError> {
+    pub async fn provision(
+        &self,
+        tenant: &TenantId,
+        statements: &[&str],
+    ) -> Result<String, ProvisionError> {
         let db = self.create_database(tenant).await?;
         self.migrate(tenant, statements).await?;
         Ok(db)
@@ -207,7 +223,11 @@ pub struct PgPoolFactory {
 impl PgPoolFactory {
     /// Resolve tenants using `provisioner`'s DSN + naming (so pool DSNs share the id-safety guard).
     pub fn new(provisioner: TenantProvisioner) -> Self {
-        Self { provisioner, max_connections: 8, connect_as: None }
+        Self {
+            provisioner,
+            max_connections: 8,
+            connect_as: None,
+        }
     }
 
     /// Cap connections per tenant pool (default 8). With database-per-tenant, this × resident tenants
@@ -284,9 +304,15 @@ mod tests {
     fn valid_slugs_produce_prefixed_names() {
         let p = provisioner();
         assert_eq!(p.database_name(&"acme".into()).unwrap(), "tenant_acme");
-        assert_eq!(p.database_name(&"acme_corp".into()).unwrap(), "tenant_acme_corp");
+        assert_eq!(
+            p.database_name(&"acme_corp".into()).unwrap(),
+            "tenant_acme_corp"
+        );
         // Dashes (subdomains) become underscores.
-        assert_eq!(p.database_name(&"acme-corp".into()).unwrap(), "tenant_acme_corp");
+        assert_eq!(
+            p.database_name(&"acme-corp".into()).unwrap(),
+            "tenant_acme_corp"
+        );
     }
 
     #[test]
@@ -296,10 +322,10 @@ mod tests {
             "acme\"; DROP DATABASE postgres; --",
             "acme'",
             "acme corp",
-            "ACME",           // uppercase not allowed (identifiers are folded; keep them explicit)
-            "1acme",          // starts with a digit
-            "-acme",          // starts with a dash
-            "",               // empty
+            "ACME",  // uppercase not allowed (identifiers are folded; keep them explicit)
+            "1acme", // starts with a digit
+            "-acme", // starts with a dash
+            "",      // empty
         ] {
             assert!(
                 p.database_name(&bad.into()).is_err(),
@@ -320,7 +346,14 @@ mod tests {
         let dsn = render_dsn("postgresql://u:p@host:5432/postgres", "tenant_acme").unwrap();
         assert_eq!(dsn, "postgresql://u:p@host:5432/tenant_acme");
         // Query strings are preserved.
-        let dsn = render_dsn("postgresql://u:p@host:5432/postgres?sslmode=require", "tenant_acme").unwrap();
-        assert_eq!(dsn, "postgresql://u:p@host:5432/tenant_acme?sslmode=require");
+        let dsn = render_dsn(
+            "postgresql://u:p@host:5432/postgres?sslmode=require",
+            "tenant_acme",
+        )
+        .unwrap();
+        assert_eq!(
+            dsn,
+            "postgresql://u:p@host:5432/tenant_acme?sslmode=require"
+        );
     }
 }

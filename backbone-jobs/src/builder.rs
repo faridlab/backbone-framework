@@ -1,11 +1,13 @@
 //! Builder for creating job schedulers with different configurations
 #![allow(dead_code)]
 
-use crate::JobStorage; // PostgresJobStorage temporarily disabled
 use crate::error::{JobError, JobResult};
 use crate::job_executor::{JobExecutor, MockQueueService};
 use crate::scheduler::{JobScheduler, SchedulerConfig};
-use backbone_queue::{QueueService, RedisQueue, RedisQueueConfig, RabbitMQQueueSimple, RabbitMQConfig};
+use crate::JobStorage; // PostgresJobStorage temporarily disabled
+use backbone_queue::{
+    QueueService, RabbitMQConfig, RabbitMQQueueSimple, RedisQueue, RedisQueueConfig,
+};
 use sqlx::PgPool;
 use std::sync::Arc;
 use std::time::Duration;
@@ -89,7 +91,10 @@ impl JobSchedulerBuilder {
     pub fn rabbitmq_queue_with_config(self, config: RabbitMQConfig) -> JobResult<Self> {
         // For now, we'll store that RabbitMQ is configured but defer connection until build()
         // This is a limitation of the current sync builder pattern
-        tracing::info!("RabbitMQ queue configured with URL: {}", config.connection_url);
+        tracing::info!(
+            "RabbitMQ queue configured with URL: {}",
+            config.connection_url
+        );
         Ok(self)
     }
 
@@ -156,13 +161,13 @@ impl JobSchedulerBuilder {
 
     /// Build the scheduler with PostgreSQL and default queue service
     pub async fn build(self) -> JobResult<JobScheduler> {
-        let storage = self.storage.ok_or_else(|| {
-            JobError::configuration("Database URL or storage is required")
-        })?;
+        let storage = self
+            .storage
+            .ok_or_else(|| JobError::configuration("Database URL or storage is required"))?;
 
-        let queue_service = self.queue_service.unwrap_or_else(|| {
-            Arc::new(MockQueueService::default())
-        });
+        let queue_service = self
+            .queue_service
+            .unwrap_or_else(|| Arc::new(MockQueueService::default()));
 
         let executor = JobExecutor::new(queue_service, self.config.default_timeout);
 
@@ -171,9 +176,9 @@ impl JobSchedulerBuilder {
 
     /// Build the scheduler with PostgreSQL and Redis queue
     pub async fn build_with_redis<S: Into<String>>(self, redis_url: S) -> JobResult<JobScheduler> {
-        let storage = self.storage.ok_or_else(|| {
-            JobError::configuration("Database URL or storage is required")
-        })?;
+        let storage = self
+            .storage
+            .ok_or_else(|| JobError::configuration("Database URL or storage is required"))?;
 
         // Create Redis queue service
         let redis_config = RedisQueueConfig {
@@ -192,10 +197,13 @@ impl JobSchedulerBuilder {
     }
 
     /// Build the scheduler with PostgreSQL and RabbitMQ queue
-    pub async fn build_with_rabbitmq<S: Into<String>>(self, rabbitmq_url: S) -> JobResult<JobScheduler> {
-        let storage = self.storage.ok_or_else(|| {
-            JobError::configuration("Database URL or storage is required")
-        })?;
+    pub async fn build_with_rabbitmq<S: Into<String>>(
+        self,
+        rabbitmq_url: S,
+    ) -> JobResult<JobScheduler> {
+        let storage = self
+            .storage
+            .ok_or_else(|| JobError::configuration("Database URL or storage is required"))?;
 
         // Create RabbitMQ queue service
         let rabbitmq_config = RabbitMQConfig {
@@ -242,15 +250,19 @@ impl JobSchedulerExt for JobSchedulerBuilder {
 /// Convenience functions for creating schedulers
 pub mod convenience {
     use super::*;
-    
+
     /// Create an in-memory scheduler for testing
     pub async fn create_in_memory_scheduler() -> JobResult<JobScheduler> {
         JobSchedulerBuilder::new().build_in_memory().await
     }
 
     /// Create a scheduler with PostgreSQL and mock queue (for development)
-    pub async fn create_postgres_scheduler<S: Into<String>>(_database_url: S) -> JobResult<JobScheduler> {
-        Err(JobError::configuration("PostgreSQL storage temporarily disabled"))
+    pub async fn create_postgres_scheduler<S: Into<String>>(
+        _database_url: S,
+    ) -> JobResult<JobScheduler> {
+        Err(JobError::configuration(
+            "PostgreSQL storage temporarily disabled",
+        ))
     }
 
     /// Create a production scheduler with PostgreSQL and Redis queue

@@ -1,10 +1,7 @@
 //! Email service traits
 
+use crate::{EmailDeliveryReport, EmailMessage, EmailResult, EmailStatus, EmailTemplate};
 use async_trait::async_trait;
-use crate::{
-    EmailResult, EmailMessage, EmailDeliveryReport,
-    EmailTemplate, EmailStatus
-};
 use std::collections::HashMap;
 
 /// Generic email service trait
@@ -14,7 +11,10 @@ pub trait EmailService: Send + Sync {
     async fn send(&self, message: EmailMessage) -> EmailResult<EmailDeliveryReport>;
 
     /// Send multiple email messages (bulk send)
-    async fn send_bulk(&self, messages: Vec<EmailMessage>) -> EmailResult<Vec<EmailDeliveryReport>> {
+    async fn send_bulk(
+        &self,
+        messages: Vec<EmailMessage>,
+    ) -> EmailResult<Vec<EmailDeliveryReport>> {
         let mut reports = Vec::with_capacity(messages.len());
 
         for message in messages {
@@ -34,7 +34,10 @@ pub trait EmailService: Send + Sync {
     ) -> EmailResult<Vec<EmailDeliveryReport>>;
 
     /// Get delivery status for a message
-    async fn get_delivery_status(&self, message_id: &str) -> EmailResult<Option<EmailDeliveryReport>>;
+    async fn get_delivery_status(
+        &self,
+        message_id: &str,
+    ) -> EmailResult<Option<EmailDeliveryReport>>;
 
     /// Cancel scheduled email
     async fn cancel_scheduled(&self, message_id: &str) -> EmailResult<bool>;
@@ -248,7 +251,11 @@ pub trait WebhookHandler: Send + Sync {
 #[async_trait]
 pub trait EmailQueue: Send + Sync {
     /// Add email to queue
-    async fn enqueue(&self, message: EmailMessage, scheduled_at: Option<chrono::DateTime<chrono::Utc>>) -> EmailResult<String>;
+    async fn enqueue(
+        &self,
+        message: EmailMessage,
+        scheduled_at: Option<chrono::DateTime<chrono::Utc>>,
+    ) -> EmailResult<String>;
 
     /// Get next email from queue
     async fn dequeue(&self) -> EmailResult<Option<EmailMessage>>;

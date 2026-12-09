@@ -5,18 +5,18 @@
 
 use crate::{
     traits::QueueService,
-    types::{QueueMessage, BatchReceiveResult, QueueHealthCheck, QueueHealth},
-    QueueResult, QueueBackend, QueueStats, QueueError,
+    types::{BatchReceiveResult, QueueHealth, QueueHealthCheck, QueueMessage},
+    QueueBackend, QueueError, QueueResult, QueueStats,
 };
 use async_trait::async_trait;
-use serde::{Deserialize, Serialize};
 use lapin::{
-    options::*, types::FieldTable, BasicProperties, Channel, Connection, ConnectionProperties, ExchangeKind,
-    Consumer,
+    options::*, types::FieldTable, BasicProperties, Channel, Connection, ConnectionProperties,
+    Consumer, ExchangeKind,
 };
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::Mutex;
-use std::collections::HashMap;
 
 /// Basic RabbitMQ exchange types
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -139,11 +139,16 @@ impl RabbitMQQueueSimple {
     async fn connect_to_rabbitmq(connection_url: &str) -> QueueResult<Connection> {
         Connection::connect(connection_url, ConnectionProperties::default())
             .await
-            .map_err(|e| QueueError::ConnectionError(format!("Failed to connect to RabbitMQ: {}", e)))
+            .map_err(|e| {
+                QueueError::ConnectionError(format!("Failed to connect to RabbitMQ: {}", e))
+            })
     }
 
     /// Declare exchange
-    async fn declare_exchange(channel: &Arc<Mutex<Channel>>, config: &RabbitMQConfig) -> QueueResult<()> {
+    async fn declare_exchange(
+        channel: &Arc<Mutex<Channel>>,
+        config: &RabbitMQConfig,
+    ) -> QueueResult<()> {
         let channel_guard = channel.lock().await;
         let exchange_kind = match config.exchange_type {
             ExchangeType::Direct => ExchangeKind::Direct,
@@ -166,7 +171,10 @@ impl RabbitMQQueueSimple {
     }
 
     /// Declare queue
-    async fn declare_queue(channel: &Arc<Mutex<Channel>>, config: &RabbitMQConfig) -> QueueResult<()> {
+    async fn declare_queue(
+        channel: &Arc<Mutex<Channel>>,
+        config: &RabbitMQConfig,
+    ) -> QueueResult<()> {
         let channel_guard = channel.lock().await;
         let options = QueueDeclareOptions {
             durable: true,
@@ -174,11 +182,7 @@ impl RabbitMQQueueSimple {
         };
 
         channel_guard
-            .queue_declare(
-                config.queue_name.as_str(),
-                options,
-                FieldTable::default(),
-            )
+            .queue_declare(config.queue_name.as_str(), options, FieldTable::default())
             .await
             .map_err(|e| QueueError::ConfigError(format!("Failed to declare queue: {}", e)))?;
 
@@ -221,7 +225,9 @@ impl RabbitMQQueueSimple {
     /// Validate connection URL format
     fn validate_connection_url(url: &str) -> QueueResult<()> {
         if url.is_empty() {
-            return Err(QueueError::ConfigError("Connection URL cannot be empty".to_string()));
+            return Err(QueueError::ConfigError(
+                "Connection URL cannot be empty".to_string(),
+            ));
         }
 
         if !url.starts_with("amqp://") && !url.starts_with("amqps://") {
@@ -241,8 +247,9 @@ impl QueueService for RabbitMQQueueSimple {
         let channel_guard = channel.lock().await;
 
         // Serialize message payload
-        let payload = serde_json::to_vec(&message.payload)
-            .map_err(|e| QueueError::Serialization(format!("Failed to serialize message: {}", e)))?;
+        let payload = serde_json::to_vec(&message.payload).map_err(|e| {
+            QueueError::Serialization(format!("Failed to serialize message: {}", e))
+        })?;
 
         // Create basic properties
         let props = BasicProperties::default()
@@ -251,7 +258,11 @@ impl QueueService for RabbitMQQueueSimple {
             .with_timestamp(chrono::Utc::now().timestamp() as u64);
 
         // Get routing key
-        let routing_key = self.config.routing_key.as_deref().unwrap_or(&self.config.queue_name);
+        let routing_key = self
+            .config
+            .routing_key
+            .as_deref()
+            .unwrap_or(&self.config.queue_name);
 
         // Publish to exchange
         let publish_confirm = channel_guard
@@ -268,7 +279,9 @@ impl QueueService for RabbitMQQueueSimple {
             .map_err(|e| QueueError::PublishError(format!("Publisher confirm failed: {}", e)))?;
 
         if !publish_confirm.is_ack() {
-            return Err(QueueError::PublishError("Message not acknowledged by broker".to_string()));
+            return Err(QueueError::PublishError(
+                "Message not acknowledged by broker".to_string(),
+            ));
         }
 
         tracing::debug!("Published RabbitMQ message: {}", message.id);
@@ -297,7 +310,9 @@ impl QueueService for RabbitMQQueueSimple {
                     FieldTable::default(),
                 )
                 .await
-                .map_err(|e| QueueError::ConsumerError(format!("Failed to create consumer: {}", e)))?;
+                .map_err(|e| {
+                    QueueError::ConsumerError(format!("Failed to create consumer: {}", e))
+                })?;
 
             drop(channel_guard);
             // Note: We would need to store this consumer, but for simplicity in this implementation
@@ -308,18 +323,17 @@ impl QueueService for RabbitMQQueueSimple {
         // For now, we'll use basic_get which is simpler but less efficient
         let channel_guard = channel.lock().await;
         let opt = channel_guard
-            .basic_get(
-                self.config.queue_name.as_str(),
-                BasicGetOptions::default(),
-            )
+            .basic_get(self.config.queue_name.as_str(), BasicGetOptions::default())
             .await
             .map_err(|e| QueueError::ConsumerError(format!("Failed to get message: {}", e)))?;
 
         match opt {
             Some(delivery) => {
                 // Deserialize message
-                let payload = serde_json::from_slice::<serde_json::Value>(&delivery.data)
-                    .map_err(|e| QueueError::Deserialization(format!("Failed to deserialize message: {}", e)))?;
+                let payload =
+                    serde_json::from_slice::<serde_json::Value>(&delivery.data).map_err(|e| {
+                        QueueError::Deserialization(format!("Failed to deserialize message: {}", e))
+                    })?;
 
                 // Store delivery tag for ack/nack
                 let message_id = if let Some(id) = delivery.properties.message_id() {
@@ -337,7 +351,9 @@ impl QueueService for RabbitMQQueueSimple {
                 channel_guard
                     .basic_ack(delivery_tag, BasicAckOptions::default())
                     .await
-                    .map_err(|e| QueueError::ConsumerError(format!("Failed to ack message: {}", e)))?;
+                    .map_err(|e| {
+                        QueueError::ConsumerError(format!("Failed to ack message: {}", e))
+                    })?;
 
                 // Remove from tracking after ack
                 {
@@ -364,7 +380,11 @@ impl QueueService for RabbitMQQueueSimple {
                     message_deduplication_id: None,
                     compressed: false,
                     original_size: None,
-                    routing_key: self.config.routing_key.clone().or_else(|| Some(self.config.queue_name.clone())),
+                    routing_key: self
+                        .config
+                        .routing_key
+                        .clone()
+                        .or_else(|| Some(self.config.queue_name.clone())),
                 };
 
                 tracing::debug!("Consumed RabbitMQ message: {}", message.id);
@@ -470,7 +490,10 @@ impl QueueService for RabbitMQQueueSimple {
     async fn get_message(&self, message_id: &str) -> QueueResult<Option<QueueMessage>> {
         // RabbitMQ doesn't support getting messages by ID directly
         // This would require a separate message store
-        tracing::warn!("Getting RabbitMQ message by ID not supported: {}", message_id);
+        tracing::warn!(
+            "Getting RabbitMQ message by ID not supported: {}",
+            message_id
+        );
         Ok(None)
     }
 
@@ -489,7 +512,9 @@ impl QueueService for RabbitMQQueueSimple {
                 FieldTable::default(),
             )
             .await
-            .map_err(|e| QueueError::ConnectionError(format!("Failed to get queue stats: {}", e)))?;
+            .map_err(|e| {
+                QueueError::ConnectionError(format!("Failed to get queue stats: {}", e))
+            })?;
 
         let message_count = queue_declare.message_count();
         let consumer_count = queue_declare.consumer_count();
@@ -508,8 +533,14 @@ impl QueueService for RabbitMQQueueSimple {
             backend_stats: {
                 let mut stats = std::collections::HashMap::new();
                 stats.insert("consumers".to_string(), serde_json::json!(consumer_count));
-                stats.insert("queue_name".to_string(), serde_json::json!(self.config.queue_name));
-                stats.insert("exchange".to_string(), serde_json::json!(self.config.exchange_name));
+                stats.insert(
+                    "queue_name".to_string(),
+                    serde_json::json!(self.config.queue_name),
+                );
+                stats.insert(
+                    "exchange".to_string(),
+                    serde_json::json!(self.config.exchange_name),
+                );
                 stats
             },
         })
@@ -520,11 +551,18 @@ impl QueueService for RabbitMQQueueSimple {
         let channel_guard = channel.lock().await;
 
         let message_count = channel_guard
-            .queue_purge(self.config.queue_name.as_str(), QueuePurgeOptions::default())
+            .queue_purge(
+                self.config.queue_name.as_str(),
+                QueuePurgeOptions::default(),
+            )
             .await
             .map_err(|e| QueueError::ConnectionError(format!("Failed to purge queue: {}", e)))?;
 
-        tracing::info!("Purged {} messages from RabbitMQ queue: {}", message_count, self.config.queue_name);
+        tracing::info!(
+            "Purged {} messages from RabbitMQ queue: {}",
+            message_count,
+            self.config.queue_name
+        );
         Ok(message_count as u64)
     }
 
@@ -581,7 +619,10 @@ impl QueueService for RabbitMQQueueSimple {
                 details.insert("backend".to_string(), "rabbitmq".to_string());
                 details.insert("exchange".to_string(), self.config.exchange_name.clone());
                 details.insert("queue".to_string(), self.config.queue_name.clone());
-                details.insert("response_time_ms".to_string(), start.elapsed().as_millis().to_string());
+                details.insert(
+                    "response_time_ms".to_string(),
+                    start.elapsed().as_millis().to_string(),
+                );
                 details
             },
         })

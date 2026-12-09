@@ -75,11 +75,11 @@
 //! ```
 
 // Domain Events (internal to bounded context)
+mod bus;
+mod envelope;
+mod error;
 mod event;
 mod handler;
-mod bus;
-mod error;
-mod envelope;
 
 // Integration Events (cross-bounded context)
 mod integration;
@@ -91,50 +91,35 @@ pub mod noop;
 pub mod subscriber;
 
 // Domain Event exports
-pub use event::DomainEvent;
-pub use handler::{EventHandler, LoggingHandler, CollectingHandler};
 pub use bus::{EventBus, EventBusConfig};
-pub use error::EventError;
 pub use envelope::{EventEnvelope, EventEnvelopeBuilder};
+pub use error::EventError;
+pub use event::DomainEvent;
+pub use handler::{CollectingHandler, EventHandler, LoggingHandler};
 
 // Integration Event exports
 pub use integration::{IntegrationEvent, IntegrationEventEnvelope};
 pub use integration_bus::{
-    IntegrationEventBus,
-    IntegrationBusConfig,
-    IntegrationEventHandler,
+    DeadLetterEntry, IntegrationBusConfig, IntegrationEventBus, IntegrationEventHandler,
     IntegrationLoggingHandler,
-    DeadLetterEntry,
 };
 
 // Generic CRUD event re-exports
 pub use crud_event::{CrudEvent, CrudEventPublisher, NoOpCrudEventPublisher};
-pub use noop::{NoOpPublisher, NoOpEventBus, Publisher};
+pub use noop::{NoOpEventBus, NoOpPublisher, Publisher};
 pub use subscriber::{GenericEventSubscriber, SubscriberCallback, SubscriberRegistry};
 
 /// Prelude module for convenient imports
 pub mod prelude {
     // Domain events
     pub use super::{
-        DomainEvent,
-        EventHandler,
-        EventBus,
-        EventBusConfig,
-        EventError,
-        EventEnvelope,
-        EventEnvelopeBuilder,
-        LoggingHandler,
-        CollectingHandler,
+        CollectingHandler, DomainEvent, EventBus, EventBusConfig, EventEnvelope,
+        EventEnvelopeBuilder, EventError, EventHandler, LoggingHandler,
     };
 
     // Integration events
     pub use super::{
-        IntegrationEvent,
-        IntegrationEventEnvelope,
-        IntegrationEventBus,
-        IntegrationBusConfig,
-        IntegrationEventHandler,
-        IntegrationLoggingHandler,
-        DeadLetterEntry,
+        DeadLetterEntry, IntegrationBusConfig, IntegrationEvent, IntegrationEventBus,
+        IntegrationEventEnvelope, IntegrationEventHandler, IntegrationLoggingHandler,
     };
 }

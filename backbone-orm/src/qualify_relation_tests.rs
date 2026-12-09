@@ -22,7 +22,10 @@ fn qualified_target_passes_through() {
 fn bare_caller_leaves_the_target_bare() {
     // Entities whose own table carries no schema have nothing to qualify with;
     // the target resolves exactly as before.
-    assert_eq!(qualify_relation_table("provinces", "countries"), "countries");
+    assert_eq!(
+        qualify_relation_table("provinces", "countries"),
+        "countries"
+    );
 }
 
 #[test]

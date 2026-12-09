@@ -73,7 +73,11 @@ async fn a_column_the_entity_does_not_carry_takes_its_default() {
     // One connection on purpose: a session GUC belongs to the connection that set it, so a pool
     // handing out a second one would leave the decorator's default reading an unset value. This is
     // the same rule the composition follows when it scopes a request to one connection.
-    let pool = PgPoolOptions::new().max_connections(1).connect(&dsn).await.expect("connect");
+    let pool = PgPoolOptions::new()
+        .max_connections(1)
+        .connect(&dsn)
+        .await
+        .expect("connect");
     let schema = format!("orm_def_{}", &Uuid::new_v4().simple().to_string()[..8]);
     setup(&pool, &schema).await;
 
@@ -89,21 +93,34 @@ async fn a_column_the_entity_does_not_carry_takes_its_default() {
         PostgresRepository::new(pool.clone(), &format!("{schema}.widget"));
     let id = Uuid::new_v4();
     let created = repo
-        .create(&Widget { id, name: "first".into() })
+        .create(&Widget {
+            id,
+            name: "first".into(),
+        })
         .await
         .expect("a create over a decorated table must not be refused");
     assert_eq!(created.id, id);
 
-    let (tier, org_unit): (String, Uuid) =
-        sqlx::query_as(&format!("SELECT tier, org_unit_id FROM {schema}.widget WHERE id=$1"))
-            .bind(id)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-    assert_eq!(tier, "standard", "a plain default fires instead of being overridden with NULL");
-    assert_eq!(org_unit, unit, "the tenancy default resolves the acting unit");
+    let (tier, org_unit): (String, Uuid) = sqlx::query_as(&format!(
+        "SELECT tier, org_unit_id FROM {schema}.widget WHERE id=$1"
+    ))
+    .bind(id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        tier, "standard",
+        "a plain default fires instead of being overridden with NULL"
+    );
+    assert_eq!(
+        org_unit, unit,
+        "the tenancy default resolves the acting unit"
+    );
 
-    sqlx::raw_sql(&format!("DROP SCHEMA {schema} CASCADE")).execute(&pool).await.unwrap();
+    sqlx::raw_sql(&format!("DROP SCHEMA {schema} CASCADE"))
+        .execute(&pool)
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
@@ -119,9 +136,13 @@ async fn a_column_the_entity_sends_as_null_stays_null() {
     let repo: PostgresRepository<Labelled> =
         PostgresRepository::new(pool.clone(), &format!("{schema}.labelled"));
     let id = Uuid::new_v4();
-    repo.create(&Labelled { id, name: "first".into(), label: None })
-        .await
-        .expect("create");
+    repo.create(&Labelled {
+        id,
+        name: "first".into(),
+        label: None,
+    })
+    .await
+    .expect("create");
 
     let label: Option<String> =
         sqlx::query_scalar(&format!("SELECT label FROM {schema}.labelled WHERE id=$1"))
@@ -135,7 +156,10 @@ async fn a_column_the_entity_sends_as_null_stays_null() {
          overrule what the caller asked for"
     );
 
-    sqlx::raw_sql(&format!("DROP SCHEMA {schema} CASCADE")).execute(&pool).await.unwrap();
+    sqlx::raw_sql(&format!("DROP SCHEMA {schema} CASCADE"))
+        .execute(&pool)
+        .await
+        .unwrap();
 }
 
 /// An entity carrying a field the table has no column for.
@@ -160,7 +184,11 @@ async fn a_field_with_no_column_says_so() {
     let repo: PostgresRepository<Mismatched> =
         PostgresRepository::new(pool.clone(), &format!("{schema}.labelled"));
     let err = repo
-        .create(&Mismatched { id: Uuid::new_v4(), name: "first".into(), computed_total: 7 })
+        .create(&Mismatched {
+            id: Uuid::new_v4(),
+            name: "first".into(),
+            computed_total: 7,
+        })
         .await
         .expect_err("a serialized field with no column cannot be inserted");
 
@@ -170,5 +198,8 @@ async fn a_field_with_no_column_says_so() {
         "the failure explains the mismatch instead of leaving a bare database error: {text}"
     );
 
-    sqlx::raw_sql(&format!("DROP SCHEMA {schema} CASCADE")).execute(&pool).await.unwrap();
+    sqlx::raw_sql(&format!("DROP SCHEMA {schema} CASCADE"))
+        .execute(&pool)
+        .await
+        .unwrap();
 }

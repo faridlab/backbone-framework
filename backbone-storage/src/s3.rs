@@ -1,20 +1,19 @@
 //! AWS S3 storage implementation
 
 use async_trait::async_trait;
-use aws_sdk_s3::{Client, primitives::ByteStream};
-use aws_sdk_s3::presigning::PresigningConfig;
 use aws_credential_types::Credentials;
+use aws_sdk_s3::presigning::PresigningConfig;
+use aws_sdk_s3::{primitives::ByteStream, Client};
 use bytes::Bytes;
+use chrono::Utc;
 use std::collections::HashMap;
 use std::time::Duration;
-use chrono::Utc;
-use tracing::{info, debug, error, warn};
+use tracing::{debug, error, info, warn};
 
 use crate::{
-    StorageResult, StorageError, StorageService, StorageConfig, StorageFile,
-    StorageStats, StorageBackend, UploadOptions, DownloadOptions, PresignedUrlOptions,
-    ByteRange, HttpMethod, detect_mime_type, sanitize_filename,
-    S3StorageConfig, traits::FileListResult,
+    detect_mime_type, sanitize_filename, traits::FileListResult, ByteRange, DownloadOptions,
+    HttpMethod, PresignedUrlOptions, S3StorageConfig, StorageBackend, StorageConfig, StorageError,
+    StorageFile, StorageResult, StorageService, StorageStats, UploadOptions,
 };
 
 /// AWS S3 storage implementation
@@ -52,8 +51,8 @@ impl S3Storage {
         let sdk_config = aws_config.load().await;
 
         // Build S3 client with optional path-style
-        let s3_config_builder = aws_sdk_s3::config::Builder::from(&sdk_config)
-            .force_path_style(config.path_style);
+        let s3_config_builder =
+            aws_sdk_s3::config::Builder::from(&sdk_config).force_path_style(config.path_style);
         let client = Client::from_conf(s3_config_builder.build());
 
         // Test connection
@@ -151,10 +150,14 @@ impl StorageService for S3Storage {
         let content_type = self.get_content_type(path, &options);
         let size = data.len() as u64;
 
-        info!("Uploading {} bytes to S3: {}/{}", size, self.bucket, object_key);
+        info!(
+            "Uploading {} bytes to S3: {}/{}",
+            size, self.bucket, object_key
+        );
 
         let body = ByteStream::from(data);
-        let mut put_request = self.client
+        let mut put_request = self
+            .client
             .put_object()
             .bucket(&self.bucket)
             .key(&object_key)
@@ -167,7 +170,10 @@ impl StorageService for S3Storage {
             }
         }
 
-        put_request.send().await.map_err(|e| Self::s3_error("upload", e))?;
+        put_request
+            .send()
+            .await
+            .map_err(|e| Self::s3_error("upload", e))?;
 
         let storage_file = StorageFile::new(
             sanitized_path,
@@ -191,7 +197,9 @@ impl StorageService for S3Storage {
         use tokio::io::AsyncReadExt;
 
         let mut buf = Vec::new();
-        reader.read_to_end(&mut buf).await
+        reader
+            .read_to_end(&mut buf)
+            .await
             .map_err(|e| StorageError::OperationFailed {
                 operation: "upload_reader::read_stream".to_string(),
                 message: e.to_string(),
@@ -217,7 +225,8 @@ impl StorageService for S3Storage {
     ) -> StorageResult<Bytes> {
         let object_key = self.get_object_key(path);
 
-        let mut request = self.client
+        let mut request = self
+            .client
             .get_object()
             .bucket(&self.bucket)
             .key(&object_key);
@@ -234,7 +243,10 @@ impl StorageService for S3Storage {
             .await
             .map_err(|e| Self::s3_error("download", e))?;
 
-        let data = response.body.collect().await
+        let data = response
+            .body
+            .collect()
+            .await
             .map_err(|e| Self::s3_error("download_body", e))?;
 
         Ok(data.into_bytes())
@@ -269,12 +281,14 @@ impl StorageService for S3Storage {
         &self,
         path: &str,
         range: Option<ByteRange>,
-    ) -> StorageResult<Box<dyn futures::stream::Stream<Item = StorageResult<Bytes>> + Send + Unpin>> {
+    ) -> StorageResult<Box<dyn futures::stream::Stream<Item = StorageResult<Bytes>> + Send + Unpin>>
+    {
         use tokio::io::AsyncReadExt;
 
         let object_key = self.get_object_key(path);
 
-        let mut request = self.client
+        let mut request = self
+            .client
             .get_object()
             .bucket(&self.bucket)
             .key(&object_key);
@@ -283,15 +297,16 @@ impl StorageService for S3Storage {
             request = request.range(r.to_header_value());
         }
 
-        let response = request.send().await
+        let response = request
+            .send()
+            .await
             .map_err(|e| Self::s3_error("stream", e))?;
 
         let reader = response.body.into_async_read();
         let chunk_size = self.storage_config.chunk_size;
 
-        let stream = futures::stream::unfold(
-            (reader, false),
-            move |(mut reader, done)| async move {
+        let stream =
+            futures::stream::unfold((reader, false), move |(mut reader, done)| async move {
                 if done {
                     return None;
                 }
@@ -310,8 +325,7 @@ impl StorageService for S3Storage {
                         (reader, true),
                     )),
                 }
-            },
-        );
+            });
 
         Ok(Box::new(Box::pin(stream)))
     }
@@ -319,7 +333,8 @@ impl StorageService for S3Storage {
     async fn get_file(&self, path: &str) -> StorageResult<StorageFile> {
         let object_key = self.get_object_key(path);
 
-        let response = self.client
+        let response = self
+            .client
             .head_object()
             .bucket(&self.bucket)
             .key(&object_key)
@@ -328,7 +343,8 @@ impl StorageService for S3Storage {
             .map_err(|e| Self::s3_error("head_object", e))?;
 
         let size = response.content_length().unwrap_or(0) as u64;
-        let content_type = response.content_type()
+        let content_type = response
+            .content_type()
             .unwrap_or("application/octet-stream")
             .to_string();
 
@@ -344,7 +360,14 @@ impl StorageService for S3Storage {
 
     async fn file_exists(&self, path: &str) -> StorageResult<bool> {
         let object_key = self.get_object_key(path);
-        match self.client.head_object().bucket(&self.bucket).key(&object_key).send().await {
+        match self
+            .client
+            .head_object()
+            .bucket(&self.bucket)
+            .key(&object_key)
+            .send()
+            .await
+        {
             Ok(_) => Ok(true),
             Err(err) => {
                 let service_err = err.into_service_error();
@@ -402,7 +425,8 @@ impl StorageService for S3Storage {
     ) -> StorageResult<FileListResult> {
         let object_prefix = self.get_object_key(prefix);
 
-        let mut request = self.client
+        let mut request = self
+            .client
             .list_objects_v2()
             .bucket(&self.bucket)
             .prefix(&object_prefix)
@@ -415,10 +439,13 @@ impl StorageService for S3Storage {
             request = request.continuation_token(&token);
         }
 
-        let response = request.send().await
+        let response = request
+            .send()
+            .await
             .map_err(|e| Self::s3_error("list", e))?;
 
-        let files = response.contents()
+        let files = response
+            .contents()
             .iter()
             .map(|obj| {
                 let key = obj.key().unwrap_or("");
@@ -434,7 +461,8 @@ impl StorageService for S3Storage {
             })
             .collect();
 
-        let prefixes = response.common_prefixes()
+        let prefixes = response
+            .common_prefixes()
             .iter()
             .filter_map(|p| p.prefix().map(|s| s.to_string()))
             .collect();
@@ -456,62 +484,58 @@ impl StorageService for S3Storage {
         let object_key = self.get_object_key(path);
         let expires_in = Duration::from_secs(options.expiry_seconds);
 
-        let presigning_config = PresigningConfig::expires_in(expires_in)
-            .map_err(|e| StorageError::PresignedUrlError(
-                format!("Invalid expiry duration: {}", e),
-            ))?;
+        let presigning_config = PresigningConfig::expires_in(expires_in).map_err(|e| {
+            StorageError::PresignedUrlError(format!("Invalid expiry duration: {}", e))
+        })?;
 
         let presigned = match options.method {
-            HttpMethod::GET | HttpMethod::HEAD => {
-                self.client
-                    .get_object()
-                    .bucket(&self.bucket)
-                    .key(&object_key)
-                    .presigned(presigning_config)
-                    .await
-                    .map_err(|e| StorageError::PresignedUrlError(
-                        format!("Presign GET failed: {}", e),
-                    ))?
-            }
-            HttpMethod::PUT => {
-                self.client
-                    .put_object()
-                    .bucket(&self.bucket)
-                    .key(&object_key)
-                    .presigned(presigning_config)
-                    .await
-                    .map_err(|e| StorageError::PresignedUrlError(
-                        format!("Presign PUT failed: {}", e),
-                    ))?
-            }
-            HttpMethod::DELETE => {
-                self.client
-                    .delete_object()
-                    .bucket(&self.bucket)
-                    .key(&object_key)
-                    .presigned(presigning_config)
-                    .await
-                    .map_err(|e| StorageError::PresignedUrlError(
-                        format!("Presign DELETE failed: {}", e),
-                    ))?
-            }
+            HttpMethod::GET | HttpMethod::HEAD => self
+                .client
+                .get_object()
+                .bucket(&self.bucket)
+                .key(&object_key)
+                .presigned(presigning_config)
+                .await
+                .map_err(|e| {
+                    StorageError::PresignedUrlError(format!("Presign GET failed: {}", e))
+                })?,
+            HttpMethod::PUT => self
+                .client
+                .put_object()
+                .bucket(&self.bucket)
+                .key(&object_key)
+                .presigned(presigning_config)
+                .await
+                .map_err(|e| {
+                    StorageError::PresignedUrlError(format!("Presign PUT failed: {}", e))
+                })?,
+            HttpMethod::DELETE => self
+                .client
+                .delete_object()
+                .bucket(&self.bucket)
+                .key(&object_key)
+                .presigned(presigning_config)
+                .await
+                .map_err(|e| {
+                    StorageError::PresignedUrlError(format!("Presign DELETE failed: {}", e))
+                })?,
         };
 
         Ok(presigned.uri().to_string())
     }
 
-    async fn get_file_url(
-        &self,
-        path: &str,
-        expiry_seconds: Option<u64>,
-    ) -> StorageResult<String> {
+    async fn get_file_url(&self, path: &str, expiry_seconds: Option<u64>) -> StorageResult<String> {
         match expiry_seconds {
             Some(expiry) => {
-                self.generate_presigned_url(path, PresignedUrlOptions {
-                    expiry_seconds: expiry,
-                    method: HttpMethod::GET,
-                    ..Default::default()
-                }).await
+                self.generate_presigned_url(
+                    path,
+                    PresignedUrlOptions {
+                        expiry_seconds: expiry,
+                        method: HttpMethod::GET,
+                        ..Default::default()
+                    },
+                )
+                .await
             }
             None => {
                 let object_key = self.get_object_key(path);
@@ -528,7 +552,8 @@ impl StorageService for S3Storage {
         let object_key = self.get_object_key(path);
         let copy_source = format!("{}/{}", self.bucket, object_key);
 
-        let mut request = self.client
+        let mut request = self
+            .client
             .copy_object()
             .bucket(&self.bucket)
             .key(&object_key)
@@ -539,7 +564,9 @@ impl StorageService for S3Storage {
             request = request.metadata(key, value);
         }
 
-        request.send().await
+        request
+            .send()
+            .await
             .map_err(|e| Self::s3_error("update_metadata", e))?;
 
         self.get_file(path).await
@@ -607,13 +634,20 @@ mod tests {
         assert_eq!(detect_mime_type("test.txt"), "text/plain");
         assert_eq!(detect_mime_type("test.json"), "application/json");
         // Explicit content type should be preferred
-        assert_eq!(opts.as_ref().unwrap().content_type.as_ref().unwrap(), "application/pdf");
+        assert_eq!(
+            opts.as_ref().unwrap().content_type.as_ref().unwrap(),
+            "application/pdf"
+        );
     }
 
     #[test]
     fn test_sanitize_path_traversal() {
         let sanitized = sanitize_filename("../../../etc/passwd");
-        assert!(!sanitized.contains(".."), "Path traversal should be prevented: {}", sanitized);
+        assert!(
+            !sanitized.contains(".."),
+            "Path traversal should be prevented: {}",
+            sanitized
+        );
     }
 
     #[test]
@@ -628,7 +662,10 @@ mod tests {
             operation: "stream_file".to_string(),
             message: "connection reset".to_string(),
         };
-        assert_eq!(err.to_string(), "Operation failed: stream_file - connection reset");
+        assert_eq!(
+            err.to_string(),
+            "Operation failed: stream_file - connection reset"
+        );
         assert!(!err.is_retryable());
     }
 }

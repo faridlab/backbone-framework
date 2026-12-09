@@ -8,8 +8,8 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use std::sync::Arc;
-use tracing::{debug, error};
 use tower_layer::Layer;
+use tracing::{debug, error};
 
 use crate::service::*;
 use crate::traits::*;
@@ -140,7 +140,10 @@ where
             // Check authorization
             match service.check_authorization(auth_request).await {
                 Ok(response) if response.allowed => {
-                    debug!("Authorization passed for user '{}': {:?}", user_id, response.checks);
+                    debug!(
+                        "Authorization passed for user '{}': {:?}",
+                        user_id, response.checks
+                    );
                     inner
                         .call(req)
                         .await
@@ -175,10 +178,7 @@ fn to_action(method: &axum::http::Method) -> Action {
 /// Convert path to resource type
 fn to_resource_type(path: &str) -> Resource {
     // Extract resource from path (e.g., /api/v1/users/123 -> users)
-    let parts: Vec<&str> = path
-        .trim_end_matches('/')
-        .split('/')
-        .collect();
+    let parts: Vec<&str> = path.trim_end_matches('/').split('/').collect();
 
     // Skip first empty part and api version
     let resource = parts.get(2).unwrap_or(&"unknown");
@@ -202,9 +202,13 @@ fn is_public_endpoint(path: &str) -> bool {
         "/",
     ];
 
-    public_paths
-        .iter()
-        .any(|p| if *p == "/" { path == "/" } else { path == *p || path.starts_with(p) })
+    public_paths.iter().any(|p| {
+        if *p == "/" {
+            path == "/"
+        } else {
+            path == *p || path.starts_with(p)
+        }
+    })
 }
 
 #[cfg(test)]
@@ -223,8 +227,17 @@ mod tests {
     #[test]
     fn test_to_action() {
         assert!(matches!(to_action(&axum::http::Method::GET), Action::Read));
-        assert!(matches!(to_action(&axum::http::Method::POST), Action::Create));
-        assert!(matches!(to_action(&axum::http::Method::PUT), Action::Update));
-        assert!(matches!(to_action(&axum::http::Method::DELETE), Action::Delete));
+        assert!(matches!(
+            to_action(&axum::http::Method::POST),
+            Action::Create
+        ));
+        assert!(matches!(
+            to_action(&axum::http::Method::PUT),
+            Action::Update
+        ));
+        assert!(matches!(
+            to_action(&axum::http::Method::DELETE),
+            Action::Delete
+        ));
     }
 }

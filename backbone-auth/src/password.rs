@@ -28,14 +28,21 @@ impl PasswordService {
     #[tracing::instrument(skip_all)]
     pub fn hash_password(&self, password: &str) -> Result<String> {
         let salt = SaltString::generate(&mut OsRng);
-        let password_hash = self.argon2
+        let password_hash = self
+            .argon2
             .hash_password(password.as_bytes(), &salt)
             .map_err(|e| {
-                tracing::error!(event = "auth.password_hash_failed", "Password hashing failed");
+                tracing::error!(
+                    event = "auth.password_hash_failed",
+                    "Password hashing failed"
+                );
                 anyhow::anyhow!("Failed to hash password: {}", e)
             })?;
 
-        tracing::debug!(event = "auth.password_hashed", "Password hashed successfully");
+        tracing::debug!(
+            event = "auth.password_hashed",
+            "Password hashed successfully"
+        );
         Ok(password_hash.to_string())
     }
 
@@ -45,7 +52,12 @@ impl PasswordService {
         let parsed_hash = PasswordHash::new(hash)
             .map_err(|e| anyhow::anyhow!("Failed to parse password hash: {}", e))?;
 
-        let result = argon2::PasswordVerifier::verify_password(&self.argon2, password.as_bytes(), &parsed_hash).is_ok();
+        let result = argon2::PasswordVerifier::verify_password(
+            &self.argon2,
+            password.as_bytes(),
+            &parsed_hash,
+        )
+        .is_ok();
 
         tracing::debug!(
             event = "auth.password_verified",
@@ -58,8 +70,8 @@ impl PasswordService {
 
     /// Generate random password
     pub fn generate_password(&self, length: usize) -> String {
-        use rand::Rng;
         use rand::distributions::Alphanumeric;
+        use rand::Rng;
 
         let mut rng = rand::thread_rng();
         (0..length)
@@ -97,7 +109,11 @@ impl PasswordValidator {
     #[tracing::instrument(skip_all)]
     pub fn validate(&self, password: &str) -> Result<()> {
         if password.len() < self.min_length {
-            tracing::warn!(event = "auth.password_validation_failed", reason = "too_short", "Password validation failed: too short");
+            tracing::warn!(
+                event = "auth.password_validation_failed",
+                reason = "too_short",
+                "Password validation failed: too short"
+            );
             return Err(anyhow::anyhow!(
                 "Password must be at least {} characters long",
                 self.min_length
@@ -105,25 +121,45 @@ impl PasswordValidator {
         }
 
         if self.require_uppercase && !password.chars().any(|c| c.is_uppercase()) {
-            tracing::warn!(event = "auth.password_validation_failed", reason = "no_uppercase", "Password validation failed: no uppercase");
-            return Err(anyhow::anyhow!("Password must contain at least one uppercase letter"));
+            tracing::warn!(
+                event = "auth.password_validation_failed",
+                reason = "no_uppercase",
+                "Password validation failed: no uppercase"
+            );
+            return Err(anyhow::anyhow!(
+                "Password must contain at least one uppercase letter"
+            ));
         }
 
         if self.require_lowercase && !password.chars().any(|c| c.is_lowercase()) {
-            tracing::warn!(event = "auth.password_validation_failed", reason = "no_lowercase", "Password validation failed: no lowercase");
-            return Err(anyhow::anyhow!("Password must contain at least one lowercase letter"));
+            tracing::warn!(
+                event = "auth.password_validation_failed",
+                reason = "no_lowercase",
+                "Password validation failed: no lowercase"
+            );
+            return Err(anyhow::anyhow!(
+                "Password must contain at least one lowercase letter"
+            ));
         }
 
         if self.require_numbers && !password.chars().any(|c| c.is_numeric()) {
-            tracing::warn!(event = "auth.password_validation_failed", reason = "no_number", "Password validation failed: no number");
+            tracing::warn!(
+                event = "auth.password_validation_failed",
+                reason = "no_number",
+                "Password validation failed: no number"
+            );
             return Err(anyhow::anyhow!("Password must contain at least one number"));
         }
 
-        if self.require_symbols
-            && !password.chars().any(|c| !c.is_alphanumeric())
-        {
-            tracing::warn!(event = "auth.password_validation_failed", reason = "no_symbol", "Password validation failed: no special character");
-            return Err(anyhow::anyhow!("Password must contain at least one special character"));
+        if self.require_symbols && !password.chars().any(|c| !c.is_alphanumeric()) {
+            tracing::warn!(
+                event = "auth.password_validation_failed",
+                reason = "no_symbol",
+                "Password validation failed: no special character"
+            );
+            return Err(anyhow::anyhow!(
+                "Password must contain at least one special character"
+            ));
         }
 
         Ok(())

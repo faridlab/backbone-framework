@@ -39,9 +39,9 @@ pub mod memory;
 pub mod redis;
 pub mod traits;
 
-pub use traits::*;
 pub use memory::*;
 pub use redis::*;
+pub use traits::*;
 
 /// Cache module version
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

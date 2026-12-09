@@ -62,7 +62,9 @@ impl AuthContext {
         if crate::grants::check_held(self.permissions.iter(), permission, alternates) {
             Ok(())
         } else {
-            Err(crate::grants::PermissionRequired { permission: permission.to_string() })
+            Err(crate::grants::PermissionRequired {
+                permission: permission.to_string(),
+            })
         }
     }
 }

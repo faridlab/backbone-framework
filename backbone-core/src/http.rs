@@ -38,7 +38,10 @@ pub struct ApiResponse<T> {
 impl<T> ApiResponse<T> {
     /// A refused write: the sentence for clients that read `error`, and each
     /// broken rule for clients that mark fields.
-    pub fn rejected(error: impl Into<String>, violations: Vec<crate::violation::Violation>) -> Self {
+    pub fn rejected(
+        error: impl Into<String>,
+        violations: Vec<crate::violation::Violation>,
+    ) -> Self {
         Self {
             success: false,
             data: None,
@@ -108,7 +111,10 @@ fn not_found_violation() -> crate::violation::Violation {
 
 /// The code a client refusal that names no rule answers with, by status: every 4xx body
 /// carries a machine-readable code, whatever layer refused.
-fn status_code_violation(status: axum::http::StatusCode, message: &str) -> Option<crate::violation::Violation> {
+fn status_code_violation(
+    status: axum::http::StatusCode,
+    message: &str,
+) -> Option<crate::violation::Violation> {
     use axum::http::StatusCode;
     let code = match status {
         StatusCode::NOT_FOUND => return Some(not_found_violation()),
@@ -126,7 +132,8 @@ pub const INTERNAL_ERROR_MESSAGE: &str = "An internal error occurred. It has bee
 
 /// The sentence a 503 answers with: the database could not answer, a retry may succeed. Like
 /// [`INTERNAL_ERROR_MESSAGE`] it names nothing of the cause, which goes to the log.
-pub const UNAVAILABLE_MESSAGE: &str = "The service is temporarily unavailable. Please try again in a moment.";
+pub const UNAVAILABLE_MESSAGE: &str =
+    "The service is temporarily unavailable. Please try again in a moment.";
 
 /// The response to a failed call at `status`: 422 listing the broken rules when there are
 /// any, the error's sentence for any other client fault, and a generic sentence for a server
@@ -142,13 +149,25 @@ fn error_at<T>(
     }
     if status.is_server_error() {
         tracing::error!(target: "backbone::http", status = status.as_u16(), error = %err, "request failed");
-        return (status, axum::Json(ApiResponse::error(INTERNAL_ERROR_MESSAGE)));
+        return (
+            status,
+            axum::Json(ApiResponse::error(INTERNAL_ERROR_MESSAGE)),
+        );
     }
     match violations {
-        Some(v) if !v.is_empty() => (status, axum::Json(ApiResponse::rejected(err.to_string(), v))),
+        Some(v) if !v.is_empty() => (
+            status,
+            axum::Json(ApiResponse::rejected(err.to_string(), v)),
+        ),
         _ if status == axum::http::StatusCode::NOT_FOUND => {
             tracing::debug!(target: "backbone::http", error = %err, "not found");
-            (status, axum::Json(ApiResponse::rejected(NOT_FOUND_MESSAGE, vec![not_found_violation()])))
+            (
+                status,
+                axum::Json(ApiResponse::rejected(
+                    NOT_FOUND_MESSAGE,
+                    vec![not_found_violation()],
+                )),
+            )
         }
         _ => {
             let message = err.to_string();
@@ -220,7 +239,9 @@ pub fn service_error_status(err: &crate::service::ServiceError) -> axum::http::S
         ServiceError::AlreadyExists(_)
         | ServiceError::Repository(RepositoryError::AlreadyExists(_))
         | ServiceError::Repository(RepositoryError::Conflict(_)) => StatusCode::CONFLICT,
-        ServiceError::Repository(RepositoryError::Unavailable(_)) => StatusCode::SERVICE_UNAVAILABLE,
+        ServiceError::Repository(RepositoryError::Unavailable(_)) => {
+            StatusCode::SERVICE_UNAVAILABLE
+        }
         _ => StatusCode::INTERNAL_SERVER_ERROR,
     }
 }
@@ -252,14 +273,21 @@ fn write_error<T>(
     err: &impl std::fmt::Display,
     fallback: axum::http::StatusCode,
 ) -> (axum::http::StatusCode, axum::Json<ApiResponse<T>>) {
-    let status = if violations.is_some() { axum::http::StatusCode::UNPROCESSABLE_ENTITY } else { fallback };
+    let status = if violations.is_some() {
+        axum::http::StatusCode::UNPROCESSABLE_ENTITY
+    } else {
+        fallback
+    };
     error_at(status, violations, err)
 }
 
 /// A path id that is not a UUID, refused before it reaches a query: 400 with an `invalid_id`
 /// violation on `path`. Every generic repository keys rows by UUID, so such an id can name no
 /// record — and passed through, it failed the `::uuid` cast as a 500 with the driver's text.
-fn invalid_id<T>(id: &str, path: &str) -> Option<(axum::http::StatusCode, axum::Json<ApiResponse<T>>)> {
+fn invalid_id<T>(
+    id: &str,
+    path: &str,
+) -> Option<(axum::http::StatusCode, axum::Json<ApiResponse<T>>)> {
     if uuid::Uuid::parse_str(id).is_ok() {
         return None;
     }
@@ -270,7 +298,10 @@ fn invalid_id<T>(id: &str, path: &str) -> Option<(axum::http::StatusCode, axum::
     );
     Some((
         axum::http::StatusCode::BAD_REQUEST,
-        axum::Json(ApiResponse::rejected(format!("invalid id: `{id}` is not a valid record id"), vec![violation])),
+        axum::Json(ApiResponse::rejected(
+            format!("invalid id: `{id}` is not a valid record id"),
+            vec![violation],
+        )),
     ))
 }
 
@@ -285,7 +316,11 @@ fn invalid_ids<'a, T>(
         .enumerate()
         .filter(|(_, id)| uuid::Uuid::parse_str(id).is_err())
         .map(|(i, id)| {
-            crate::violation::Violation::new(path_of(i), "invalid_id", format!("`{id}` is not a valid record id"))
+            crate::violation::Violation::new(
+                path_of(i),
+                "invalid_id",
+                format!("`{id}` is not a valid record id"),
+            )
         })
         .collect();
     if violations.is_empty() {
@@ -317,8 +352,12 @@ pub struct ListQueryParams {
     pub filters: HashMap<String, String>,
 }
 
-fn default_page() -> u32 { 1 }
-fn default_limit() -> u32 { 20 }
+fn default_page() -> u32 {
+    1
+}
+fn default_limit() -> u32 {
+    20
+}
 
 impl ListQueryParams {
     /// The page request every list route serves: page 0 reads as page 1, and the page size
@@ -403,12 +442,19 @@ fn query_violation(
 
 /// Whether every violation is a refused query parameter (and there is at least one).
 fn is_query_refusal(violations: &[crate::violation::Violation]) -> bool {
-    !violations.is_empty() && violations.iter().all(|v| v.code == crate::violation::INVALID_QUERY)
+    !violations.is_empty()
+        && violations
+            .iter()
+            .all(|v| v.code == crate::violation::INVALID_QUERY)
 }
 
 /// The sentence for a set of refused parameters: their messages, in order.
 fn refusal_sentence(violations: &[crate::violation::Violation]) -> String {
-    violations.iter().map(|v| v.message.as_str()).collect::<Vec<_>>().join("; ")
+    violations
+        .iter()
+        .map(|v| v.message.as_str())
+        .collect::<Vec<_>>()
+        .join("; ")
 }
 
 /// Whether the typed `sort_by` is what sorts this request (no `orderby`/`sort` key in the
@@ -418,7 +464,12 @@ fn typed_sort_applies(params: &ListQueryParams) -> bool {
         let base = k.split('[').next().unwrap_or(k);
         base.eq_ignore_ascii_case("orderby") || base.eq_ignore_ascii_case("sort")
     });
-    !sorted && params.sort_by.as_deref().map(str::trim).is_some_and(|f| !f.is_empty())
+    !sorted
+        && params
+            .sort_by
+            .as_deref()
+            .map(str::trim)
+            .is_some_and(|f| !f.is_empty())
 }
 
 /// A refusal the repository worded for the `orderby` key the typed `sort_by` rides in on,
@@ -498,8 +549,15 @@ pub trait HistoryProvider: Send + Sync {
 /// They name columns and reductions, so they are grammar rather than
 /// predicates — left in the filter map they would be read as filters on
 /// columns called `sum` or `group_by`.
-const AGGREGATE_QUERY_KEYS: [&str; 7] =
-    ["group_by", "sum", "avg", "min", "max", "group_limit", "group_label"];
+const AGGREGATE_QUERY_KEYS: [&str; 7] = [
+    "group_by",
+    "sum",
+    "avg",
+    "min",
+    "max",
+    "group_limit",
+    "group_label",
+];
 
 /// Read an aggregate request off the query string.
 ///
@@ -551,7 +609,16 @@ fn aggregate_spec(params: &ListQueryParams) -> backbone_orm::repository::Aggrega
 /// spelled them, in a stable order so a request always names the same one.
 fn named_columns(params: &ListQueryParams) -> Vec<(String, String)> {
     const COLUMN_LISTS: [&str; 10] = [
-        "orderby", "sort", "searchfields", "search_fields", "group_by", "sum", "avg", "min", "max", "group_label",
+        "orderby",
+        "sort",
+        "searchfields",
+        "search_fields",
+        "group_by",
+        "sum",
+        "avg",
+        "min",
+        "max",
+        "group_label",
     ];
     let mut names: Vec<(String, String)> = Vec::new();
     let mut keys: Vec<&String> = params.filters.keys().collect();
@@ -561,7 +628,10 @@ fn named_columns(params: &ListQueryParams) -> Vec<(String, String)> {
         match key.find('[') {
             Some(open) => {
                 names.push((key.clone(), key[..open].to_string()));
-                names.push((key.clone(), key[open + 1..].trim_end_matches(']').to_string()));
+                names.push((
+                    key.clone(),
+                    key[open + 1..].trim_end_matches(']').to_string(),
+                ));
             }
             None => names.push((key.clone(), key.clone())),
         }
@@ -573,7 +643,12 @@ fn named_columns(params: &ListQueryParams) -> Vec<(String, String)> {
             );
         }
     }
-    names.extend(params.sort_by.iter().map(|n| ("sort_by".to_string(), n.clone())));
+    names.extend(
+        params
+            .sort_by
+            .iter()
+            .map(|n| ("sort_by".to_string(), n.clone())),
+    );
     names
 }
 
@@ -586,7 +661,10 @@ fn named_secret_at(params: &ListQueryParams, secret_fields: &[&str]) -> Option<(
     if secret_fields.is_empty() {
         return None;
     }
-    let secrets: Vec<String> = secret_fields.iter().map(|f| camel_to_snake_case(f)).collect();
+    let secrets: Vec<String> = secret_fields
+        .iter()
+        .map(|f| camel_to_snake_case(f))
+        .collect();
     named_columns(params)
         .into_iter()
         .find(|(_, n)| secrets.contains(&camel_to_snake_case(n.trim())))
@@ -605,13 +683,16 @@ fn named_gated_at<'a>(
         return None;
     }
     let held = |permission: &str| caller.is_some_and(|c| c.has_permission(permission));
-    named_columns(params).into_iter().find_map(|(parameter, name)| {
-        let column = camel_to_snake_case(name.trim());
-        gated.iter()
-            .find(|(field, _)| camel_to_snake_case(field) == column)
-            .filter(|(_, permission)| !held(permission))
-            .map(|(field, permission)| (parameter, (*field).to_string(), *permission))
-    })
+    named_columns(params)
+        .into_iter()
+        .find_map(|(parameter, name)| {
+            let column = camel_to_snake_case(name.trim());
+            gated
+                .iter()
+                .find(|(field, _)| camel_to_snake_case(field) == column)
+                .filter(|(_, permission)| !held(permission))
+                .map(|(field, permission)| (parameter, (*field).to_string(), *permission))
+        })
 }
 
 /// The answer to a request that names a secret field (see [`named_secret`]).
@@ -693,22 +774,36 @@ fn query_refusals<E: backbone_orm::EntityRepoMeta>(
     let mut refused = Vec::new();
     if paged {
         if let Some(message) = pagination_depth_error(params.page, params.limit) {
-            refused.push(query_violation("page", QueryParamReason::TooDeep, format!("`page`: {message}")));
+            refused.push(query_violation(
+                "page",
+                QueryParamReason::TooDeep,
+                format!("`page`: {message}"),
+            ));
         }
     }
-    if let Some(order) = params.sort_order.as_deref().map(str::trim).filter(|o| !o.is_empty()) {
+    if let Some(order) = params
+        .sort_order
+        .as_deref()
+        .map(str::trim)
+        .filter(|o| !o.is_empty())
+    {
         if !order.eq_ignore_ascii_case("asc") && !order.eq_ignore_ascii_case("desc") {
             refused.push(query_violation(
                 "sort_order",
                 QueryParamReason::InvalidValue,
-                format!("`sort_order` must be `asc` or `desc`, not `{}`", clip_value(order)),
+                format!(
+                    "`sort_order` must be `asc` or `desc`, not `{}`",
+                    clip_value(order)
+                ),
             ));
         }
     }
     if let Some((parameter, field)) = named_secret_at(params, E::secret_fields()) {
         refused.push(secret_violation(&parameter, &field));
     }
-    if let Some((parameter, field, permission)) = named_gated_at(params, E::field_permissions(), caller) {
+    if let Some((parameter, field, permission)) =
+        named_gated_at(params, E::field_permissions(), caller)
+    {
         refused.push(gated_violation(&parameter, &field, permission));
     }
     refused.extend(shaping_refusals::<E>(&params.filters));
@@ -743,13 +838,20 @@ fn shaping_refusals<E: backbone_orm::EntityRepoMeta>(
             ));
         }
     }
-    let key = if query.contains_key("include") { "include" } else { "with" };
+    let key = if query.contains_key("include") {
+        "include"
+    } else {
+        "with"
+    };
     for name in include_relations(query) {
         if !E::relations().iter().any(|(rel, _, _)| *rel == name) {
             refused.push(query_violation(
                 key,
                 QueryParamReason::UnknownRelation,
-                format!("`{key}`: `{}` is not a relation of this resource", clip_value(&name)),
+                format!(
+                    "`{key}`: `{}` is not a relation of this resource",
+                    clip_value(&name)
+                ),
             ));
         }
     }
@@ -788,7 +890,12 @@ fn repository_filters(params: &ListQueryParams) -> HashMap<String, String> {
         let base = k.split('[').next().unwrap_or(k);
         base.eq_ignore_ascii_case("orderby") || base.eq_ignore_ascii_case("sort")
     });
-    if let Some(field) = params.sort_by.as_deref().map(str::trim).filter(|f| !f.is_empty()) {
+    if let Some(field) = params
+        .sort_by
+        .as_deref()
+        .map(str::trim)
+        .filter(|f| !f.is_empty())
+    {
         if !sorted {
             let dir = match params.sort_order.as_deref().map(str::trim) {
                 Some(d) if d.eq_ignore_ascii_case("desc") => "desc",
@@ -942,8 +1049,9 @@ fn redact_gated_deep(
         serde_json::Value::Object(map) => {
             for (key, inner) in map.iter_mut() {
                 let column = camel_to_snake_case(key);
-                if let Some((_, permission)) =
-                    gated.iter().find(|(field, _)| camel_to_snake_case(field) == column)
+                if let Some((_, permission)) = gated
+                    .iter()
+                    .find(|(field, _)| camel_to_snake_case(field) == column)
                 {
                     if !held(permission) {
                         *inner = serde_json::Value::Null;
@@ -989,7 +1097,9 @@ fn secure<E: backbone_orm::EntityRepoMeta>(
 /// stripped, its private fields kept from every caller (as the generic write responses do),
 /// and its permission-gated fields redacted — with no caller named, for every caller. Prefer
 /// [`without_secrets_for`] where the route holds the request's `AuthContext`.
-pub fn without_secrets<E: backbone_orm::EntityRepoMeta, R: Serialize>(response: R) -> serde_json::Value {
+pub fn without_secrets<E: backbone_orm::EntityRepoMeta, R: Serialize>(
+    response: R,
+) -> serde_json::Value {
     secure::<E>(to_response_value(response), None, None)
 }
 
@@ -1091,7 +1201,9 @@ fn snake_to_camel(s: &str) -> String {
 fn camelize_keys(v: serde_json::Value) -> serde_json::Value {
     match v {
         serde_json::Value::Object(m) => serde_json::Value::Object(
-            m.into_iter().map(|(k, val)| (snake_to_camel(&k), val)).collect(),
+            m.into_iter()
+                .map(|(k, val)| (snake_to_camel(&k), val))
+                .collect(),
         ),
         other => other,
     }
@@ -1172,7 +1284,10 @@ pub const MAX_PAGINATION_OFFSET: u32 = 10_000;
 /// computed offset matches what the repository actually issues to Postgres.
 fn pagination_depth_error(page: u32, limit: u32) -> Option<String> {
     let effective_limit = limit.clamp(1, MAX_PER_PAGE);
-    let offset = page.max(1).saturating_sub(1).saturating_mul(effective_limit);
+    let offset = page
+        .max(1)
+        .saturating_sub(1)
+        .saturating_mul(effective_limit);
     if offset > MAX_PAGINATION_OFFSET {
         Some(format!(
             "Result set too deep: offset {offset} exceeds the maximum of \
@@ -1224,7 +1339,9 @@ fn is_bad_query_error(msg: &str) -> bool {
 
 /// A list request refused before it reached the repository: the sentence and each refused
 /// parameter, named.
-fn refused_list(violations: Vec<crate::violation::Violation>) -> PaginatedApiResponse<serde_json::Value> {
+fn refused_list(
+    violations: Vec<crate::violation::Violation>,
+) -> PaginatedApiResponse<serde_json::Value> {
     PaginatedApiResponse::rejected(refusal_sentence(&violations), violations)
 }
 
@@ -1251,8 +1368,20 @@ pub struct PaginationResponse {
 
 impl PaginationResponse {
     pub fn new(total: u64, page: u32, limit: u32) -> Self {
-        let total_pages = if limit == 0 { 0 } else { ((total as f64) / (limit as f64)).ceil() as u32 };
-        Self { total, page, limit, total_pages, next_cursor: None, prev_cursor: None, has_more: None }
+        let total_pages = if limit == 0 {
+            0
+        } else {
+            ((total as f64) / (limit as f64)).ceil() as u32
+        };
+        Self {
+            total,
+            page,
+            limit,
+            total_pages,
+            next_cursor: None,
+            prev_cursor: None,
+            has_more: None,
+        }
     }
 
     /// From the repository's pagination info — the cursor fields ride along
@@ -1341,7 +1470,10 @@ impl<T> PaginatedApiResponse<T> {
     }
 
     /// A refused list request: the sentence and its coded reasons.
-    pub fn rejected(error: impl Into<String>, violations: Vec<crate::violation::Violation>) -> Self {
+    pub fn rejected(
+        error: impl Into<String>,
+        violations: Vec<crate::violation::Violation>,
+    ) -> Self {
         Self {
             violations: (!violations.is_empty()).then_some(violations),
             ..Self::error(error)
@@ -1635,16 +1767,17 @@ where
 
     /// Hydrate `?include=` relations: fetch rows from `table` by id list, as JSON.
     /// Default: no expansion. `GenericCrudService` delegates to its repository.
-    async fn fetch_related_json(
-        &self,
-        _table: &str,
-        _ids: &[String],
-    ) -> Vec<serde_json::Value> {
+    async fn fetch_related_json(&self, _table: &str, _ids: &[String]) -> Vec<serde_json::Value> {
         Vec::new()
     }
 
     /// 1. List entities with pagination and filters
-    async fn list(&self, page: u32, limit: u32, filters: HashMap<String, String>) -> Result<(Vec<Entity>, u64), Self::Error>;
+    async fn list(
+        &self,
+        page: u32,
+        limit: u32,
+        filters: HashMap<String, String>,
+    ) -> Result<(Vec<Entity>, u64), Self::Error>;
 
     /// `list`, carrying the pagination info (cursor positions included) so
     /// the HTTP layer can surface keyset paging. Default: the tuple form —
@@ -1672,7 +1805,11 @@ where
     async fn update(&self, id: &str, dto: UpdateDto) -> Result<Option<Entity>, Self::Error>;
 
     /// 5. Partial update with specific fields
-    async fn partial_update(&self, id: &str, fields: HashMap<String, serde_json::Value>) -> Result<Option<Entity>, Self::Error>;
+    async fn partial_update(
+        &self,
+        id: &str,
+        fields: HashMap<String, serde_json::Value>,
+    ) -> Result<Option<Entity>, Self::Error>;
 
     /// 6. Soft delete entity
     async fn soft_delete(&self, id: &str) -> Result<bool, Self::Error>;
@@ -1699,7 +1836,12 @@ where
     async fn permanent_delete(&self, id: &str) -> Result<bool, Self::Error>;
 
     /// 14. List deleted entities with filters
-    async fn list_deleted_filtered(&self, page: u32, limit: u32, filters: HashMap<String, String>) -> Result<(Vec<Entity>, u64), Self::Error>;
+    async fn list_deleted_filtered(
+        &self,
+        page: u32,
+        limit: u32,
+        filters: HashMap<String, String>,
+    ) -> Result<(Vec<Entity>, u64), Self::Error>;
 
     /// 15. Count active (non-deleted) entities
     async fn count_active(&self) -> Result<u64, Self::Error>;
@@ -1795,7 +1937,10 @@ where
     }
 
     /// 21. Full-update many entities. Each item is `(id, UpdateDto)`.
-    async fn bulk_update(&self, items: Vec<(String, UpdateDto)>) -> Result<Vec<Entity>, Self::Error> {
+    async fn bulk_update(
+        &self,
+        items: Vec<(String, UpdateDto)>,
+    ) -> Result<Vec<Entity>, Self::Error> {
         let mut out = Vec::with_capacity(items.len());
         for (id, dto) in items {
             if let Some(e) = self.update(&id, dto).await? {
@@ -1921,8 +2066,7 @@ where
     where
         S: Clone,
     {
-        Self::read_routes(service.clone(), base_path)
-            .merge(Self::write_routes(service, base_path))
+        Self::read_routes(service.clone(), base_path).merge(Self::write_routes(service, base_path))
     }
 
     /// [`routes`](Self::routes) with every route guarded by its permission. This is what the
@@ -2007,11 +2151,7 @@ where
             backbone_orm::secret_registry::register(table, E::secret_fields());
             backbone_orm::field_permission_registry::register(table, E::field_permissions());
         }
-        use axum::{
-            extract::Path,
-            routing::get,
-            Extension, Router,
-        };
+        use axum::{extract::Path, routing::get, Extension, Router};
 
         let handler = Arc::new(Self::new(service));
 
@@ -2288,7 +2428,10 @@ where
     /// The response for a failed service call: the status the service gives the error's kind
     /// ([`CrudService::status_of`]), else 422 when it names broken rules, else `fallback`. A
     /// server fault answers with a generic sentence; its detail is logged.
-    fn failure<T>(err: &S::Error, fallback: axum::http::StatusCode) -> (axum::http::StatusCode, axum::Json<ApiResponse<T>>) {
+    fn failure<T>(
+        err: &S::Error,
+        fallback: axum::http::StatusCode,
+    ) -> (axum::http::StatusCode, axum::Json<ApiResponse<T>>) {
         let violations = S::violations_of(err);
         let status = S::status_of(err).unwrap_or(match &violations {
             Some(v) if is_query_refusal(v) => axum::http::StatusCode::BAD_REQUEST,
@@ -2306,7 +2449,11 @@ where
         err: &S::Error,
         params: &ListQueryParams,
         fallback: axum::http::StatusCode,
-    ) -> (axum::http::StatusCode, String, Vec<crate::violation::Violation>) {
+    ) -> (
+        axum::http::StatusCode,
+        String,
+        Vec<crate::violation::Violation>,
+    ) {
         use axum::http::StatusCode;
         let violations = S::violations_of(err);
         if let Some(v) = violations.as_ref().filter(|v| is_query_refusal(v)) {
@@ -2323,21 +2470,35 @@ where
             return (
                 StatusCode::BAD_REQUEST,
                 message.to_string(),
-                vec![crate::violation::Violation::new("", crate::violation::INVALID_QUERY, message)],
+                vec![crate::violation::Violation::new(
+                    "",
+                    crate::violation::INVALID_QUERY,
+                    message,
+                )],
             );
         }
         let (status, axum::Json(body)) = Self::failure::<()>(err, fallback);
-        (status, body.error.unwrap_or_default(), body.violations.unwrap_or_default())
+        (
+            status,
+            body.error.unwrap_or_default(),
+            body.violations.unwrap_or_default(),
+        )
     }
 
     /// [`Self::query_failure_parts`] as a list response.
     fn list_failure(
         err: &S::Error,
         params: &ListQueryParams,
-    ) -> (axum::http::StatusCode, axum::Json<PaginatedApiResponse<serde_json::Value>>) {
+    ) -> (
+        axum::http::StatusCode,
+        axum::Json<PaginatedApiResponse<serde_json::Value>>,
+    ) {
         let (status, error, violations) =
             Self::query_failure_parts(err, params, axum::http::StatusCode::INTERNAL_SERVER_ERROR);
-        (status, axum::Json(PaginatedApiResponse::rejected(error, violations)))
+        (
+            status,
+            axum::Json(PaginatedApiResponse::rejected(error, violations)),
+        )
     }
 
     /// [`Self::query_failure_parts`] as a single-value response (a count, an aggregate).
@@ -2389,12 +2550,24 @@ where
                 let mut rows: Vec<serde_json::Value> = entities
                     .into_iter()
                     .map(|e| {
-                        secure::<E>(to_response_value(R::from(e)), scope.as_ref(), caller.as_ref())
+                        secure::<E>(
+                            to_response_value(R::from(e)),
+                            scope.as_ref(),
+                            caller.as_ref(),
+                        )
                     })
                     .collect();
-                expand_includes::<S, E, C, U>(&*handler.service, &mut rows, &includes, caller.as_ref()).await;
-                let items: Vec<serde_json::Value> =
-                    rows.into_iter().map(|r| project_sparse(r, &fields)).collect();
+                expand_includes::<S, E, C, U>(
+                    &*handler.service,
+                    &mut rows,
+                    &includes,
+                    caller.as_ref(),
+                )
+                .await;
+                let items: Vec<serde_json::Value> = rows
+                    .into_iter()
+                    .map(|r| project_sparse(r, &fields))
+                    .collect();
                 let response = PaginatedApiResponse::ok_with_info(items, &info);
                 (StatusCode::OK, Json(response))
             }
@@ -2414,12 +2587,16 @@ where
         if !refused.is_empty() {
             return (
                 StatusCode::UNPROCESSABLE_ENTITY,
-                Json(ApiResponse::<serde_json::Value>::rejected(refusal_sentence(&refused), refused)),
+                Json(ApiResponse::<serde_json::Value>::rejected(
+                    refusal_sentence(&refused),
+                    refused,
+                )),
             );
         }
         match handler.service.create(dto).await {
             Ok(entity) => {
-                let response = secure::<E>(to_response_value(R::from(entity)), None, caller.as_ref());
+                let response =
+                    secure::<E>(to_response_value(R::from(entity)), None, caller.as_ref());
                 (StatusCode::CREATED, Json(ApiResponse::ok(response)))
             }
             Err(e) => Self::failure(&e, StatusCode::BAD_REQUEST),
@@ -2453,19 +2630,31 @@ where
 
         match handler.service.get_by_id(&id).await {
             Ok(Some(entity)) => {
-                let secured = secure::<E>(to_response_value(R::from(entity)), scope.as_ref(), caller.as_ref());
+                let secured = secure::<E>(
+                    to_response_value(R::from(entity)),
+                    scope.as_ref(),
+                    caller.as_ref(),
+                );
                 let mut rows = [secured];
-                expand_includes::<S, E, C, U>(&*handler.service, &mut rows, &includes, caller.as_ref()).await;
+                expand_includes::<S, E, C, U>(
+                    &*handler.service,
+                    &mut rows,
+                    &includes,
+                    caller.as_ref(),
+                )
+                .await;
                 let [secured] = rows;
                 let value = project_sparse(secured, &fields);
                 (StatusCode::OK, Json(ApiResponse::ok(value)))
             }
-            Ok(None) => {
-                (StatusCode::NOT_FOUND, Json(ApiResponse::<serde_json::Value>::not_found(S::entity_name(), &id)))
-            }
-            Err(e) => {
-                Self::failure(&e, StatusCode::INTERNAL_SERVER_ERROR)
-            }
+            Ok(None) => (
+                StatusCode::NOT_FOUND,
+                Json(ApiResponse::<serde_json::Value>::not_found(
+                    S::entity_name(),
+                    &id,
+                )),
+            ),
+            Err(e) => Self::failure(&e, StatusCode::INTERNAL_SERVER_ERROR),
         }
     }
 
@@ -2485,21 +2674,27 @@ where
         if !refused.is_empty() {
             return (
                 StatusCode::UNPROCESSABLE_ENTITY,
-                Json(ApiResponse::<serde_json::Value>::rejected(refusal_sentence(&refused), refused)),
+                Json(ApiResponse::<serde_json::Value>::rejected(
+                    refusal_sentence(&refused),
+                    refused,
+                )),
             );
         }
 
         match handler.service.update(&id, dto).await {
             Ok(Some(entity)) => {
-                let response = secure::<E>(to_response_value(R::from(entity)), None, caller.as_ref());
+                let response =
+                    secure::<E>(to_response_value(R::from(entity)), None, caller.as_ref());
                 (StatusCode::OK, Json(ApiResponse::ok(response)))
             }
-            Ok(None) => {
-                (StatusCode::NOT_FOUND, Json(ApiResponse::<serde_json::Value>::not_found(S::entity_name(), &id)))
-            }
-            Err(e) => {
-                Self::failure(&e, StatusCode::BAD_REQUEST)
-            }
+            Ok(None) => (
+                StatusCode::NOT_FOUND,
+                Json(ApiResponse::<serde_json::Value>::not_found(
+                    S::entity_name(),
+                    &id,
+                )),
+            ),
+            Err(e) => Self::failure(&e, StatusCode::BAD_REQUEST),
         }
     }
 
@@ -2519,7 +2714,10 @@ where
         if !refused.is_empty() {
             return (
                 StatusCode::UNPROCESSABLE_ENTITY,
-                Json(ApiResponse::<serde_json::Value>::rejected(refusal_sentence(&refused), refused)),
+                Json(ApiResponse::<serde_json::Value>::rejected(
+                    refusal_sentence(&refused),
+                    refused,
+                )),
             );
         }
 
@@ -2540,15 +2738,18 @@ where
 
         match handler.service.partial_update(&id, fields).await {
             Ok(Some(entity)) => {
-                let response = secure::<E>(to_response_value(R::from(entity)), None, caller.as_ref());
+                let response =
+                    secure::<E>(to_response_value(R::from(entity)), None, caller.as_ref());
                 (StatusCode::OK, Json(ApiResponse::ok(response)))
             }
-            Ok(None) => {
-                (StatusCode::NOT_FOUND, Json(ApiResponse::<serde_json::Value>::not_found(S::entity_name(), &id)))
-            }
-            Err(e) => {
-                Self::failure(&e, StatusCode::BAD_REQUEST)
-            }
+            Ok(None) => (
+                StatusCode::NOT_FOUND,
+                Json(ApiResponse::<serde_json::Value>::not_found(
+                    S::entity_name(),
+                    &id,
+                )),
+            ),
+            Err(e) => Self::failure(&e, StatusCode::BAD_REQUEST),
         }
     }
 
@@ -2566,14 +2767,19 @@ where
             Ok(true) => {
                 // Return 200 OK with success response instead of 204 No Content
                 // to ensure proper JSON response handling
-                (StatusCode::OK, Json(ApiResponse::<()>::success_with_message((), "Entity deleted successfully")))
+                (
+                    StatusCode::OK,
+                    Json(ApiResponse::<()>::success_with_message(
+                        (),
+                        "Entity deleted successfully",
+                    )),
+                )
             }
-            Ok(false) => {
-                (StatusCode::NOT_FOUND, Json(ApiResponse::<()>::not_found(S::entity_name(), &id)))
-            }
-            Err(e) => {
-                Self::failure(&e, StatusCode::INTERNAL_SERVER_ERROR)
-            }
+            Ok(false) => (
+                StatusCode::NOT_FOUND,
+                Json(ApiResponse::<()>::not_found(S::entity_name(), &id)),
+            ),
+            Err(e) => Self::failure(&e, StatusCode::INTERNAL_SERVER_ERROR),
         }
     }
 
@@ -2589,11 +2795,17 @@ where
         if !refused.is_empty() {
             return (
                 StatusCode::UNPROCESSABLE_ENTITY,
-                Json(ApiResponse::<BulkResponse<serde_json::Value>>::rejected(refusal_sentence(&refused), refused)),
+                Json(ApiResponse::<BulkResponse<serde_json::Value>>::rejected(
+                    refusal_sentence(&refused),
+                    refused,
+                )),
             );
         }
         if let Some(err) = batch_size_error(items.len()) {
-            return (StatusCode::BAD_REQUEST, Json(ApiResponse::<BulkResponse<serde_json::Value>>::error(err)));
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(ApiResponse::<BulkResponse<serde_json::Value>>::error(err)),
+            );
         }
         match handler.service.bulk_create(items).await {
             Ok(entities) => {
@@ -2610,9 +2822,7 @@ where
                 };
                 (StatusCode::CREATED, Json(ApiResponse::ok(response)))
             }
-            Err(e) => {
-                Self::failure(&e, StatusCode::BAD_REQUEST)
-            }
+            Err(e) => Self::failure(&e, StatusCode::BAD_REQUEST),
         }
     }
 
@@ -2625,16 +2835,26 @@ where
         use axum::{http::StatusCode, Json};
 
         if let Some(err) = batch_size_error(req.ids.len()) {
-            return (StatusCode::BAD_REQUEST, Json(ApiResponse::<serde_json::Value>::error(err)));
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(ApiResponse::<serde_json::Value>::error(err)),
+            );
         }
-        if let Some(refused) = invalid_ids::<serde_json::Value>(req.ids.iter().map(String::as_str), |i| format!("ids/{i}")) {
+        if let Some(refused) =
+            invalid_ids::<serde_json::Value>(req.ids.iter().map(String::as_str), |i| {
+                format!("ids/{i}")
+            })
+        {
             return refused;
         }
         match handler.service.bulk_soft_delete(req.ids).await {
-            Ok(count) => (StatusCode::OK, Json(ApiResponse::success_with_message(
-                serde_json::json!({ "soft_deleted": count }),
-                format!("Soft-deleted {count} item(s)"),
-            ))),
+            Ok(count) => (
+                StatusCode::OK,
+                Json(ApiResponse::success_with_message(
+                    serde_json::json!({ "soft_deleted": count }),
+                    format!("Soft-deleted {count} item(s)"),
+                )),
+            ),
             Err(e) => Self::failure(&e, StatusCode::BAD_REQUEST),
         }
     }
@@ -2648,9 +2868,15 @@ where
 
         let caller = caller.map(|axum::Extension(c)| c);
         if let Some(err) = batch_size_error(req.ids.len()) {
-            return (StatusCode::BAD_REQUEST, Json(ApiResponse::<BulkResponse<serde_json::Value>>::error(err)));
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(ApiResponse::<BulkResponse<serde_json::Value>>::error(err)),
+            );
         }
-        if let Some(refused) = invalid_ids::<BulkResponse<serde_json::Value>>(req.ids.iter().map(String::as_str), |i| format!("ids/{i}")) {
+        if let Some(refused) = invalid_ids::<BulkResponse<serde_json::Value>>(
+            req.ids.iter().map(String::as_str),
+            |i| format!("ids/{i}"),
+        ) {
             return refused;
         }
         match handler.service.bulk_restore(req.ids).await {
@@ -2660,22 +2886,31 @@ where
                     .map(|e| secure::<E>(to_response_value(R::from(e)), None, caller.as_ref()))
                     .collect();
                 let total = items.len();
-                (StatusCode::OK, Json(ApiResponse::ok(BulkResponse { items, total, failed: 0, errors: vec![] })))
+                (
+                    StatusCode::OK,
+                    Json(ApiResponse::ok(BulkResponse {
+                        items,
+                        total,
+                        failed: 0,
+                        errors: vec![],
+                    })),
+                )
             }
             Err(e) => Self::failure(&e, StatusCode::BAD_REQUEST),
         }
     }
 
-    async fn restore_all_handler(
-        handler: Arc<Self>,
-    ) -> impl axum::response::IntoResponse {
+    async fn restore_all_handler(handler: Arc<Self>) -> impl axum::response::IntoResponse {
         use axum::{http::StatusCode, Json};
 
         match handler.service.restore_all().await {
-            Ok(count) => (StatusCode::OK, Json(ApiResponse::success_with_message(
-                serde_json::json!({ "restored": count }),
-                format!("Restored {count} item(s) from trash"),
-            ))),
+            Ok(count) => (
+                StatusCode::OK,
+                Json(ApiResponse::success_with_message(
+                    serde_json::json!({ "restored": count }),
+                    format!("Restored {count} item(s) from trash"),
+                )),
+            ),
             Err(e) => Self::failure(&e, StatusCode::INTERNAL_SERVER_ERROR),
         }
     }
@@ -2687,16 +2922,26 @@ where
         use axum::{http::StatusCode, Json};
 
         if let Some(err) = batch_size_error(req.ids.len()) {
-            return (StatusCode::BAD_REQUEST, Json(ApiResponse::<serde_json::Value>::error(err)));
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(ApiResponse::<serde_json::Value>::error(err)),
+            );
         }
-        if let Some(refused) = invalid_ids::<serde_json::Value>(req.ids.iter().map(String::as_str), |i| format!("ids/{i}")) {
+        if let Some(refused) =
+            invalid_ids::<serde_json::Value>(req.ids.iter().map(String::as_str), |i| {
+                format!("ids/{i}")
+            })
+        {
             return refused;
         }
         match handler.service.bulk_permanent_delete(req.ids).await {
-            Ok(count) => (StatusCode::OK, Json(ApiResponse::success_with_message(
-                serde_json::json!({ "permanently_deleted": count }),
-                format!("Permanently deleted {count} item(s)"),
-            ))),
+            Ok(count) => (
+                StatusCode::OK,
+                Json(ApiResponse::success_with_message(
+                    serde_json::json!({ "permanently_deleted": count }),
+                    format!("Permanently deleted {count} item(s)"),
+                )),
+            ),
             Err(e) => Self::failure(&e, StatusCode::BAD_REQUEST),
         }
     }
@@ -2713,14 +2958,21 @@ where
 
         let caller = caller.map(|axum::Extension(c)| c);
         if let Some(err) = batch_size_error(raw.len()) {
-            return (StatusCode::BAD_REQUEST, Json(ApiResponse::<BulkResponse<serde_json::Value>>::error(err)))
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(ApiResponse::<BulkResponse<serde_json::Value>>::error(err)),
+            )
                 .into_response();
         }
-        let refused = gated_write_refusals::<E>(raw.iter().flat_map(|m| m.keys().cloned()), caller.as_ref());
+        let refused =
+            gated_write_refusals::<E>(raw.iter().flat_map(|m| m.keys().cloned()), caller.as_ref());
         if !refused.is_empty() {
             return (
                 StatusCode::UNPROCESSABLE_ENTITY,
-                Json(ApiResponse::<serde_json::Value>::rejected(refusal_sentence(&refused), refused)),
+                Json(ApiResponse::<serde_json::Value>::rejected(
+                    refusal_sentence(&refused),
+                    refused,
+                )),
             )
                 .into_response();
         }
@@ -2736,17 +2988,25 @@ where
                     );
                     return (
                         StatusCode::UNPROCESSABLE_ENTITY,
-                        Json(ApiResponse::<()>::rejected(format!("item {index}: id is required"), vec![violation])),
+                        Json(ApiResponse::<()>::rejected(
+                            format!("item {index}: id is required"),
+                            vec![violation],
+                        )),
                     )
                         .into_response();
                 }
             };
-            if let Some(refused) = invalid_id::<()>(&id, &crate::violation::batch_item_path(index, "id")) {
+            if let Some(refused) =
+                invalid_id::<()>(&id, &crate::violation::batch_item_path(index, "id"))
+            {
                 return refused.into_response();
             }
             let bytes = match serde_json::to_vec(&fields) {
                 Ok(bytes) => bytes,
-                Err(e) => return error_at::<()>(StatusCode::INTERNAL_SERVER_ERROR, None, &e).into_response(),
+                Err(e) => {
+                    return error_at::<()>(StatusCode::INTERNAL_SERVER_ERROR, None, &e)
+                        .into_response()
+                }
             };
             match crate::extractors::decode_json_or_refusal::<U>(&bytes, true) {
                 Ok(data) => items.push((id, data)),
@@ -2760,7 +3020,15 @@ where
                     .map(|e| secure::<E>(to_response_value(R::from(e)), None, caller.as_ref()))
                     .collect();
                 let total = items.len();
-                (StatusCode::OK, Json(ApiResponse::ok(BulkResponse { items, total, failed: 0, errors: vec![] })))
+                (
+                    StatusCode::OK,
+                    Json(ApiResponse::ok(BulkResponse {
+                        items,
+                        total,
+                        failed: 0,
+                        errors: vec![],
+                    })),
+                )
                     .into_response()
             }
             Err(e) => Self::failure::<()>(&e, StatusCode::BAD_REQUEST).into_response(),
@@ -2777,16 +3045,28 @@ where
         let caller = caller.map(|axum::Extension(c)| c);
         let items = req.into_items();
         if let Some(err) = batch_size_error(items.len()) {
-            return (StatusCode::BAD_REQUEST, Json(ApiResponse::<BulkResponse<serde_json::Value>>::error(err)));
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(ApiResponse::<BulkResponse<serde_json::Value>>::error(err)),
+            );
         }
-        if let Some(refused) = invalid_ids::<BulkResponse<serde_json::Value>>(items.iter().map(|(id, _)| id.as_str()), |i| format!("{i}/id")) {
+        if let Some(refused) = invalid_ids::<BulkResponse<serde_json::Value>>(
+            items.iter().map(|(id, _)| id.as_str()),
+            |i| format!("{i}/id"),
+        ) {
             return refused;
         }
-        let refused = gated_write_refusals::<E>(items.iter().flat_map(|(_, f)| f.keys().cloned()), caller.as_ref());
+        let refused = gated_write_refusals::<E>(
+            items.iter().flat_map(|(_, f)| f.keys().cloned()),
+            caller.as_ref(),
+        );
         if !refused.is_empty() {
             return (
                 StatusCode::UNPROCESSABLE_ENTITY,
-                Json(ApiResponse::<BulkResponse<serde_json::Value>>::rejected(refusal_sentence(&refused), refused)),
+                Json(ApiResponse::<BulkResponse<serde_json::Value>>::rejected(
+                    refusal_sentence(&refused),
+                    refused,
+                )),
             );
         }
         // Normalize patch keys to snake_case (mirrors partial_update_handler).
@@ -2807,7 +3087,15 @@ where
                     .map(|e| secure::<E>(to_response_value(R::from(e)), None, caller.as_ref()))
                     .collect();
                 let total = items.len();
-                (StatusCode::OK, Json(ApiResponse::ok(BulkResponse { items, total, failed: 0, errors: vec![] })))
+                (
+                    StatusCode::OK,
+                    Json(ApiResponse::ok(BulkResponse {
+                        items,
+                        total,
+                        failed: 0,
+                        errors: vec![],
+                    })),
+                )
             }
             Err(e) => Self::failure(&e, StatusCode::BAD_REQUEST),
         }
@@ -2828,16 +3116,29 @@ where
         let caller = caller.map(|axum::Extension(c)| c);
         let items = req.into_items();
         if let Some(err) = batch_size_error(items.len()) {
-            return (StatusCode::BAD_REQUEST, Json(ApiResponse::<BulkPreview>::error(err)));
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(ApiResponse::<BulkPreview>::error(err)),
+            );
         }
-        if let Some(refused) = invalid_ids::<BulkPreview>(items.iter().map(|(id, _)| id.as_str()), |i| format!("{i}/id")) {
+        if let Some(refused) =
+            invalid_ids::<BulkPreview>(items.iter().map(|(id, _)| id.as_str()), |i| {
+                format!("{i}/id")
+            })
+        {
             return refused;
         }
-        let refused = gated_write_refusals::<E>(items.iter().flat_map(|(_, f)| f.keys().cloned()), caller.as_ref());
+        let refused = gated_write_refusals::<E>(
+            items.iter().flat_map(|(_, f)| f.keys().cloned()),
+            caller.as_ref(),
+        );
         if !refused.is_empty() {
             return (
                 StatusCode::UNPROCESSABLE_ENTITY,
-                Json(ApiResponse::<BulkPreview>::rejected(refusal_sentence(&refused), refused)),
+                Json(ApiResponse::<BulkPreview>::rejected(
+                    refusal_sentence(&refused),
+                    refused,
+                )),
             );
         }
         let items: Vec<(String, HashMap<String, serde_json::Value>)> = items
@@ -2861,8 +3162,16 @@ where
                     .map(|row| {
                         let outcome = match row.outcome {
                             Ok((before, after)) => Ok((
-                                secure::<E>(to_response_value(R::from(before)), None, caller.as_ref()),
-                                secure::<E>(to_response_value(R::from(after)), None, caller.as_ref()),
+                                secure::<E>(
+                                    to_response_value(R::from(before)),
+                                    None,
+                                    caller.as_ref(),
+                                ),
+                                secure::<E>(
+                                    to_response_value(R::from(after)),
+                                    None,
+                                    caller.as_ref(),
+                                ),
                             )),
                             Err(e) => Err((
                                 S::violations_of(&e)
@@ -2874,11 +3183,16 @@ where
                         (row.id, outcome)
                     })
                     .collect();
-                (StatusCode::OK, Json(ApiResponse::ok(preview_answer(rows, &patched))))
+                (
+                    StatusCode::OK,
+                    Json(ApiResponse::ok(preview_answer(rows, &patched))),
+                )
             }
             Ok(None) => (
                 StatusCode::NOT_IMPLEMENTED,
-                Json(ApiResponse::error("this resource has no preview of a bulk change".to_string())),
+                Json(ApiResponse::error(
+                    "this resource has no preview of a bulk change".to_string(),
+                )),
             ),
             Err(e) => Self::failure(&e, StatusCode::BAD_REQUEST),
         }
@@ -2896,7 +3210,10 @@ where
         if !refused.is_empty() {
             return (
                 StatusCode::UNPROCESSABLE_ENTITY,
-                Json(ApiResponse::<serde_json::Value>::rejected(refusal_sentence(&refused), refused)),
+                Json(ApiResponse::<serde_json::Value>::rejected(
+                    refusal_sentence(&refused),
+                    refused,
+                )),
             );
         }
         // A create body names no record to match, so a service without a real upsert could
@@ -2904,17 +3221,18 @@ where
         if !S::supports_upsert() {
             return (
                 StatusCode::NOT_IMPLEMENTED,
-                Json(ApiResponse::<serde_json::Value>::error(crate::service::UPSERT_UNSUPPORTED)),
+                Json(ApiResponse::<serde_json::Value>::error(
+                    crate::service::UPSERT_UNSUPPORTED,
+                )),
             );
         }
         match handler.service.upsert(dto).await {
             Ok(entity) => {
-                let response = secure::<E>(to_response_value(R::from(entity)), None, caller.as_ref());
+                let response =
+                    secure::<E>(to_response_value(R::from(entity)), None, caller.as_ref());
                 (StatusCode::OK, Json(ApiResponse::ok(response)))
             }
-            Err(e) => {
-                Self::failure(&e, StatusCode::BAD_REQUEST)
-            }
+            Err(e) => Self::failure(&e, StatusCode::BAD_REQUEST),
         }
     }
 
@@ -2938,7 +3256,11 @@ where
         let scope = access.map(|axum::Extension(s)| s);
 
         let filters = repository_filters(&params);
-        match handler.service.list_deleted_filtered(params.page, params.limit, filters).await {
+        match handler
+            .service
+            .list_deleted_filtered(params.page, params.limit, filters)
+            .await
+        {
             Ok((entities, total)) => {
                 // Mirror `list_handler`: field-security ceiling, then batched
                 // relation expansion (`?include=`), then sparse projection — so the
@@ -2946,12 +3268,24 @@ where
                 let mut rows: Vec<serde_json::Value> = entities
                     .into_iter()
                     .map(|e| {
-                        secure::<E>(to_response_value(R::from(e)), scope.as_ref(), caller.as_ref())
+                        secure::<E>(
+                            to_response_value(R::from(e)),
+                            scope.as_ref(),
+                            caller.as_ref(),
+                        )
                     })
                     .collect();
-                expand_includes::<S, E, C, U>(&*handler.service, &mut rows, &includes, caller.as_ref()).await;
-                let items: Vec<serde_json::Value> =
-                    rows.into_iter().map(|r| project_sparse(r, &fields)).collect();
+                expand_includes::<S, E, C, U>(
+                    &*handler.service,
+                    &mut rows,
+                    &includes,
+                    caller.as_ref(),
+                )
+                .await;
+                let items: Vec<serde_json::Value> = rows
+                    .into_iter()
+                    .map(|r| project_sparse(r, &fields))
+                    .collect();
                 let response = PaginatedApiResponse::ok(items, total, params.page, params.limit);
                 (StatusCode::OK, Json(response))
             }
@@ -2973,33 +3307,39 @@ where
 
         match handler.service.restore(&id).await {
             Ok(Some(entity)) => {
-                let response = secure::<E>(to_response_value(R::from(entity)), None, caller.as_ref());
-                (StatusCode::OK, Json(ApiResponse::success_with_message(response, "Entity restored successfully")))
+                let response =
+                    secure::<E>(to_response_value(R::from(entity)), None, caller.as_ref());
+                (
+                    StatusCode::OK,
+                    Json(ApiResponse::success_with_message(
+                        response,
+                        "Entity restored successfully",
+                    )),
+                )
             }
-            Ok(None) => {
-                (StatusCode::NOT_FOUND, Json(ApiResponse::<serde_json::Value>::not_found(S::entity_name(), &id)))
-            }
-            Err(e) => {
-                Self::failure(&e, StatusCode::BAD_REQUEST)
-            }
+            Ok(None) => (
+                StatusCode::NOT_FOUND,
+                Json(ApiResponse::<serde_json::Value>::not_found(
+                    S::entity_name(),
+                    &id,
+                )),
+            ),
+            Err(e) => Self::failure(&e, StatusCode::BAD_REQUEST),
         }
     }
 
-    async fn empty_trash_handler(
-        handler: Arc<Self>,
-    ) -> impl axum::response::IntoResponse {
+    async fn empty_trash_handler(handler: Arc<Self>) -> impl axum::response::IntoResponse {
         use axum::{http::StatusCode, Json};
 
         match handler.service.empty_trash().await {
-            Ok(count) => {
-                (StatusCode::OK, Json(ApiResponse::success_with_message(
+            Ok(count) => (
+                StatusCode::OK,
+                Json(ApiResponse::success_with_message(
                     serde_json::json!({ "deleted_count": count }),
-                    format!("Successfully deleted {} items from trash", count)
-                )))
-            }
-            Err(e) => {
-                Self::failure(&e, StatusCode::INTERNAL_SERVER_ERROR)
-            }
+                    format!("Successfully deleted {} items from trash", count),
+                )),
+            ),
+            Err(e) => Self::failure(&e, StatusCode::INTERNAL_SERVER_ERROR),
         }
     }
 
@@ -3023,16 +3363,22 @@ where
 
         match handler.service.get_deleted_by_id(&id).await {
             Ok(Some(entity)) => {
-                let secured = secure::<E>(to_response_value(R::from(entity)), scope.as_ref(), caller.as_ref());
+                let secured = secure::<E>(
+                    to_response_value(R::from(entity)),
+                    scope.as_ref(),
+                    caller.as_ref(),
+                );
                 let value = project_sparse(secured, &fields);
                 (StatusCode::OK, Json(ApiResponse::ok(value)))
             }
-            Ok(None) => {
-                (StatusCode::NOT_FOUND, Json(ApiResponse::<serde_json::Value>::not_found(&format!("Deleted {}", S::entity_name()), &id)))
-            }
-            Err(e) => {
-                Self::failure(&e, StatusCode::INTERNAL_SERVER_ERROR)
-            }
+            Ok(None) => (
+                StatusCode::NOT_FOUND,
+                Json(ApiResponse::<serde_json::Value>::not_found(
+                    &format!("Deleted {}", S::entity_name()),
+                    &id,
+                )),
+            ),
+            Err(e) => Self::failure(&e, StatusCode::INTERNAL_SERVER_ERROR),
         }
     }
 
@@ -3041,7 +3387,7 @@ where
         handler: Arc<Self>,
         axum::extract::Path(id): axum::extract::Path<String>,
     ) -> axum::response::Response {
-        use axum::{http::StatusCode, Json, response::IntoResponse};
+        use axum::{http::StatusCode, response::IntoResponse, Json};
 
         if let Some(refused) = invalid_id::<R>(&id, "id") {
             return refused.into_response();
@@ -3056,23 +3402,25 @@ where
                         // 204 No Content - successful deletion with no body
                         StatusCode::NO_CONTENT.into_response()
                     }
-                    Ok(false) => {
-                        (StatusCode::NOT_FOUND, Json(ApiResponse::<R>::not_found(S::entity_name(), &id)))
-                            .into_response()
-                    }
+                    Ok(false) => (
+                        StatusCode::NOT_FOUND,
+                        Json(ApiResponse::<R>::not_found(S::entity_name(), &id)),
+                    )
+                        .into_response(),
                     Err(e) => {
                         Self::failure::<R>(&e, StatusCode::INTERNAL_SERVER_ERROR).into_response()
                     }
                 }
             }
-            Ok(None) => {
-                (StatusCode::NOT_FOUND, Json(ApiResponse::<R>::not_found(
-                    &format!("{} in trash", S::entity_name()), &id
-                ))).into_response()
-            }
-            Err(e) => {
-                Self::failure::<R>(&e, StatusCode::INTERNAL_SERVER_ERROR).into_response()
-            }
+            Ok(None) => (
+                StatusCode::NOT_FOUND,
+                Json(ApiResponse::<R>::not_found(
+                    &format!("{} in trash", S::entity_name()),
+                    &id,
+                )),
+            )
+                .into_response(),
+            Err(e) => Self::failure::<R>(&e, StatusCode::INTERNAL_SERVER_ERROR).into_response(),
         }
     }
 
@@ -3092,13 +3440,21 @@ where
         if !refused.is_empty() {
             return (
                 StatusCode::BAD_REQUEST,
-                Json(ApiResponse::<serde_json::Value>::rejected(refusal_sentence(&refused), refused)),
+                Json(ApiResponse::<serde_json::Value>::rejected(
+                    refusal_sentence(&refused),
+                    refused,
+                )),
             );
         }
-        match handler.service.count_active_filtered(repository_filters(&params)).await {
-            Ok(count) => {
-                (StatusCode::OK, Json(ApiResponse::ok(serde_json::json!({ "count": count }))))
-            }
+        match handler
+            .service
+            .count_active_filtered(repository_filters(&params))
+            .await
+        {
+            Ok(count) => (
+                StatusCode::OK,
+                Json(ApiResponse::ok(serde_json::json!({ "count": count }))),
+            ),
             // Now that the filters are read, a malformed one is the caller's fault, named —
             // the same classification the list path uses.
             Err(e) => Self::query_failure(&e, &params),
@@ -3121,38 +3477,53 @@ where
         if !refused.is_empty() {
             return (
                 StatusCode::BAD_REQUEST,
-                Json(ApiResponse::<serde_json::Value>::rejected(refusal_sentence(&refused), refused)),
+                Json(ApiResponse::<serde_json::Value>::rejected(
+                    refusal_sentence(&refused),
+                    refused,
+                )),
             );
         }
         let spec = aggregate_spec(&params);
-        match handler.service.aggregate(&spec, aggregate_filters(&params)).await {
+        match handler
+            .service
+            .aggregate(&spec, aggregate_filters(&params))
+            .await
+        {
             Ok(result) => {
                 let render = |g: &backbone_orm::repository::AggregateGroup| {
                     // Flat `"sum:amount"` keys become nested `sum: { amount }`,
                     // so a caller reads `groups[i].sum.amount` without having to
                     // reassemble a compound key.
                     let mut out = serde_json::Map::new();
-                    out.insert("key".into(), match &g.key {
-                        Some(k) => serde_json::Value::String(k.clone()),
-                        None => serde_json::Value::Null,
-                    });
+                    out.insert(
+                        "key".into(),
+                        match &g.key {
+                            Some(k) => serde_json::Value::String(k.clone()),
+                            None => serde_json::Value::Null,
+                        },
+                    );
                     if let Some(label) = &g.label {
                         out.insert("label".into(), serde_json::Value::String(label.clone()));
                     }
                     out.insert("count".into(), serde_json::json!(g.count));
                     for (compound, value) in &g.values {
-                        let Some((func, field)) = compound.split_once(':') else { continue };
+                        let Some((func, field)) = compound.split_once(':') else {
+                            continue;
+                        };
                         let slot = out
                             .entry(func.to_string())
                             .or_insert_with(|| serde_json::Value::Object(serde_json::Map::new()));
                         if let Some(obj) = slot.as_object_mut() {
-                            obj.insert(field.to_string(), match value {
-                                // Strings, not numbers: Postgres `numeric` carries
-                                // more precision than a JSON double, and money
-                                // columns are exactly where rounding would show.
-                                Some(v) => serde_json::Value::String(v.clone()),
-                                None => serde_json::Value::Null,
-                            });
+                            obj.insert(
+                                field.to_string(),
+                                match value {
+                                    // Strings, not numbers: Postgres `numeric` carries
+                                    // more precision than a JSON double, and money
+                                    // columns are exactly where rounding would show.
+                                    Some(v) => serde_json::Value::String(v.clone()),
+                                    None => serde_json::Value::Null,
+                                },
+                            );
                         }
                     }
                     serde_json::Value::Object(out)
@@ -3246,18 +3617,15 @@ where
     }
 
     /// 16. GET /collection/trash/count - Count deleted entities
-    async fn count_deleted_handler(
-        handler: Arc<Self>,
-    ) -> impl axum::response::IntoResponse {
+    async fn count_deleted_handler(handler: Arc<Self>) -> impl axum::response::IntoResponse {
         use axum::{http::StatusCode, Json};
 
         match handler.service.count_deleted().await {
-            Ok(count) => {
-                (StatusCode::OK, Json(ApiResponse::ok(serde_json::json!({ "count": count }))))
-            }
-            Err(e) => {
-                Self::failure(&e, StatusCode::INTERNAL_SERVER_ERROR)
-            }
+            Ok(count) => (
+                StatusCode::OK,
+                Json(ApiResponse::ok(serde_json::json!({ "count": count }))),
+            ),
+            Err(e) => Self::failure(&e, StatusCode::INTERNAL_SERVER_ERROR),
         }
     }
 }
@@ -3300,13 +3668,20 @@ pub trait BackboneHttpHandler<T>: Send + Sync {
     fn update(&self, id: &uuid::Uuid, request: T) -> anyhow::Result<ApiResponse<T>>;
 
     /// 5. Partial update with specific fields
-    fn partial_update(&self, id: &uuid::Uuid, fields: HashMap<String, serde_json::Value>) -> anyhow::Result<ApiResponse<T>>;
+    fn partial_update(
+        &self,
+        id: &uuid::Uuid,
+        fields: HashMap<String, serde_json::Value>,
+    ) -> anyhow::Result<ApiResponse<T>>;
 
     /// 6. Soft delete entity
     fn soft_delete(&self, id: &uuid::Uuid) -> anyhow::Result<ApiResponse<()>>;
 
     /// 7. Bulk create multiple entities
-    fn bulk_create(&self, request: BulkCreateRequest<T>) -> anyhow::Result<ApiResponse<BulkResponse<T>>>;
+    fn bulk_create(
+        &self,
+        request: BulkCreateRequest<T>,
+    ) -> anyhow::Result<ApiResponse<BulkResponse<T>>>;
 
     /// 8. Upsert (create or update)
     fn upsert(&self, request: UpsertRequest<T>) -> anyhow::Result<ApiResponse<T>>;
@@ -3365,10 +3740,7 @@ fn camel_to_snake_case(key: &str) -> String {
             // an underscore (e.g. `_Foo` should stay `_foo`, not `__foo`).
             let crosses_lower = prev.is_ascii_lowercase() || prev.is_ascii_digit();
             let crosses_acronym = prev.is_ascii_uppercase() && next.is_ascii_lowercase();
-            if (crosses_lower || crosses_acronym)
-                && !result.is_empty()
-                && !result.ends_with('_')
-            {
+            if (crosses_lower || crosses_acronym) && !result.is_empty() && !result.ends_with('_') {
                 result.push('_');
             }
             result.push(c.to_ascii_lowercase());
@@ -3493,21 +3865,37 @@ mod tests {
                         json!({"category": "travel", "updated_at": "2"}),
                     )),
                 ),
-                ("b".into(), Ok((json!({"category": "travel"}), json!({"category": "travel"})))),
+                (
+                    "b".into(),
+                    Ok((json!({"category": "travel"}), json!({"category": "travel"}))),
+                ),
                 (
                     "d".into(),
                     Ok((json!({"categoryId": "x"}), json!({"categoryId": "y"}))),
                 ),
-                ("c".into(), Err(("locked".into(), "a posted claim is locked".into()))),
+                (
+                    "c".into(),
+                    Err(("locked".into(), "a posted claim is locked".into())),
+                ),
             ],
             &patched,
         );
         assert_eq!(out.total, 4);
         assert_eq!(out.will_change.len(), 2);
-        assert_eq!(out.will_change[1].changes[0].field, "category_id", "a camelCase response is read");
+        assert_eq!(
+            out.will_change[1].changes[0].field, "category_id",
+            "a camelCase response is read"
+        );
         let ch = &out.will_change[0].changes;
-        assert_eq!(ch.len(), 1, "only the patched field is reported, not the timestamp");
-        assert_eq!((ch[0].from.clone(), ch[0].to.clone()), (json!("meal"), json!("travel")));
+        assert_eq!(
+            ch.len(),
+            1,
+            "only the patched field is reported, not the timestamp"
+        );
+        assert_eq!(
+            (ch[0].from.clone(), ch[0].to.clone()),
+            (json!("meal"), json!("travel"))
+        );
         assert_eq!(out.unchanged, vec!["b".to_string()]);
         assert_eq!(out.refused[0].code, "locked");
     }
@@ -3549,14 +3937,19 @@ mod tests {
     // ── Sparse fieldsets (?fields=a,b,c) ──
 
     fn fields(q: &[(&str, &str)]) -> Vec<String> {
-        let map: HashMap<String, String> =
-            q.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        let map: HashMap<String, String> = q
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
         sparse_fields(&map)
     }
 
     #[test]
     fn sparse_fields_parses_comma_list_and_trims() {
-        assert_eq!(fields(&[("fields", "id, name ,basePrice")]), vec!["id", "name", "basePrice"]);
+        assert_eq!(
+            fields(&[("fields", "id, name ,basePrice")]),
+            vec!["id", "name", "basePrice"]
+        );
     }
 
     #[test]
@@ -3570,7 +3963,10 @@ mod tests {
     fn project_keeps_requested_keys_plus_id() {
         let v = serde_json::json!({ "id": "1", "name": "n", "basePrice": 10, "hppPerUnit": 5 });
         let out = project_sparse(v, &["name".into(), "basePrice".into()]);
-        assert_eq!(out, serde_json::json!({ "id": "1", "name": "n", "basePrice": 10 }));
+        assert_eq!(
+            out,
+            serde_json::json!({ "id": "1", "name": "n", "basePrice": 10 })
+        );
     }
 
     #[test]
@@ -3653,29 +4049,47 @@ mod tests {
 
     #[test]
     fn a_secret_is_served_to_no_caller_not_even_platform_or_the_owner() {
-        for scope in [None, Some(AccessScope::Platform), Some(AccessScope::Company(owner_a()))] {
+        for scope in [
+            None,
+            Some(AccessScope::Platform),
+            Some(AccessScope::Company(owner_a())),
+        ] {
             let out = secure::<Secretive>(secret_row(), scope.as_ref(), None);
-            assert!(out.get("tokenHash").is_none(), "{scope:?} was served the secret");
+            assert!(
+                out.get("tokenHash").is_none(),
+                "{scope:?} was served the secret"
+            );
             assert!(out.get("name").is_some());
         }
         let platform = secure::<Secretive>(secret_row(), Some(&AccessScope::Platform), None);
-        assert!(platform.get("hppPerUnit").is_some(), "private fields keep their owner/platform rule");
+        assert!(
+            platform.get("hppPerUnit").is_some(),
+            "private fields keep their owner/platform rule"
+        );
     }
 
     #[test]
     fn the_typed_sort_pair_reaches_the_repository_as_the_filter_sort() {
-        let params = |pairs: &[(&str, &str)], by: Option<&str>, order: Option<&str>| ListQueryParams {
-            filters: pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
-            sort_by: by.map(str::to_string),
-            sort_order: order.map(str::to_string),
-            ..Default::default()
-        };
+        let params =
+            |pairs: &[(&str, &str)], by: Option<&str>, order: Option<&str>| ListQueryParams {
+                filters: pairs
+                    .iter()
+                    .map(|(k, v)| (k.to_string(), v.to_string()))
+                    .collect(),
+                sort_by: by.map(str::to_string),
+                sort_order: order.map(str::to_string),
+                ..Default::default()
+            };
         let f = repository_filters(&params(&[], Some("priority"), Some("DESC")));
         assert_eq!(f.get("orderby").map(String::as_str), Some("priority:desc"));
         let f = repository_filters(&params(&[], Some("createdAt"), None));
         assert_eq!(f.get("orderby").map(String::as_str), Some("createdAt:asc"));
         // A sort the filter grammar names wins over the typed pair.
-        let f = repository_filters(&params(&[("orderby[name]", "asc")], Some("priority"), Some("desc")));
+        let f = repository_filters(&params(
+            &[("orderby[name]", "asc")],
+            Some("priority"),
+            Some("desc"),
+        ));
         assert!(!f.contains_key("orderby"), "{f:?}");
         // It goes through the same sanitizer as any filter sort: an injection is refused there,
         // by the parameter that carried it.
@@ -3689,12 +4103,20 @@ mod tests {
         .expect("a named refusal");
         assert_eq!(refused.parameter, "orderby");
         let said = rename_typed_sort(
-            vec![query_violation(&refused.parameter, refused.reason, refused.message)],
+            vec![query_violation(
+                &refused.parameter,
+                refused.reason,
+                refused.message,
+            )],
             &params(&[], Some("name; drop table x"), None),
         );
         assert_eq!(said[0].path, "sort_by");
         assert_eq!(said[0].params["parameter"], "sort_by");
-        assert!(said[0].message.contains("`sort_by`") && !said[0].message.contains("orderby"), "{}", said[0].message);
+        assert!(
+            said[0].message.contains("`sort_by`") && !said[0].message.contains("orderby"),
+            "{}",
+            said[0].message
+        );
         // A sort the client wrote in the grammar keeps its own name.
         let kept = rename_typed_sort(
             vec![query_violation("orderby", refused.reason, "`orderby` x")],
@@ -3705,17 +4127,32 @@ mod tests {
 
     fn ask(pairs: &[(&str, &str)]) -> ListQueryParams {
         ListQueryParams {
-            filters: pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+            filters: pairs
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
             ..Default::default()
         }
     }
 
     #[test]
     fn a_paging_value_that_is_not_a_number_is_refused_on_its_own_parameter() {
-        for (raw, parameter) in [("page=abc", "page"), ("limit=-3", "limit"), ("page=2&limit=x1", "limit"), ("page=", "page")] {
-            assert!(serde_urlencoded::from_str::<ListQueryParams>(raw).is_err(), "{raw}");
+        for (raw, parameter) in [
+            ("page=abc", "page"),
+            ("limit=-3", "limit"),
+            ("page=2&limit=x1", "limit"),
+            ("page=", "page"),
+        ] {
+            assert!(
+                serde_urlencoded::from_str::<ListQueryParams>(raw).is_err(),
+                "{raw}"
+            );
             let v = list_query_violation(raw, "decode");
-            assert_eq!((v.path.as_str(), v.code.as_str()), (parameter, "invalid_query"), "{raw}");
+            assert_eq!(
+                (v.path.as_str(), v.code.as_str()),
+                (parameter, "invalid_query"),
+                "{raw}"
+            );
             assert_eq!(v.params["parameter"], parameter);
             assert_eq!(v.params["reason"], "not_a_number");
             assert!(v.message.contains(parameter), "{}", v.message);
@@ -3727,7 +4164,10 @@ mod tests {
         let raw = "sort_by=a&sort_by=b";
         assert!(serde_urlencoded::from_str::<ListQueryParams>(raw).is_err());
         let v = list_query_violation(raw, "decode");
-        assert_eq!((v.path.as_str(), v.params["reason"].as_str()), ("sort_by", Some("invalid_value")));
+        assert_eq!(
+            (v.path.as_str(), v.params["reason"].as_str()),
+            ("sort_by", Some("invalid_value"))
+        );
     }
 
     #[test]
@@ -3735,41 +4175,96 @@ mod tests {
         let at = |params: &ListQueryParams, paged: bool| {
             query_refusals::<Secretive>(params, paged, None)
                 .into_iter()
-                .map(|v| (v.path, v.params["reason"].as_str().unwrap_or("").to_string()))
+                .map(|v| {
+                    (
+                        v.path,
+                        v.params["reason"].as_str().unwrap_or("").to_string(),
+                    )
+                })
                 .collect::<Vec<_>>()
         };
-        let deep = ListQueryParams { page: 500, limit: 100, ..Default::default() };
-        assert_eq!(at(&deep, true), vec![("page".to_string(), "too_deep".to_string())]);
-        assert!(at(&deep, false).is_empty(), "count and aggregate do not page");
+        let deep = ListQueryParams {
+            page: 500,
+            limit: 100,
+            ..Default::default()
+        };
+        assert_eq!(
+            at(&deep, true),
+            vec![("page".to_string(), "too_deep".to_string())]
+        );
+        assert!(
+            at(&deep, false).is_empty(),
+            "count and aggregate do not page"
+        );
         let mut p = ask(&[]);
         p.sort_order = Some("sideways".into());
-        assert_eq!(at(&p, true), vec![("sort_order".to_string(), "invalid_value".to_string())]);
+        assert_eq!(
+            at(&p, true),
+            vec![("sort_order".to_string(), "invalid_value".to_string())]
+        );
         p.sort_order = Some("DESC".into());
         assert!(at(&p, true).is_empty());
         let mut p = ask(&[]);
         p.sort_by = Some("tokenHash".into());
         let named = query_refusals::<Secretive>(&p, true, None);
         assert_eq!(named[0].path, "sort_by");
-        assert!(named[0].message.contains("sort_by") && named[0].message.contains("secret"), "{}", named[0].message);
-        assert_eq!(at(&ask(&[("token_hash[startwith]", "a")]), true)[0].0, "token_hash[startwith]");
-        assert_eq!(at(&ask(&[("include", "user,nothing")]), true), vec![("include".to_string(), "unknown_relation".to_string())]);
-        assert_eq!(at(&ask(&[("with", "nothing")]), true), vec![("with".to_string(), "unknown_relation".to_string())]);
+        assert!(
+            named[0].message.contains("sort_by") && named[0].message.contains("secret"),
+            "{}",
+            named[0].message
+        );
+        assert_eq!(
+            at(&ask(&[("token_hash[startwith]", "a")]), true)[0].0,
+            "token_hash[startwith]"
+        );
+        assert_eq!(
+            at(&ask(&[("include", "user,nothing")]), true),
+            vec![("include".to_string(), "unknown_relation".to_string())]
+        );
+        assert_eq!(
+            at(&ask(&[("with", "nothing")]), true),
+            vec![("with".to_string(), "unknown_relation".to_string())]
+        );
         assert!(at(&ask(&[("include", "user")]), true).is_empty());
-        assert_eq!(at(&ask(&[("fields", "id,na me")]), true), vec![("fields".to_string(), "invalid_field_name".to_string())]);
-        assert!(at(&ask(&[("fields", "id,someUnknownButWellFormed")]), true).is_empty(), "an unknown field is still ignored");
+        assert_eq!(
+            at(&ask(&[("fields", "id,na me")]), true),
+            vec![("fields".to_string(), "invalid_field_name".to_string())]
+        );
+        assert!(
+            at(&ask(&[("fields", "id,someUnknownButWellFormed")]), true).is_empty(),
+            "an unknown field is still ignored"
+        );
     }
 
     #[test]
     fn a_refused_query_parameter_answers_400_not_422() {
         use crate::persistence::traits::RepositoryError;
         use crate::service::ServiceError;
-        let named = vec![crate::violation::Violation::invalid_query("page", "not_a_number", "x")];
+        let named = vec![crate::violation::Violation::invalid_query(
+            "page",
+            "not_a_number",
+            "x",
+        )];
         let broken = vec![crate::violation::Violation::new("name", "max_length", "x")];
-        assert_eq!(service_error_status(&ServiceError::Repository(RepositoryError::Violations(named.clone()))), axum::http::StatusCode::BAD_REQUEST);
-        assert_eq!(service_error_status(&ServiceError::Violations(named)), axum::http::StatusCode::BAD_REQUEST);
-        assert_eq!(service_error_status(&ServiceError::Violations(broken.clone())), axum::http::StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            service_error_status(&ServiceError::Repository(RepositoryError::Violations(
+                named.clone()
+            ))),
+            axum::http::StatusCode::BAD_REQUEST
+        );
+        assert_eq!(
+            service_error_status(&ServiceError::Violations(named)),
+            axum::http::StatusCode::BAD_REQUEST
+        );
+        assert_eq!(
+            service_error_status(&ServiceError::Violations(broken.clone())),
+            axum::http::StatusCode::UNPROCESSABLE_ENTITY
+        );
         // A mix of a refused parameter and a broken rule is a broken rule.
-        let mixed = vec![crate::violation::Violation::invalid_query("page", "x", "x"), broken[0].clone()];
+        let mixed = vec![
+            crate::violation::Violation::invalid_query("page", "x", "x"),
+            broken[0].clone(),
+        ];
         assert!(!is_query_refusal(&mixed));
         assert!(!is_query_refusal(&[]));
     }
@@ -3778,10 +4273,16 @@ mod tests {
     fn a_named_refusal_from_the_repository_becomes_an_invalid_query_violation() {
         use crate::persistence::traits::RepositoryError;
         let refused = backbone_orm::QueryParamError::unknown_column("sort_by", "full_name");
-        let err = RepositoryError::from_source(anyhow::Error::from(refused).context("while listing"));
-        let RepositoryError::Violations(v) = err else { panic!("{err:?}") };
+        let err =
+            RepositoryError::from_source(anyhow::Error::from(refused).context("while listing"));
+        let RepositoryError::Violations(v) = err else {
+            panic!("{err:?}")
+        };
         assert_eq!(v.len(), 1);
-        assert_eq!((v[0].path.as_str(), v[0].code.as_str()), ("sort_by", "invalid_query"));
+        assert_eq!(
+            (v[0].path.as_str(), v[0].code.as_str()),
+            ("sort_by", "invalid_query")
+        );
         assert_eq!(v[0].params["parameter"], "sort_by");
         assert_eq!(v[0].params["reason"], "unknown_column");
         assert!(v[0].message.contains("sort_by") && v[0].message.contains("full_name"));
@@ -3789,9 +4290,19 @@ mod tests {
 
     #[test]
     fn list_params_normalize_page_zero_and_an_oversized_limit() {
-        let p = ListQueryParams { page: 0, limit: 1000, ..Default::default() }.normalized();
+        let p = ListQueryParams {
+            page: 0,
+            limit: 1000,
+            ..Default::default()
+        }
+        .normalized();
         assert_eq!((p.page, p.limit), (1, MAX_PER_PAGE));
-        let p = ListQueryParams { page: 3, limit: 0, ..Default::default() }.normalized();
+        let p = ListQueryParams {
+            page: 3,
+            limit: 0,
+            ..Default::default()
+        }
+        .normalized();
         assert_eq!((p.page, p.limit), (3, 1));
     }
 
@@ -3799,11 +4310,17 @@ mod tests {
     fn a_request_that_names_a_secret_as_a_column_is_caught_in_every_grammar() {
         let ask = |pairs: &[(&str, &str)], sort_by: Option<&str>| {
             let params = ListQueryParams {
-                filters: pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+                filters: pairs
+                    .iter()
+                    .map(|(k, v)| (k.to_string(), v.to_string()))
+                    .collect(),
                 sort_by: sort_by.map(str::to_string),
                 ..Default::default()
             };
-            named_secret_at(&params, <Secretive as backbone_orm::EntityRepoMeta>::secret_fields())
+            named_secret_at(
+                &params,
+                <Secretive as backbone_orm::EntityRepoMeta>::secret_fields(),
+            )
         };
         for pairs in [
             vec![("token_hash", "abc")],
@@ -3816,10 +4333,20 @@ mod tests {
         ] {
             let (parameter, field) = ask(&pairs, None).expect("named");
             assert_eq!(camel_to_snake_case(&field), "token_hash", "{pairs:?}");
-            assert_eq!(parameter, pairs[0].0, "the refusal names the parameter that carried it");
+            assert_eq!(
+                parameter, pairs[0].0,
+                "the refusal names the parameter that carried it"
+            );
         }
         assert!(ask(&[], Some("tokenHash")).is_some(), "sort_by");
-        assert!(ask(&[("name[contain]", "token_hash"), ("orderby", "name")], None).is_none(), "a value is not a column");
+        assert!(
+            ask(
+                &[("name[contain]", "token_hash"), ("orderby", "name")],
+                None
+            )
+            .is_none(),
+            "a value is not a column"
+        );
     }
 
     #[test]
@@ -3837,14 +4364,25 @@ mod tests {
 
     #[test]
     fn an_included_row_loses_the_related_models_secrets() {
-        let raw = serde_json::json!({ "id": "u1", "email": "a@b.c", "password_hash": "$argon2id$..." });
+        let raw =
+            serde_json::json!({ "id": "u1", "email": "a@b.c", "password_hash": "$argon2id$..." });
         let out = related_row::<Secretive>("user", "users", raw.clone(), None);
         assert!(out.get("passwordHash").is_none(), "{out}");
         assert_eq!(out["email"], "a@b.c");
-        assert!(related_row::<Secretive>("other", "others", raw.clone(), None).get("passwordHash").is_some(), "only the named relation");
+        assert!(
+            related_row::<Secretive>("other", "others", raw.clone(), None)
+                .get("passwordHash")
+                .is_some(),
+            "only the named relation"
+        );
         // A cross-module relation: the table's entity registered its secrets.
         backbone_orm::secret_registry::register("employee_probe.staff", &["passwordHash"]);
-        assert!(related_row::<Secretive>("staff", "employee_probe.staff", raw, None).get("passwordHash").is_none(), "registered table");
+        assert!(
+            related_row::<Secretive>("staff", "employee_probe.staff", raw, None)
+                .get("passwordHash")
+                .is_none(),
+            "registered table"
+        );
     }
 
     // ── Field permissions (requires: on a field) ─────────────────────────────
@@ -3878,20 +4416,44 @@ mod tests {
     #[test]
     fn a_gated_field_is_redacted_to_null_for_a_non_holder_and_kept_for_a_holder() {
         let none = secure::<Gated>(gated_row(), None, None);
-        assert_eq!(none.get("name"), Some(&serde_json::Value::Null), "redacted, not omitted: {none}");
-        assert_eq!(none.get("hppPerUnit"), Some(&serde_json::json!(3)), "only the gated field");
+        assert_eq!(
+            none.get("name"),
+            Some(&serde_json::Value::Null),
+            "redacted, not omitted: {none}"
+        );
+        assert_eq!(
+            none.get("hppPerUnit"),
+            Some(&serde_json::json!(3)),
+            "only the gated field"
+        );
 
         let holder = caller_holding(&["widget:see_name"]);
-        assert_eq!(secure::<Gated>(gated_row(), None, Some(&holder)).get("name"), Some(&serde_json::json!("Hush")));
+        assert_eq!(
+            secure::<Gated>(gated_row(), None, Some(&holder)).get("name"),
+            Some(&serde_json::json!("Hush"))
+        );
 
         let god = caller_holding(&["*:*"]);
-        assert_eq!(secure::<Gated>(gated_row(), None, Some(&god)).get("name"), Some(&serde_json::json!("Hush")), "*:* sees everything");
+        assert_eq!(
+            secure::<Gated>(gated_row(), None, Some(&god)).get("name"),
+            Some(&serde_json::json!("Hush")),
+            "*:* sees everything"
+        );
 
         // A caller that exists but holds nothing is the same as no caller: fail closed.
-        assert_eq!(secure::<Gated>(gated_row(), None, Some(&caller_holding(&[]))).get("name"), Some(&serde_json::Value::Null));
+        assert_eq!(
+            secure::<Gated>(gated_row(), None, Some(&caller_holding(&[]))).get("name"),
+            Some(&serde_json::Value::Null)
+        );
         // The caller-less seam generated verbs used before the grants-aware one redacts too.
-        assert_eq!(without_secrets::<Gated, _>(gated_row()).get("name"), Some(&serde_json::Value::Null));
-        assert_eq!(without_secrets_for::<Gated, _>(&holder, gated_row()).get("name"), Some(&serde_json::json!("Hush")));
+        assert_eq!(
+            without_secrets::<Gated, _>(gated_row()).get("name"),
+            Some(&serde_json::Value::Null)
+        );
+        assert_eq!(
+            without_secrets_for::<Gated, _>(&holder, gated_row()).get("name"),
+            Some(&serde_json::json!("Hush"))
+        );
     }
 
     #[test]
@@ -3904,19 +4466,41 @@ mod tests {
             (vec![("orderby", "name")], "orderby"),
         ] {
             let params = ListQueryParams {
-                filters: pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+                filters: pairs
+                    .iter()
+                    .map(|(k, v)| (k.to_string(), v.to_string()))
+                    .collect(),
                 ..Default::default()
             };
             let refused = query_refusals::<Gated>(&params, false, None);
-            assert_eq!((refused[0].path.as_str(), refused[0].params["reason"].as_str()), (parameter, Some("field_permission")), "{pairs:?}");
-            assert_eq!(refused[0].params["permission"], "widget:see_name", "{pairs:?}");
+            assert_eq!(
+                (
+                    refused[0].path.as_str(),
+                    refused[0].params["reason"].as_str()
+                ),
+                (parameter, Some("field_permission")),
+                "{pairs:?}"
+            );
+            assert_eq!(
+                refused[0].params["permission"], "widget:see_name",
+                "{pairs:?}"
+            );
             assert_eq!(refused[0].params["field"], "name", "{pairs:?}");
-            assert!(query_refusals::<Gated>(&params, false, Some(&holder)).is_empty(), "a holder asks: {pairs:?}");
+            assert!(
+                query_refusals::<Gated>(&params, false, Some(&holder)).is_empty(),
+                "a holder asks: {pairs:?}"
+            );
         }
         let mut p = ask(&[]);
         p.sort_by = Some("name".into());
         let refused = query_refusals::<Gated>(&p, true, None);
-        assert_eq!((refused[0].path.as_str(), refused[0].params["reason"].as_str()), ("sort_by", Some("field_permission")));
+        assert_eq!(
+            (
+                refused[0].path.as_str(),
+                refused[0].params["reason"].as_str()
+            ),
+            ("sort_by", Some("field_permission"))
+        );
     }
 
     #[test]
@@ -3925,20 +4509,39 @@ mod tests {
         for key in ["name", "Name", "NAME"] {
             let refused = gated_write_refusals::<Gated>(std::iter::once(key.to_string()), None);
             assert_eq!(refused.len(), 1, "{key}");
-            assert_eq!((refused[0].path.as_str(), refused[0].code.as_str()), (key, "field_permission_required"), "{key}");
+            assert_eq!(
+                (refused[0].path.as_str(), refused[0].code.as_str()),
+                (key, "field_permission_required"),
+                "{key}"
+            );
             assert_eq!(refused[0].params["permission"], "widget:see_name");
-            assert!(gated_write_refusals::<Gated>(std::iter::once(key.to_string()), Some(&holder)).is_empty(), "a holder sets it: {key}");
+            assert!(
+                gated_write_refusals::<Gated>(std::iter::once(key.to_string()), Some(&holder))
+                    .is_empty(),
+                "a holder sets it: {key}"
+            );
         }
-        assert!(gated_write_refusals::<Gated>(std::iter::once("hppPerUnit".to_string()), None).is_empty(), "an ungated field is free to set");
+        assert!(
+            gated_write_refusals::<Gated>(std::iter::once("hppPerUnit".to_string()), None)
+                .is_empty(),
+            "an ungated field is free to set"
+        );
         assert!(gated_write_refusals::<Gated>(Vec::<String>::new().into_iter(), None).is_empty());
     }
 
     #[test]
     fn an_included_row_redacts_the_gated_fields_the_target_registered() {
         let raw = serde_json::json!({ "id": "u1", "name": "Hush", "email": "a@b.c" });
-        backbone_orm::field_permission_registry::register("gated_probe.widgets", &[("name", "widget:see_name")]);
+        backbone_orm::field_permission_registry::register(
+            "gated_probe.widgets",
+            &[("name", "widget:see_name")],
+        );
         let out = related_row::<Gated>("probe", "gated_probe.widgets", raw.clone(), None);
-        assert_eq!(out.get("name"), Some(&serde_json::Value::Null), "redacted by the table's own gate: {out}");
+        assert_eq!(
+            out.get("name"),
+            Some(&serde_json::Value::Null),
+            "redacted by the table's own gate: {out}"
+        );
         assert_eq!(out["email"], "a@b.c");
         let holder = caller_holding(&["widget:see_name"]);
         let kept = related_row::<Gated>("probe", "gated_probe.widgets", raw, Some(&holder));
@@ -3948,12 +4551,20 @@ mod tests {
     #[test]
     fn security_no_private_fields_is_noop() {
         let v = row();
-        assert_eq!(apply_field_security(v.clone(), None, &[], Some("providerId")), v);
+        assert_eq!(
+            apply_field_security(v.clone(), None, &[], Some("providerId")),
+            v
+        );
     }
 
     #[test]
     fn security_platform_sees_private() {
-        let out = apply_field_security(row(), Some(&AccessScope::Platform), PRIV, Some("providerId"));
+        let out = apply_field_security(
+            row(),
+            Some(&AccessScope::Platform),
+            PRIV,
+            Some("providerId"),
+        );
         assert!(out.get("hppPerUnit").is_some());
     }
 
@@ -4018,7 +4629,12 @@ mod tests {
     #[test]
     fn security_null_owner_only_platform_sees() {
         let v = serde_json::json!({ "id": "1", "providerId": null, "hppPerUnit": 5 });
-        let tenant = apply_field_security(v.clone(), Some(&AccessScope::Company(owner_a())), PRIV, Some("providerId"));
+        let tenant = apply_field_security(
+            v.clone(),
+            Some(&AccessScope::Company(owner_a())),
+            PRIV,
+            Some("providerId"),
+        );
         assert!(tenant.get("hppPerUnit").is_none());
         let plat = apply_field_security(v, Some(&AccessScope::Platform), PRIV, Some("providerId"));
         assert!(plat.get("hppPerUnit").is_some());
@@ -4026,25 +4642,40 @@ mod tests {
 
     #[test]
     fn a_write_refused_for_named_reasons_answers_422_with_its_violations() {
-        let v = vec![crate::violation::Violation::new("status", "field_not_writable", "`status` changes only through its verbs")];
-        let (status, axum::Json(body)) =
-            write_error::<()>(Some(v), &"validation failed: `status` changes only through its verbs", axum::http::StatusCode::BAD_REQUEST);
+        let v = vec![crate::violation::Violation::new(
+            "status",
+            "field_not_writable",
+            "`status` changes only through its verbs",
+        )];
+        let (status, axum::Json(body)) = write_error::<()>(
+            Some(v),
+            &"validation failed: `status` changes only through its verbs",
+            axum::http::StatusCode::BAD_REQUEST,
+        );
         assert_eq!(status, axum::http::StatusCode::UNPROCESSABLE_ENTITY);
         let json = serde_json::to_value(&body).unwrap();
-        assert_eq!(json["error"], "validation failed: `status` changes only through its verbs");
+        assert_eq!(
+            json["error"],
+            "validation failed: `status` changes only through its verbs"
+        );
         assert_eq!(json["violations"][0]["path"], "status");
         assert_eq!(json["violations"][0]["code"], "field_not_writable");
 
         // Any other client failure keeps its status and sentence, coded by its status.
-        let (status, axum::Json(body)) = write_error::<()>(None, &"boom", axum::http::StatusCode::BAD_REQUEST);
+        let (status, axum::Json(body)) =
+            write_error::<()>(None, &"boom", axum::http::StatusCode::BAD_REQUEST);
         assert_eq!(status, axum::http::StatusCode::BAD_REQUEST);
         let json = serde_json::to_value(&body).unwrap();
         assert_eq!(json["error"], "boom");
         assert_eq!(json["violations"][0]["code"], "invalid_request");
         assert_eq!(json["violations"][0]["path"], "");
         // A server fault stays uncoded and generic.
-        let (_, axum::Json(body)) = write_error::<()>(None, &"boom", axum::http::StatusCode::INTERNAL_SERVER_ERROR);
-        assert!(serde_json::to_value(&body).unwrap().get("violations").is_none());
+        let (_, axum::Json(body)) =
+            write_error::<()>(None, &"boom", axum::http::StatusCode::INTERNAL_SERVER_ERROR);
+        assert!(serde_json::to_value(&body)
+            .unwrap()
+            .get("violations")
+            .is_none());
     }
 }
 
@@ -4125,8 +4756,13 @@ mod service_error_response_tests {
     #[test]
     fn a_database_that_cannot_answer_is_503_without_its_cause() {
         use crate::persistence::traits::RepositoryError;
-        let err = ServiceError::Repository(RepositoryError::Unavailable(format!("pool timed out: {SECRET}")));
-        assert_eq!(service_error_status(&err), axum::http::StatusCode::SERVICE_UNAVAILABLE);
+        let err = ServiceError::Repository(RepositoryError::Unavailable(format!(
+            "pool timed out: {SECRET}"
+        )));
+        assert_eq!(
+            service_error_status(&err),
+            axum::http::StatusCode::SERVICE_UNAVAILABLE
+        );
         let (status, body) = service_error_response::<()>(&err);
         assert_eq!(status, axum::http::StatusCode::SERVICE_UNAVAILABLE);
         let json = serde_json::to_string(&body.0).unwrap();

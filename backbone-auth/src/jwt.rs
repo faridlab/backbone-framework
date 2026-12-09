@@ -4,12 +4,12 @@
 //! Supports multiple signing keys for zero-downtime key rotation.
 //! Old keys remain valid during a configurable grace period after rotation.
 
+use crate::traits::RefreshTokenClaims;
 use anyhow::Result;
 use chrono::{DateTime, Utc};
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 use std::sync::RwLock;
 use zeroize::Zeroize;
-use crate::traits::RefreshTokenClaims;
 
 /// JWT token claims
 #[derive(Debug, Serialize, Deserialize)]
@@ -170,7 +170,11 @@ impl JwtService {
     /// Validates the RSA key pair on construction — returns an error if the keys
     /// are malformed or cannot be used for signing/verification.
     pub fn new_rs256(private_key_pem: &str, public_key_pem: &str) -> Result<Self> {
-        Self::with_rs256_rotation(private_key_pem, public_key_pem, KeyRotationConfig::default())
+        Self::with_rs256_rotation(
+            private_key_pem,
+            public_key_pem,
+            KeyRotationConfig::default(),
+        )
     }
 
     /// Create a new JWT service with RS256 and explicit rotation configuration
@@ -209,7 +213,8 @@ impl JwtService {
 
     /// Get the current active key ID
     pub fn active_kid(&self) -> String {
-        self.active_key.read()
+        self.active_key
+            .read()
             .unwrap_or_else(|e| e.into_inner())
             .kid()
             .to_string()
@@ -270,14 +275,18 @@ impl JwtService {
     fn rotate_key_material(&self, new_key: KeyMaterial) -> Result<String> {
         let new_kid = new_key.kid().to_string();
 
-        let mut active = self.active_key.write()
+        let mut active = self
+            .active_key
+            .write()
             .map_err(|_| anyhow::anyhow!("JWT active key lock poisoned"))?;
         let mut old_key = new_key;
         std::mem::swap(&mut *active, &mut old_key);
 
         old_key.set_retired();
 
-        let mut retired = self.retired_keys.write()
+        let mut retired = self
+            .retired_keys
+            .write()
             .map_err(|_| anyhow::anyhow!("JWT retired keys lock poisoned"))?;
         retired.push(old_key);
         Self::prune_expired_keys(&mut retired, &self.rotation_config.grace_period);
@@ -299,15 +308,19 @@ impl JwtService {
     /// Create JWT token (signs with the active key, includes `kid` in header)
     #[tracing::instrument(skip_all, fields(sub = %claims.sub))]
     pub fn create_token(&self, claims: &Claims) -> Result<String> {
-        let active = self.active_key.read()
+        let active = self
+            .active_key
+            .read()
             .map_err(|_| anyhow::anyhow!("JWT key lock poisoned"))?;
         let (header, encoding_key) = Self::make_encoding_parts(&active)?;
 
-        let token = jsonwebtoken::encode(&header, claims, &encoding_key)
-            .map_err(|e| {
-                tracing::error!(event = "auth.jwt_create_failed", "Failed to create JWT token");
-                anyhow::anyhow!("Failed to create JWT token: {}", e)
-            })?;
+        let token = jsonwebtoken::encode(&header, claims, &encoding_key).map_err(|e| {
+            tracing::error!(
+                event = "auth.jwt_create_failed",
+                "Failed to create JWT token"
+            );
+            anyhow::anyhow!("Failed to create JWT token: {}", e)
+        })?;
 
         tracing::debug!(event = "auth.jwt_created", kid = %active.kid(), "JWT access token created");
         Ok(token)
@@ -316,17 +329,24 @@ impl JwtService {
     /// Create refresh token (signs with the active key)
     #[tracing::instrument(skip_all, fields(sub = %claims.sub))]
     pub fn create_refresh_token(&self, claims: &RefreshTokenClaims) -> Result<String> {
-        let active = self.active_key.read()
+        let active = self
+            .active_key
+            .read()
             .map_err(|_| anyhow::anyhow!("JWT key lock poisoned"))?;
         let (header, encoding_key) = Self::make_encoding_parts(&active)?;
 
-        let token = jsonwebtoken::encode(&header, claims, &encoding_key)
-            .map_err(|e| {
-                tracing::error!(event = "auth.refresh_token_create_failed", "Failed to create refresh token");
-                anyhow::anyhow!("Failed to create refresh token: {}", e)
-            })?;
+        let token = jsonwebtoken::encode(&header, claims, &encoding_key).map_err(|e| {
+            tracing::error!(
+                event = "auth.refresh_token_create_failed",
+                "Failed to create refresh token"
+            );
+            anyhow::anyhow!("Failed to create refresh token: {}", e)
+        })?;
 
-        tracing::debug!(event = "auth.refresh_token_created", "Refresh token created");
+        tracing::debug!(
+            event = "auth.refresh_token_created",
+            "Refresh token created"
+        );
         Ok(token)
     }
 
@@ -343,7 +363,9 @@ impl JwtService {
     /// Decode JWT token without expiration validation
     #[tracing::instrument(skip_all)]
     pub fn decode_token(&self, token: &str) -> Result<Claims> {
-        let algorithm = self.active_key.read()
+        let algorithm = self
+            .active_key
+            .read()
             .map_err(|_| anyhow::anyhow!("JWT key lock poisoned"))?
             .algorithm();
         let mut validation = jsonwebtoken::Validation::new(algorithm);
@@ -358,8 +380,13 @@ impl JwtService {
         let claims = self.validate_token_generic::<RefreshTokenClaims>(token, None)?;
 
         if claims.token_type != "refresh" {
-            tracing::warn!(event = "auth.invalid_token_type", "Expected refresh token, got different type");
-            return Err(anyhow::anyhow!("Invalid token type: expected refresh token"));
+            tracing::warn!(
+                event = "auth.invalid_token_type",
+                "Expected refresh token, got different type"
+            );
+            return Err(anyhow::anyhow!(
+                "Invalid token type: expected refresh token"
+            ));
         }
 
         tracing::debug!(
@@ -375,7 +402,9 @@ impl JwtService {
     // =========================================================================
 
     /// Build encoding header + key from KeyMaterial
-    fn make_encoding_parts(key: &KeyMaterial) -> Result<(jsonwebtoken::Header, jsonwebtoken::EncodingKey)> {
+    fn make_encoding_parts(
+        key: &KeyMaterial,
+    ) -> Result<(jsonwebtoken::Header, jsonwebtoken::EncodingKey)> {
         match key {
             KeyMaterial::Hmac(k) => {
                 let mut header = jsonwebtoken::Header::new(jsonwebtoken::Algorithm::HS256);
@@ -386,8 +415,9 @@ impl JwtService {
             KeyMaterial::Rsa(k) => {
                 let mut header = jsonwebtoken::Header::new(jsonwebtoken::Algorithm::RS256);
                 header.kid = Some(k.kid.clone());
-                let encoding_key = jsonwebtoken::EncodingKey::from_rsa_pem(k.private_key_pem.as_bytes())
-                    .map_err(|e| anyhow::anyhow!("Invalid RSA private key: {}", e))?;
+                let encoding_key =
+                    jsonwebtoken::EncodingKey::from_rsa_pem(k.private_key_pem.as_bytes())
+                        .map_err(|e| anyhow::anyhow!("Invalid RSA private key: {}", e))?;
                 Ok((header, encoding_key))
             }
         }
@@ -399,16 +429,21 @@ impl JwtService {
         token: &str,
         custom_validation: Option<jsonwebtoken::Validation>,
     ) -> Result<T> {
-        let algorithm = self.active_key.read()
+        let algorithm = self
+            .active_key
+            .read()
             .map_err(|_| anyhow::anyhow!("JWT key lock poisoned"))?
             .algorithm();
-        let validation = custom_validation.unwrap_or_else(|| jsonwebtoken::Validation::new(algorithm));
+        let validation =
+            custom_validation.unwrap_or_else(|| jsonwebtoken::Validation::new(algorithm));
 
         // Extract kid from token header (if present)
         let token_kid = Self::extract_kid(token);
 
         // Try active key first
-        let active = self.active_key.read()
+        let active = self
+            .active_key
+            .read()
             .map_err(|_| anyhow::anyhow!("JWT key lock poisoned"))?;
         if token_kid.as_ref().map_or(true, |kid| kid == active.kid()) {
             if let Some(claims) = Self::try_validate_with_key::<T>(token, &active, &validation) {
@@ -418,7 +453,9 @@ impl JwtService {
         drop(active);
 
         // Try retired keys (within grace period)
-        let mut retired = self.retired_keys.write()
+        let mut retired = self
+            .retired_keys
+            .write()
             .map_err(|_| anyhow::anyhow!("JWT retired keys lock poisoned"))?;
         Self::prune_expired_keys(&mut retired, &self.rotation_config.grace_period);
 
@@ -435,7 +472,10 @@ impl JwtService {
             }
         }
 
-        tracing::warn!(event = "auth.jwt_validation_failed", "JWT token validation failed");
+        tracing::warn!(
+            event = "auth.jwt_validation_failed",
+            "JWT token validation failed"
+        );
         Err(anyhow::anyhow!("Failed to validate JWT token"))
     }
 
@@ -767,14 +807,16 @@ KwIDAQAB
     #[test]
     fn test_rs256_validate_with_public_key_only() {
         // Create service with full key pair for signing
-        let signing_service = JwtService::new_rs256(TEST_RSA_PRIVATE_KEY, TEST_RSA_PUBLIC_KEY).unwrap();
+        let signing_service =
+            JwtService::new_rs256(TEST_RSA_PRIVATE_KEY, TEST_RSA_PUBLIC_KEY).unwrap();
         let claims = make_test_claims();
         let token = signing_service.create_token(&claims).unwrap();
 
         // Validate using only the public key (simulates a different service)
         // We use the public key as "private" too — validation only needs the public key
         let validation = jsonwebtoken::Validation::new(jsonwebtoken::Algorithm::RS256);
-        let decoding_key = jsonwebtoken::DecodingKey::from_rsa_pem(TEST_RSA_PUBLIC_KEY.as_bytes()).unwrap();
+        let decoding_key =
+            jsonwebtoken::DecodingKey::from_rsa_pem(TEST_RSA_PUBLIC_KEY.as_bytes()).unwrap();
         let decoded = jsonwebtoken::decode::<Claims>(&token, &decoding_key, &validation).unwrap();
 
         assert_eq!(decoded.claims.sub, "user-123");
@@ -789,7 +831,9 @@ KwIDAQAB
         let old_token = service.create_token(&claims).unwrap();
 
         // Rotate to new key pair
-        service.rotate_rsa_key(TEST_RSA_PRIVATE_KEY_2, TEST_RSA_PUBLIC_KEY_2).unwrap();
+        service
+            .rotate_rsa_key(TEST_RSA_PRIVATE_KEY_2, TEST_RSA_PUBLIC_KEY_2)
+            .unwrap();
 
         // Old token should still validate (within grace period)
         let validated = service.validate_token(&old_token).unwrap();
@@ -806,13 +850,17 @@ KwIDAQAB
         let config = KeyRotationConfig {
             grace_period: chrono::Duration::zero(),
         };
-        let service = JwtService::with_rs256_rotation(TEST_RSA_PRIVATE_KEY, TEST_RSA_PUBLIC_KEY, config).unwrap();
+        let service =
+            JwtService::with_rs256_rotation(TEST_RSA_PRIVATE_KEY, TEST_RSA_PUBLIC_KEY, config)
+                .unwrap();
         let claims = make_test_claims();
 
         let old_token = service.create_token(&claims).unwrap();
 
         // Rotate with zero grace period
-        service.rotate_rsa_key(TEST_RSA_PRIVATE_KEY_2, TEST_RSA_PUBLIC_KEY_2).unwrap();
+        service
+            .rotate_rsa_key(TEST_RSA_PRIVATE_KEY_2, TEST_RSA_PUBLIC_KEY_2)
+            .unwrap();
 
         // Old token should fail
         assert!(service.validate_token(&old_token).is_err());

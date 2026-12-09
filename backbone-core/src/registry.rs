@@ -39,11 +39,11 @@
 //! }
 //! ```
 
+use async_trait::async_trait;
 use std::any::Any;
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::RwLock;
-use async_trait::async_trait;
 
 // ============================================================
 // Core Traits
@@ -191,7 +191,10 @@ impl ServiceRegistry {
             service_type = %service.service_type(),
             "Registering service"
         );
-        self.services.write().await.insert(service_id, Arc::new(service));
+        self.services
+            .write()
+            .await
+            .insert(service_id, Arc::new(service));
     }
 
     /// Register a service wrapped in Arc
@@ -305,8 +308,12 @@ impl ServiceRegistry {
         let mut by_type: HashMap<String, usize> = HashMap::new();
 
         for service in services.values() {
-            *by_module.entry(service.module_name().to_string()).or_default() += 1;
-            *by_type.entry(service.service_type().to_string()).or_default() += 1;
+            *by_module
+                .entry(service.module_name().to_string())
+                .or_default() += 1;
+            *by_type
+                .entry(service.service_type().to_string())
+                .or_default() += 1;
         }
 
         RegistryStatistics {
@@ -428,8 +435,18 @@ mod tests {
     async fn test_list_services() {
         let registry = ServiceRegistry::new();
 
-        registry.register(TestService { id: "test.a", healthy: true }).await;
-        registry.register(TestService { id: "test.b", healthy: true }).await;
+        registry
+            .register(TestService {
+                id: "test.a",
+                healthy: true,
+            })
+            .await;
+        registry
+            .register(TestService {
+                id: "test.b",
+                healthy: true,
+            })
+            .await;
 
         let list = registry.list().await;
         assert_eq!(list.len(), 2);
@@ -441,7 +458,12 @@ mod tests {
     async fn test_unregister() {
         let registry = ServiceRegistry::new();
 
-        registry.register(TestService { id: "test.service", healthy: true }).await;
+        registry
+            .register(TestService {
+                id: "test.service",
+                healthy: true,
+            })
+            .await;
         assert!(registry.has("test.service").await);
 
         let removed = registry.unregister("test.service").await;
@@ -453,8 +475,18 @@ mod tests {
     async fn test_health_check_all() {
         let registry = ServiceRegistry::new();
 
-        registry.register(TestService { id: "test.healthy", healthy: true }).await;
-        registry.register(TestService { id: "test.unhealthy", healthy: false }).await;
+        registry
+            .register(TestService {
+                id: "test.healthy",
+                healthy: true,
+            })
+            .await;
+        registry
+            .register(TestService {
+                id: "test.unhealthy",
+                healthy: false,
+            })
+            .await;
 
         let health = registry.health_check_all().await;
 
@@ -468,8 +500,18 @@ mod tests {
     async fn test_statistics() {
         let registry = ServiceRegistry::new();
 
-        registry.register(TestService { id: "test.a", healthy: true }).await;
-        registry.register(TestService { id: "test.b", healthy: true }).await;
+        registry
+            .register(TestService {
+                id: "test.a",
+                healthy: true,
+            })
+            .await;
+        registry
+            .register(TestService {
+                id: "test.b",
+                healthy: true,
+            })
+            .await;
 
         let stats = registry.statistics().await;
 
@@ -482,7 +524,12 @@ mod tests {
     async fn test_list_by_module() {
         let registry = ServiceRegistry::new();
 
-        registry.register(TestService { id: "test.a", healthy: true }).await;
+        registry
+            .register(TestService {
+                id: "test.a",
+                healthy: true,
+            })
+            .await;
 
         let by_module = registry.list_by_module("test_module").await;
         assert_eq!(by_module.len(), 1);
@@ -501,8 +548,7 @@ mod tests {
         assert_eq!(unhealthy.status, HealthStatus::Unhealthy);
         assert_eq!(unhealthy.message, Some("Something went wrong".to_string()));
 
-        let degraded = ServiceHealth::degraded("Slow response")
-            .with_detail("latency_ms", "500");
+        let degraded = ServiceHealth::degraded("Slow response").with_detail("latency_ms", "500");
         assert_eq!(degraded.status, HealthStatus::Degraded);
         assert_eq!(degraded.details.get("latency_ms"), Some(&"500".to_string()));
     }

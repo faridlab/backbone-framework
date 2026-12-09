@@ -80,14 +80,17 @@ async fn migrate_rekeys_a_legacy_outbox_without_losing_its_rows() {
     .await
     .unwrap();
 
-    outbox::migrate(&pool, &schema).await.expect("migrate heals the legacy table in place");
+    outbox::migrate(&pool, &schema)
+        .await
+        .expect("migrate heals the legacy table in place");
 
-    let org_unit: Option<Uuid> =
-        sqlx::query_scalar(&format!("SELECT org_unit_id FROM {schema}.outbox_events WHERE id=$1"))
-            .bind(id)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+    let org_unit: Option<Uuid> = sqlx::query_scalar(&format!(
+        "SELECT org_unit_id FROM {schema}.outbox_events WHERE id=$1"
+    ))
+    .bind(id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
     assert_eq!(
         org_unit,
         Some(company),
@@ -97,16 +100,24 @@ async fn migrate_rekeys_a_legacy_outbox_without_losing_its_rows() {
 
     let names = policies(&pool, &schema).await;
     assert!(
-        names.iter().any(|n| n == "outbox_events_org_unit_isolation"),
+        names
+            .iter()
+            .any(|n| n == "outbox_events_org_unit_isolation"),
         "the org fence is installed: {names:?}"
     );
     assert!(
         !names.iter().any(|n| n == "outbox_events_company_isolation"),
         "the company-keyed policy is retired: {names:?}"
     );
-    assert!(!names.is_empty(), "the table is never left unfenced — FORCE RLS with no policy denies all");
+    assert!(
+        !names.is_empty(),
+        "the table is never left unfenced — FORCE RLS with no policy denies all"
+    );
 
-    sqlx::raw_sql(&format!("DROP SCHEMA {schema} CASCADE")).execute(&pool).await.unwrap();
+    sqlx::raw_sql(&format!("DROP SCHEMA {schema} CASCADE"))
+        .execute(&pool)
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
@@ -135,15 +146,23 @@ async fn a_staged_row_takes_the_acting_unit() {
     outbox::stage(&mut *tx, &schema, &rec).await.unwrap();
     tx.commit().await.unwrap();
 
-    let org_unit: Option<Uuid> =
-        sqlx::query_scalar(&format!("SELECT org_unit_id FROM {schema}.outbox_events WHERE id=$1"))
-            .bind(rec.id)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-    assert_eq!(org_unit, Some(unit), "the trigger stamps the acting unit onto a staged row");
+    let org_unit: Option<Uuid> = sqlx::query_scalar(&format!(
+        "SELECT org_unit_id FROM {schema}.outbox_events WHERE id=$1"
+    ))
+    .bind(rec.id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        org_unit,
+        Some(unit),
+        "the trigger stamps the acting unit onto a staged row"
+    );
 
-    sqlx::raw_sql(&format!("DROP SCHEMA {schema} CASCADE")).execute(&pool).await.unwrap();
+    sqlx::raw_sql(&format!("DROP SCHEMA {schema} CASCADE"))
+        .execute(&pool)
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
@@ -164,15 +183,22 @@ async fn an_unbound_scope_leaves_the_unit_null_rather_than_guessing() {
     // every scoped session, which is the fail-closed posture.
     outbox::stage(&pool, &schema, &rec).await.unwrap();
 
-    let org_unit: Option<Uuid> =
-        sqlx::query_scalar(&format!("SELECT org_unit_id FROM {schema}.outbox_events WHERE id=$1"))
-            .bind(rec.id)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-    assert_eq!(org_unit, None, "an unbound scope leaves NULL instead of guessing a unit");
+    let org_unit: Option<Uuid> = sqlx::query_scalar(&format!(
+        "SELECT org_unit_id FROM {schema}.outbox_events WHERE id=$1"
+    ))
+    .bind(rec.id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        org_unit, None,
+        "an unbound scope leaves NULL instead of guessing a unit"
+    );
 
-    sqlx::raw_sql(&format!("DROP SCHEMA {schema} CASCADE")).execute(&pool).await.unwrap();
+    sqlx::raw_sql(&format!("DROP SCHEMA {schema} CASCADE"))
+        .execute(&pool)
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
@@ -182,15 +208,23 @@ async fn migrate_is_idempotent_over_the_rekey() {
     legacy_outbox(&pool, &schema).await;
 
     outbox::migrate(&pool, &schema).await.unwrap();
-    outbox::migrate(&pool, &schema).await.expect("a second boot is a no-op, not an error");
+    outbox::migrate(&pool, &schema)
+        .await
+        .expect("a second boot is a no-op, not an error");
     outbox::migrate(&pool, &schema).await.expect("and a third");
 
     let names = policies(&pool, &schema).await;
     assert_eq!(
-        names.iter().filter(|n| *n == "outbox_events_org_unit_isolation").count(),
+        names
+            .iter()
+            .filter(|n| *n == "outbox_events_org_unit_isolation")
+            .count(),
         1,
         "exactly one org policy, however many times the service boots: {names:?}"
     );
 
-    sqlx::raw_sql(&format!("DROP SCHEMA {schema} CASCADE")).execute(&pool).await.unwrap();
+    sqlx::raw_sql(&format!("DROP SCHEMA {schema} CASCADE"))
+        .execute(&pool)
+        .await
+        .unwrap();
 }

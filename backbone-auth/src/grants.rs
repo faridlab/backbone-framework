@@ -489,8 +489,15 @@ mod tests {
 
     #[test]
     fn a_legacy_transition_permission_covers_verbs_never_generic_actions() {
-        assert_eq!(normalise("ticket:transition:resolve").as_deref(), Some("ticket:resolve"));
-        assert_eq!(normalise("*:transition:*").as_deref(), Some("*:<each verb>"), "no single canonical form: never *:*");
+        assert_eq!(
+            normalise("ticket:transition:resolve").as_deref(),
+            Some("ticket:resolve")
+        );
+        assert_eq!(
+            normalise("*:transition:*").as_deref(),
+            Some("*:<each verb>"),
+            "no single canonical form: never *:*"
+        );
         assert!(allows(&["ticket:transition:resolve"], "ticket:resolve"));
         assert!(allows(&["ticket:transition:*"], "ticket:resolve"));
         assert!(allows(&["*:transition:*"], "ticket:resolve"));

@@ -3,13 +3,12 @@
 #[cfg(test)]
 mod tests {
     use super::super::repository::{
-        PostgresRepository, DatabaseOperations, Entity,
-        PaginationParams, SortParams, SortDirection,
-        FilterParams, FilterCondition, PaginatedResult, PaginationInfo
+        DatabaseOperations, Entity, FilterCondition, FilterParams, PaginatedResult, PaginationInfo,
+        PaginationParams, PostgresRepository, SortDirection, SortParams,
     };
-    use serde::{Deserialize, Serialize};
-    use sqlx::{FromRow, postgres::PgRow};
     use chrono::NaiveDateTime;
+    use serde::{Deserialize, Serialize};
+    use sqlx::{postgres::PgRow, FromRow};
     use std::collections::HashMap;
 
     // Mock entity for testing
@@ -83,11 +82,24 @@ mod tests {
     #[test]
     fn page_zero_never_underflows_the_offset() {
         // A struct literal skips `new`'s normalization; the offset still saturates.
-        let literal = PaginationParams { page: 0, per_page: 20 };
+        let literal = PaginationParams {
+            page: 0,
+            per_page: 20,
+        };
         assert_eq!(literal.offset(), 0);
         let normalized = PaginationParams::new(0, 1000);
-        assert_eq!((normalized.page, normalized.per_page), (1, PaginationParams::MAX_PER_PAGE));
-        assert_eq!(PaginationParams { page: u32::MAX, per_page: u32::MAX }.offset(), u32::MAX);
+        assert_eq!(
+            (normalized.page, normalized.per_page),
+            (1, PaginationParams::MAX_PER_PAGE)
+        );
+        assert_eq!(
+            PaginationParams {
+                page: u32::MAX,
+                per_page: u32::MAX
+            }
+            .offset(),
+            u32::MAX
+        );
     }
 
     #[test]
@@ -124,8 +136,14 @@ mod tests {
     #[test]
     fn test_filter_params_with_conditions() {
         let mut conditions = HashMap::new();
-        conditions.insert("name".to_string(), FilterCondition::Equals("John".to_string()));
-        conditions.insert("age".to_string(), FilterCondition::GreaterThan("25".to_string()));
+        conditions.insert(
+            "name".to_string(),
+            FilterCondition::Equals("John".to_string()),
+        );
+        conditions.insert(
+            "age".to_string(),
+            FilterCondition::GreaterThan("25".to_string()),
+        );
 
         let filter = FilterParams { conditions };
         assert_eq!(filter.conditions.len(), 2);

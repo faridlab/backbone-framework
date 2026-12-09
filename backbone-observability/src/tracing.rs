@@ -2,9 +2,9 @@
 //!
 //! Provides distributed tracing instrumentation.
 
-use tracing_subscriber::{layer::SubscriberExt, Registry, EnvFilter};
-use thiserror::Error;
 use crate::config::ObservabilityConfig;
+use thiserror::Error;
+use tracing_subscriber::{layer::SubscriberExt, EnvFilter, Registry};
 
 /// Tracing initialization error
 #[derive(Debug, Error)]
@@ -24,17 +24,15 @@ pub fn init_tracing(config: &ObservabilityConfig) -> Result<(), TracingError> {
     }
 
     // Set up tracing subscriber with env filter
-    let filter = EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| EnvFilter::new(&config.log_level));
+    let filter =
+        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(&config.log_level));
 
-    let subscriber = Registry::default()
-        .with(filter)
-        .with(
-            tracing_subscriber::fmt::layer()
-                .with_target(true)
-                .with_thread_ids(false)
-                .with_line_number(true)
-        );
+    let subscriber = Registry::default().with(filter).with(
+        tracing_subscriber::fmt::layer()
+            .with_target(true)
+            .with_thread_ids(false)
+            .with_line_number(true),
+    );
 
     // Set global subscriber
     tracing::subscriber::set_global_default(subscriber)
@@ -82,9 +80,9 @@ pub fn init_tracing(config: &ObservabilityConfig) -> Result<(), TracingError> {
 #[cfg(feature = "otel-tracing")]
 pub fn init_tracing_with_otel(config: &ObservabilityConfig) -> Result<OtelGuard, TracingError> {
     use opentelemetry::trace::TracerProvider;
+    use opentelemetry::KeyValue;
     use opentelemetry_sdk::trace::TracerProvider as SdkTracerProvider;
     use opentelemetry_sdk::Resource;
-    use opentelemetry::KeyValue;
 
     if !config.tracing_enabled {
         return Ok(OtelGuard::None);
@@ -97,32 +95,30 @@ pub fn init_tracing_with_otel(config: &ObservabilityConfig) -> Result<OtelGuard,
     ]);
 
     // Set up tracing subscriber with env filter
-    let filter = EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| EnvFilter::new(&config.log_level));
+    let filter =
+        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(&config.log_level));
 
     // Create a simple tracer provider without exporter
-    let tracer_provider = SdkTracerProvider::builder()
-        .with_resource(resource)
-        .build();
+    let tracer_provider = SdkTracerProvider::builder().with_resource(resource).build();
 
     // Create OpenTelemetry layer
     let otel_layer = tracing_opentelemetry::layer()
         .with_tracer(tracer_provider.tracer(config.service_name.clone()));
 
-    let subscriber = Registry::default()
-        .with(filter)
-        .with(otel_layer)
-        .with(
-            tracing_subscriber::fmt::layer()
-                .with_target(true)
-                .with_thread_ids(false)
-                .with_line_number(true)
-        );
+    let subscriber = Registry::default().with(filter).with(otel_layer).with(
+        tracing_subscriber::fmt::layer()
+            .with_target(true)
+            .with_thread_ids(false)
+            .with_line_number(true),
+    );
 
     tracing::subscriber::set_global_default(subscriber)
         .map_err(|e| TracingError::SetupError(e.to_string()))?;
 
-    tracing::info!("OpenTelemetry tracing initialized for service: {}", config.service_name);
+    tracing::info!(
+        "OpenTelemetry tracing initialized for service: {}",
+        config.service_name
+    );
 
     if let Some(endpoint) = &config.otlp_endpoint {
         tracing::info!("OTLP endpoint configured: {}", endpoint);
@@ -187,17 +183,22 @@ pub fn http_request_span(method: &str, path: &str) -> tracing::Span {
 #[cfg(feature = "otel-tracing")]
 pub fn build_otel_tracer(
     config: &ObservabilityConfig,
-) -> Result<(opentelemetry_sdk::trace::Tracer, opentelemetry_sdk::trace::TracerProvider), TracingError>
-{
+) -> Result<
+    (
+        opentelemetry_sdk::trace::Tracer,
+        opentelemetry_sdk::trace::TracerProvider,
+    ),
+    TracingError,
+> {
     use opentelemetry::trace::TracerProvider;
-    use opentelemetry_sdk::trace::TracerProvider as SdkTracerProvider;
-    use opentelemetry_sdk::Resource;
     use opentelemetry::KeyValue;
     use opentelemetry_otlp::WithExportConfig;
+    use opentelemetry_sdk::trace::TracerProvider as SdkTracerProvider;
+    use opentelemetry_sdk::Resource;
 
     // Set W3C TraceContext propagator globally (enables traceparent extraction)
     opentelemetry::global::set_text_map_propagator(
-        opentelemetry_sdk::propagation::TraceContextPropagator::new()
+        opentelemetry_sdk::propagation::TraceContextPropagator::new(),
     );
 
     let resource = Resource::new(vec![

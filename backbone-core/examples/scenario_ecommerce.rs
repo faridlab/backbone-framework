@@ -3,12 +3,12 @@
 //! This example demonstrates a complete e-commerce scenario using Backbone Core
 //! with multiple entities: Users, Products, Orders, and Reviews.
 
-use backbone_core::http::*;
-use backbone_core::entity::*;
-use serde::{Serialize, Deserialize};
-use uuid::Uuid;
-use std::collections::HashMap;
 use anyhow::Result;
+use backbone_core::entity::*;
+use backbone_core::http::*;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use uuid::Uuid;
 
 // ==================== ENTITIES ====================
 
@@ -34,10 +34,18 @@ enum UserRole {
 }
 
 impl Entity for User {
-    fn id(&self) -> &Uuid { &self.id }
-    fn created_at(&self) -> chrono::DateTime<chrono::Utc> { self.created_at }
-    fn updated_at(&self) -> chrono::DateTime<chrono::Utc> { self.updated_at }
-    fn deleted_at(&self) -> Option<chrono::DateTime<chrono::Utc>> { self.deleted_at }
+    fn id(&self) -> &Uuid {
+        &self.id
+    }
+    fn created_at(&self) -> chrono::DateTime<chrono::Utc> {
+        self.created_at
+    }
+    fn updated_at(&self) -> chrono::DateTime<chrono::Utc> {
+        self.updated_at
+    }
+    fn deleted_at(&self) -> Option<chrono::DateTime<chrono::Utc>> {
+        self.deleted_at
+    }
 }
 
 // Product entity
@@ -57,10 +65,18 @@ struct Product {
 }
 
 impl Entity for Product {
-    fn id(&self) -> &Uuid { &self.id }
-    fn created_at(&self) -> chrono::DateTime<chrono::Utc> { self.created_at }
-    fn updated_at(&self) -> chrono::DateTime<chrono::Utc> { self.updated_at }
-    fn deleted_at(&self) -> Option<chrono::DateTime<chrono::Utc>> { self.deleted_at }
+    fn id(&self) -> &Uuid {
+        &self.id
+    }
+    fn created_at(&self) -> chrono::DateTime<chrono::Utc> {
+        self.created_at
+    }
+    fn updated_at(&self) -> chrono::DateTime<chrono::Utc> {
+        self.updated_at
+    }
+    fn deleted_at(&self) -> Option<chrono::DateTime<chrono::Utc>> {
+        self.deleted_at
+    }
 }
 
 // Order entity
@@ -96,10 +112,18 @@ struct OrderItem {
 }
 
 impl Entity for Order {
-    fn id(&self) -> &Uuid { &self.id }
-    fn created_at(&self) -> chrono::DateTime<chrono::Utc> { self.created_at }
-    fn updated_at(&self) -> chrono::DateTime<chrono::Utc> { self.updated_at }
-    fn deleted_at(&self) -> Option<chrono::DateTime<chrono::Utc>> { self.deleted_at }
+    fn id(&self) -> &Uuid {
+        &self.id
+    }
+    fn created_at(&self) -> chrono::DateTime<chrono::Utc> {
+        self.created_at
+    }
+    fn updated_at(&self) -> chrono::DateTime<chrono::Utc> {
+        self.updated_at
+    }
+    fn deleted_at(&self) -> Option<chrono::DateTime<chrono::Utc>> {
+        self.deleted_at
+    }
 }
 
 // Review entity
@@ -118,10 +142,18 @@ struct Review {
 }
 
 impl Entity for Review {
-    fn id(&self) -> &Uuid { &self.id }
-    fn created_at(&self) -> chrono::DateTime<chrono::Utc> { self.created_at }
-    fn updated_at(&self) -> chrono::DateTime<chrono::Utc> { self.updated_at }
-    fn deleted_at(&self) -> Option<chrono::DateTime<chrono::Utc>> { self.deleted_at }
+    fn id(&self) -> &Uuid {
+        &self.id
+    }
+    fn created_at(&self) -> chrono::DateTime<chrono::Utc> {
+        self.created_at
+    }
+    fn updated_at(&self) -> chrono::DateTime<chrono::Utc> {
+        self.updated_at
+    }
+    fn deleted_at(&self) -> Option<chrono::DateTime<chrono::Utc>> {
+        self.deleted_at
+    }
 }
 
 // ==================== SERVICES ====================
@@ -225,12 +257,12 @@ impl ECommerceService {
 impl BackboneHttpHandler<User> for ECommerceService {
     fn list(&self, request: ListRequest) -> Result<ApiResponse<Vec<User>>> {
         let users = self.users.lock().unwrap();
-        let active_users: Vec<User> = users.iter()
-            .filter(|u| !u.is_deleted())
-            .cloned()
-            .collect();
+        let active_users: Vec<User> = users.iter().filter(|u| !u.is_deleted()).cloned().collect();
 
-        Ok(ApiResponse::success(active_users, Some("Users listed".to_string())))
+        Ok(ApiResponse::success(
+            active_users,
+            Some("Users listed".to_string()),
+        ))
     }
 
     fn create(&self, request: User) -> Result<ApiResponse<User>> {
@@ -241,13 +273,19 @@ impl BackboneHttpHandler<User> for ECommerceService {
         new_user.updated_at = chrono::Utc::now();
 
         users.push(new_user.clone());
-        Ok(ApiResponse::success(new_user, Some("User created".to_string())))
+        Ok(ApiResponse::success(
+            new_user,
+            Some("User created".to_string()),
+        ))
     }
 
     fn get_by_id(&self, id: &Uuid) -> Result<ApiResponse<User>> {
         let users = self.users.lock().unwrap();
         match users.iter().find(|u| u.id == *id && !u.is_deleted()) {
-            Some(user) => Ok(ApiResponse::success(user.clone(), Some("User found".to_string()))),
+            Some(user) => Ok(ApiResponse::success(
+                user.clone(),
+                Some("User found".to_string()),
+            )),
             None => Ok(ApiResponse::error("User not found".to_string())),
         }
     }
@@ -262,35 +300,63 @@ impl BackboneHttpHandler<User> for ECommerceService {
                 user.last_name = request.last_name;
                 user.role = request.role;
                 user.updated_at = chrono::Utc::now();
-                Ok(ApiResponse::success(user.clone(), Some("User updated".to_string())))
-            },
+                Ok(ApiResponse::success(
+                    user.clone(),
+                    Some("User updated".to_string()),
+                ))
+            }
             None => Ok(ApiResponse::error("User not found".to_string())),
         }
     }
 
-    fn partial_update(&self, id: &Uuid, fields: HashMap<String, serde_json::Value>) -> Result<ApiResponse<User>> {
+    fn partial_update(
+        &self,
+        id: &Uuid,
+        fields: HashMap<String, serde_json::Value>,
+    ) -> Result<ApiResponse<User>> {
         let mut users = self.users.lock().unwrap();
         match users.iter_mut().find(|u| u.id == *id && !u.is_deleted()) {
             Some(user) => {
                 for (field, value) in fields {
                     match field.as_str() {
-                        "username" => if let Some(s) = value.as_str() { user.username = s.to_string(); },
-                        "email" => if let Some(s) = value.as_str() { user.email = s.to_string(); },
-                        "first_name" => if let Some(s) = value.as_str() { user.first_name = s.to_string(); },
-                        "last_name" => if let Some(s) = value.as_str() { user.last_name = s.to_string(); },
-                        "role" => if let Some(s) = value.as_str() {
-                            user.role = match s {
-                                "Admin" => UserRole::Admin,
-                                "Moderator" => UserRole::Moderator,
-                                _ => UserRole::Customer,
-                            };
-                        },
+                        "username" => {
+                            if let Some(s) = value.as_str() {
+                                user.username = s.to_string();
+                            }
+                        }
+                        "email" => {
+                            if let Some(s) = value.as_str() {
+                                user.email = s.to_string();
+                            }
+                        }
+                        "first_name" => {
+                            if let Some(s) = value.as_str() {
+                                user.first_name = s.to_string();
+                            }
+                        }
+                        "last_name" => {
+                            if let Some(s) = value.as_str() {
+                                user.last_name = s.to_string();
+                            }
+                        }
+                        "role" => {
+                            if let Some(s) = value.as_str() {
+                                user.role = match s {
+                                    "Admin" => UserRole::Admin,
+                                    "Moderator" => UserRole::Moderator,
+                                    _ => UserRole::Customer,
+                                };
+                            }
+                        }
                         _ => return Ok(ApiResponse::error(format!("Invalid field: {}", field))),
                     }
                 }
                 user.updated_at = chrono::Utc::now();
-                Ok(ApiResponse::success(user.clone(), Some("User updated".to_string())))
-            },
+                Ok(ApiResponse::success(
+                    user.clone(),
+                    Some("User updated".to_string()),
+                ))
+            }
             None => Ok(ApiResponse::error("User not found".to_string())),
         }
     }
@@ -302,12 +368,15 @@ impl BackboneHttpHandler<User> for ECommerceService {
                 user.deleted_at = Some(chrono::Utc::now());
                 user.updated_at = chrono::Utc::now();
                 Ok(ApiResponse::success((), Some("User deleted".to_string())))
-            },
+            }
             None => Ok(ApiResponse::error("User not found".to_string())),
         }
     }
 
-    fn bulk_create(&self, request: BulkCreateRequest<User>) -> Result<ApiResponse<BulkResponse<User>>> {
+    fn bulk_create(
+        &self,
+        request: BulkCreateRequest<User>,
+    ) -> Result<ApiResponse<BulkResponse<User>>> {
         let mut users = self.users.lock().unwrap();
         let mut created_users = Vec::new();
 
@@ -327,21 +396,30 @@ impl BackboneHttpHandler<User> for ECommerceService {
             errors: Vec::new(),
         };
 
-        Ok(ApiResponse::success(response, Some("Users bulk created".to_string())))
+        Ok(ApiResponse::success(
+            response,
+            Some("Users bulk created".to_string()),
+        ))
     }
 
     fn upsert(&self, request: UpsertRequest<User>) -> Result<ApiResponse<User>> {
         let mut users = self.users.lock().unwrap();
         let user = request.entity;
 
-        if let Some(existing_user) = users.iter_mut().find(|u| u.email == user.email && !u.is_deleted()) {
+        if let Some(existing_user) = users
+            .iter_mut()
+            .find(|u| u.email == user.email && !u.is_deleted())
+        {
             // Update existing user by email
             existing_user.username = user.username;
             existing_user.first_name = user.first_name;
             existing_user.last_name = user.last_name;
             existing_user.role = user.role;
             existing_user.updated_at = chrono::Utc::now();
-            Ok(ApiResponse::success(existing_user.clone(), Some("User updated".to_string())))
+            Ok(ApiResponse::success(
+                existing_user.clone(),
+                Some("User updated".to_string()),
+            ))
         } else if request.create_if_not_exists {
             // Create new user
             let mut new_user = user;
@@ -349,20 +427,25 @@ impl BackboneHttpHandler<User> for ECommerceService {
             new_user.created_at = chrono::Utc::now();
             new_user.updated_at = chrono::Utc::now();
             users.push(new_user.clone());
-            Ok(ApiResponse::success(new_user, Some("User created".to_string())))
+            Ok(ApiResponse::success(
+                new_user,
+                Some("User created".to_string()),
+            ))
         } else {
-            Ok(ApiResponse::error("User not found and create_if_not_exists is false".to_string()))
+            Ok(ApiResponse::error(
+                "User not found and create_if_not_exists is false".to_string(),
+            ))
         }
     }
 
     fn list_deleted(&self, _request: ListRequest) -> Result<ApiResponse<Vec<User>>> {
         let users = self.users.lock().unwrap();
-        let deleted_users: Vec<User> = users.iter()
-            .filter(|u| u.is_deleted())
-            .cloned()
-            .collect();
+        let deleted_users: Vec<User> = users.iter().filter(|u| u.is_deleted()).cloned().collect();
 
-        Ok(ApiResponse::success(deleted_users, Some("Deleted users listed".to_string())))
+        Ok(ApiResponse::success(
+            deleted_users,
+            Some("Deleted users listed".to_string()),
+        ))
     }
 
     fn restore(&self, id: &Uuid) -> Result<ApiResponse<User>> {
@@ -371,8 +454,11 @@ impl BackboneHttpHandler<User> for ECommerceService {
             Some(user) => {
                 user.deleted_at = None;
                 user.updated_at = chrono::Utc::now();
-                Ok(ApiResponse::success(user.clone(), Some("User restored".to_string())))
-            },
+                Ok(ApiResponse::success(
+                    user.clone(),
+                    Some("User restored".to_string()),
+                ))
+            }
             None => Ok(ApiResponse::error("Deleted user not found".to_string())),
         }
     }
@@ -383,13 +469,19 @@ impl BackboneHttpHandler<User> for ECommerceService {
         users.retain(|u| !u.is_deleted());
         let deleted_count = original_len - users.len();
 
-        Ok(ApiResponse::success((), Some(format!("Permanently deleted {} users", deleted_count))))
+        Ok(ApiResponse::success(
+            (),
+            Some(format!("Permanently deleted {} users", deleted_count)),
+        ))
     }
 
     fn get_deleted_by_id(&self, id: &Uuid) -> Result<ApiResponse<User>> {
         let users = self.users.lock().unwrap();
         match users.iter().find(|u| u.id == *id && u.is_deleted()) {
-            Some(user) => Ok(ApiResponse::success(user.clone(), Some("Deleted user found".to_string()))),
+            Some(user) => Ok(ApiResponse::success(
+                user.clone(),
+                Some("Deleted user found".to_string()),
+            )),
             None => Ok(ApiResponse::error("Deleted user not found".to_string())),
         }
     }
@@ -399,11 +491,15 @@ impl BackboneHttpHandler<User> for ECommerceService {
 impl BackboneHttpHandler<Product> for ECommerceService {
     fn list(&self, _request: ListRequest) -> Result<ApiResponse<Vec<Product>>> {
         let products = self.products.lock().unwrap();
-        let active_products: Vec<Product> = products.iter()
+        let active_products: Vec<Product> = products
+            .iter()
             .filter(|p| !p.is_deleted() && p.is_active)
             .cloned()
             .collect();
-        Ok(ApiResponse::success(active_products, Some("Products listed".to_string())))
+        Ok(ApiResponse::success(
+            active_products,
+            Some("Products listed".to_string()),
+        ))
     }
 
     fn create(&self, request: Product) -> Result<ApiResponse<Product>> {
@@ -413,36 +509,71 @@ impl BackboneHttpHandler<Product> for ECommerceService {
         new_product.created_at = chrono::Utc::now();
         new_product.updated_at = chrono::Utc::now();
         products.push(new_product.clone());
-        Ok(ApiResponse::success(new_product, Some("Product created".to_string())))
+        Ok(ApiResponse::success(
+            new_product,
+            Some("Product created".to_string()),
+        ))
     }
 
     fn get_by_id(&self, id: &Uuid) -> Result<ApiResponse<Product>> {
         let products = self.products.lock().unwrap();
-        match products.iter().find(|p| p.id == *id && !p.is_deleted() && p.is_active) {
-            Some(product) => Ok(ApiResponse::success(product.clone(), Some("Product found".to_string()))),
+        match products
+            .iter()
+            .find(|p| p.id == *id && !p.is_deleted() && p.is_active)
+        {
+            Some(product) => Ok(ApiResponse::success(
+                product.clone(),
+                Some("Product found".to_string()),
+            )),
             None => Ok(ApiResponse::error("Product not found".to_string())),
         }
     }
 
-    fn update(&self, id: &Uuid, request: Product) -> Result<ApiResponse<Product>> { Ok(ApiResponse::error("Not implemented".to_string())) }
-    fn partial_update(&self, id: &Uuid, request: HashMap<String, serde_json::Value>) -> Result<ApiResponse<Product>> { Ok(ApiResponse::error("Not implemented".to_string())) }
-    fn soft_delete(&self, id: &Uuid) -> Result<ApiResponse<()>> { Ok(ApiResponse::error("Not implemented".to_string())) }
-    fn bulk_create(&self, request: BulkCreateRequest<Product>) -> Result<ApiResponse<BulkResponse<Product>>> { Ok(ApiResponse::error("Not implemented".to_string())) }
-    fn upsert(&self, request: UpsertRequest<Product>) -> Result<ApiResponse<Product>> { Ok(ApiResponse::error("Not implemented".to_string())) }
-    fn list_deleted(&self, _request: ListRequest) -> Result<ApiResponse<Vec<Product>>> { Ok(ApiResponse::error("Not implemented".to_string())) }
-    fn restore(&self, id: &Uuid) -> Result<ApiResponse<Product>> { Ok(ApiResponse::error("Not implemented".to_string())) }
-    fn empty_trash(&self) -> Result<ApiResponse<()>> { Ok(ApiResponse::error("Not implemented".to_string())) }
-    fn get_deleted_by_id(&self, _id: &Uuid) -> Result<ApiResponse<Product>> { Ok(ApiResponse::error("Not implemented".to_string())) }
+    fn update(&self, id: &Uuid, request: Product) -> Result<ApiResponse<Product>> {
+        Ok(ApiResponse::error("Not implemented".to_string()))
+    }
+    fn partial_update(
+        &self,
+        id: &Uuid,
+        request: HashMap<String, serde_json::Value>,
+    ) -> Result<ApiResponse<Product>> {
+        Ok(ApiResponse::error("Not implemented".to_string()))
+    }
+    fn soft_delete(&self, id: &Uuid) -> Result<ApiResponse<()>> {
+        Ok(ApiResponse::error("Not implemented".to_string()))
+    }
+    fn bulk_create(
+        &self,
+        request: BulkCreateRequest<Product>,
+    ) -> Result<ApiResponse<BulkResponse<Product>>> {
+        Ok(ApiResponse::error("Not implemented".to_string()))
+    }
+    fn upsert(&self, request: UpsertRequest<Product>) -> Result<ApiResponse<Product>> {
+        Ok(ApiResponse::error("Not implemented".to_string()))
+    }
+    fn list_deleted(&self, _request: ListRequest) -> Result<ApiResponse<Vec<Product>>> {
+        Ok(ApiResponse::error("Not implemented".to_string()))
+    }
+    fn restore(&self, id: &Uuid) -> Result<ApiResponse<Product>> {
+        Ok(ApiResponse::error("Not implemented".to_string()))
+    }
+    fn empty_trash(&self) -> Result<ApiResponse<()>> {
+        Ok(ApiResponse::error("Not implemented".to_string()))
+    }
+    fn get_deleted_by_id(&self, _id: &Uuid) -> Result<ApiResponse<Product>> {
+        Ok(ApiResponse::error("Not implemented".to_string()))
+    }
 }
 
 impl BackboneHttpHandler<Order> for ECommerceService {
     fn list(&self, _request: ListRequest) -> Result<ApiResponse<Vec<Order>>> {
         let orders = self.orders.lock().unwrap();
-        let active_orders: Vec<Order> = orders.iter()
-            .filter(|o| !o.is_deleted())
-            .cloned()
-            .collect();
-        Ok(ApiResponse::success(active_orders, Some("Orders listed".to_string())))
+        let active_orders: Vec<Order> =
+            orders.iter().filter(|o| !o.is_deleted()).cloned().collect();
+        Ok(ApiResponse::success(
+            active_orders,
+            Some("Orders listed".to_string()),
+        ))
     }
 
     fn create(&self, request: Order) -> Result<ApiResponse<Order>> {
@@ -453,36 +584,71 @@ impl BackboneHttpHandler<Order> for ECommerceService {
         new_order.updated_at = chrono::Utc::now();
         new_order.status = OrderStatus::Pending;
         orders.push(new_order.clone());
-        Ok(ApiResponse::success(new_order, Some("Order created".to_string())))
+        Ok(ApiResponse::success(
+            new_order,
+            Some("Order created".to_string()),
+        ))
     }
 
     fn get_by_id(&self, id: &Uuid) -> Result<ApiResponse<Order>> {
         let orders = self.orders.lock().unwrap();
         match orders.iter().find(|o| o.id == *id && !o.is_deleted()) {
-            Some(order) => Ok(ApiResponse::success(order.clone(), Some("Order found".to_string()))),
+            Some(order) => Ok(ApiResponse::success(
+                order.clone(),
+                Some("Order found".to_string()),
+            )),
             None => Ok(ApiResponse::error("Order not found".to_string())),
         }
     }
 
-    fn update(&self, id: &Uuid, request: Order) -> Result<ApiResponse<Order>> { Ok(ApiResponse::error("Not implemented".to_string())) }
-    fn partial_update(&self, id: &Uuid, request: HashMap<String, serde_json::Value>) -> Result<ApiResponse<Order>> { Ok(ApiResponse::error("Not implemented".to_string())) }
-    fn soft_delete(&self, id: &Uuid) -> Result<ApiResponse<()>> { Ok(ApiResponse::error("Not implemented".to_string())) }
-    fn bulk_create(&self, request: BulkCreateRequest<Order>) -> Result<ApiResponse<BulkResponse<Order>>> { Ok(ApiResponse::error("Not implemented".to_string())) }
-    fn upsert(&self, request: UpsertRequest<Order>) -> Result<ApiResponse<Order>> { Ok(ApiResponse::error("Not implemented".to_string())) }
-    fn list_deleted(&self, _request: ListRequest) -> Result<ApiResponse<Vec<Order>>> { Ok(ApiResponse::error("Not implemented".to_string())) }
-    fn restore(&self, id: &Uuid) -> Result<ApiResponse<Order>> { Ok(ApiResponse::error("Not implemented".to_string())) }
-    fn empty_trash(&self) -> Result<ApiResponse<()>> { Ok(ApiResponse::error("Not implemented".to_string())) }
-    fn get_deleted_by_id(&self, _id: &Uuid) -> Result<ApiResponse<Order>> { Ok(ApiResponse::error("Not implemented".to_string())) }
+    fn update(&self, id: &Uuid, request: Order) -> Result<ApiResponse<Order>> {
+        Ok(ApiResponse::error("Not implemented".to_string()))
+    }
+    fn partial_update(
+        &self,
+        id: &Uuid,
+        request: HashMap<String, serde_json::Value>,
+    ) -> Result<ApiResponse<Order>> {
+        Ok(ApiResponse::error("Not implemented".to_string()))
+    }
+    fn soft_delete(&self, id: &Uuid) -> Result<ApiResponse<()>> {
+        Ok(ApiResponse::error("Not implemented".to_string()))
+    }
+    fn bulk_create(
+        &self,
+        request: BulkCreateRequest<Order>,
+    ) -> Result<ApiResponse<BulkResponse<Order>>> {
+        Ok(ApiResponse::error("Not implemented".to_string()))
+    }
+    fn upsert(&self, request: UpsertRequest<Order>) -> Result<ApiResponse<Order>> {
+        Ok(ApiResponse::error("Not implemented".to_string()))
+    }
+    fn list_deleted(&self, _request: ListRequest) -> Result<ApiResponse<Vec<Order>>> {
+        Ok(ApiResponse::error("Not implemented".to_string()))
+    }
+    fn restore(&self, id: &Uuid) -> Result<ApiResponse<Order>> {
+        Ok(ApiResponse::error("Not implemented".to_string()))
+    }
+    fn empty_trash(&self) -> Result<ApiResponse<()>> {
+        Ok(ApiResponse::error("Not implemented".to_string()))
+    }
+    fn get_deleted_by_id(&self, _id: &Uuid) -> Result<ApiResponse<Order>> {
+        Ok(ApiResponse::error("Not implemented".to_string()))
+    }
 }
 
 impl BackboneHttpHandler<Review> for ECommerceService {
     fn list(&self, _request: ListRequest) -> Result<ApiResponse<Vec<Review>>> {
         let reviews = self.reviews.lock().unwrap();
-        let active_reviews: Vec<Review> = reviews.iter()
+        let active_reviews: Vec<Review> = reviews
+            .iter()
             .filter(|r| !r.is_deleted())
             .cloned()
             .collect();
-        Ok(ApiResponse::success(active_reviews, Some("Reviews listed".to_string())))
+        Ok(ApiResponse::success(
+            active_reviews,
+            Some("Reviews listed".to_string()),
+        ))
     }
 
     fn create(&self, request: Review) -> Result<ApiResponse<Review>> {
@@ -493,35 +659,73 @@ impl BackboneHttpHandler<Review> for ECommerceService {
         new_review.updated_at = chrono::Utc::now();
         new_review.is_verified = false; // Reviews need verification
         reviews.push(new_review.clone());
-        Ok(ApiResponse::success(new_review, Some("Review created".to_string())))
+        Ok(ApiResponse::success(
+            new_review,
+            Some("Review created".to_string()),
+        ))
     }
 
     fn get_by_id(&self, id: &Uuid) -> Result<ApiResponse<Review>> {
         let reviews = self.reviews.lock().unwrap();
         match reviews.iter().find(|r| r.id == *id && !r.is_deleted()) {
-            Some(review) => Ok(ApiResponse::success(review.clone(), Some("Review found".to_string()))),
+            Some(review) => Ok(ApiResponse::success(
+                review.clone(),
+                Some("Review found".to_string()),
+            )),
             None => Ok(ApiResponse::error("Review not found".to_string())),
         }
     }
 
-    fn update(&self, id: &Uuid, request: Review) -> Result<ApiResponse<Review>> { Ok(ApiResponse::error("Not implemented".to_string())) }
-    fn partial_update(&self, id: &Uuid, request: HashMap<String, serde_json::Value>) -> Result<ApiResponse<Review>> { Ok(ApiResponse::error("Not implemented".to_string())) }
-    fn soft_delete(&self, id: &Uuid) -> Result<ApiResponse<()>> { Ok(ApiResponse::error("Not implemented".to_string())) }
-    fn bulk_create(&self, request: BulkCreateRequest<Review>) -> Result<ApiResponse<BulkResponse<Review>>> { Ok(ApiResponse::error("Not implemented".to_string())) }
-    fn upsert(&self, request: UpsertRequest<Review>) -> Result<ApiResponse<Review>> { Ok(ApiResponse::error("Not implemented".to_string())) }
-    fn list_deleted(&self, _request: ListRequest) -> Result<ApiResponse<Vec<Review>>> { Ok(ApiResponse::error("Not implemented".to_string())) }
-    fn restore(&self, id: &Uuid) -> Result<ApiResponse<Review>> { Ok(ApiResponse::error("Not implemented".to_string())) }
-    fn empty_trash(&self) -> Result<ApiResponse<()>> { Ok(ApiResponse::error("Not implemented".to_string())) }
-    fn get_deleted_by_id(&self, _id: &Uuid) -> Result<ApiResponse<Review>> { Ok(ApiResponse::error("Not implemented".to_string())) }
+    fn update(&self, id: &Uuid, request: Review) -> Result<ApiResponse<Review>> {
+        Ok(ApiResponse::error("Not implemented".to_string()))
+    }
+    fn partial_update(
+        &self,
+        id: &Uuid,
+        request: HashMap<String, serde_json::Value>,
+    ) -> Result<ApiResponse<Review>> {
+        Ok(ApiResponse::error("Not implemented".to_string()))
+    }
+    fn soft_delete(&self, id: &Uuid) -> Result<ApiResponse<()>> {
+        Ok(ApiResponse::error("Not implemented".to_string()))
+    }
+    fn bulk_create(
+        &self,
+        request: BulkCreateRequest<Review>,
+    ) -> Result<ApiResponse<BulkResponse<Review>>> {
+        Ok(ApiResponse::error("Not implemented".to_string()))
+    }
+    fn upsert(&self, request: UpsertRequest<Review>) -> Result<ApiResponse<Review>> {
+        Ok(ApiResponse::error("Not implemented".to_string()))
+    }
+    fn list_deleted(&self, _request: ListRequest) -> Result<ApiResponse<Vec<Review>>> {
+        Ok(ApiResponse::error("Not implemented".to_string()))
+    }
+    fn restore(&self, id: &Uuid) -> Result<ApiResponse<Review>> {
+        Ok(ApiResponse::error("Not implemented".to_string()))
+    }
+    fn empty_trash(&self) -> Result<ApiResponse<()>> {
+        Ok(ApiResponse::error("Not implemented".to_string()))
+    }
+    fn get_deleted_by_id(&self, _id: &Uuid) -> Result<ApiResponse<Review>> {
+        Ok(ApiResponse::error("Not implemented".to_string()))
+    }
 }
 
 // ==================== BUSINESS LOGIC METHODS ====================
 
 impl ECommerceService {
-    fn place_order(&self, user_id: &Uuid, product_ids: &[(Uuid, i32)], shipping_address: String) -> Result<Order> {
+    fn place_order(
+        &self,
+        user_id: &Uuid,
+        product_ids: &[(Uuid, i32)],
+        shipping_address: String,
+    ) -> Result<Order> {
         // Get user
         let users = self.users.lock().unwrap();
-        let user = users.iter().find(|u| u.id == *user_id && !u.is_deleted())
+        let user = users
+            .iter()
+            .find(|u| u.id == *user_id && !u.is_deleted())
             .ok_or_else(|| anyhow::anyhow!("User not found"))?;
         drop(users);
 
@@ -531,12 +735,16 @@ impl ECommerceService {
         let mut total_amount = 0.0;
 
         for (product_id, quantity) in product_ids {
-            let product = products.iter()
+            let product = products
+                .iter()
                 .find(|p| p.id == *product_id && !p.is_deleted() && p.is_active)
                 .ok_or_else(|| anyhow::anyhow!("Product {} not found", product_id))?;
 
             if product.stock < *quantity {
-                return Err(anyhow::anyhow!("Insufficient stock for product: {}", product.name));
+                return Err(anyhow::anyhow!(
+                    "Insufficient stock for product: {}",
+                    product.name
+                ));
             }
 
             order_items.push(OrderItem {
@@ -567,7 +775,14 @@ impl ECommerceService {
         Ok(created_order.data.unwrap_or(order))
     }
 
-    fn add_review(&self, product_id: &Uuid, user_id: &Uuid, rating: i32, title: String, comment: String) -> Result<Review> {
+    fn add_review(
+        &self,
+        product_id: &Uuid,
+        user_id: &Uuid,
+        rating: i32,
+        title: String,
+        comment: String,
+    ) -> Result<Review> {
         // Validate rating
         if rating < 1 || rating > 5 {
             return Err(anyhow::anyhow!("Rating must be between 1 and 5"));
@@ -576,13 +791,18 @@ impl ECommerceService {
         // Check if user has purchased the product
         let orders = self.orders.lock().unwrap();
         let has_purchased = orders.iter().any(|order| {
-            order.user_id == *user_id &&
-            order.items.iter().any(|item| item.product_id == *product_id) &&
-            !order.is_deleted()
+            order.user_id == *user_id
+                && order
+                    .items
+                    .iter()
+                    .any(|item| item.product_id == *product_id)
+                && !order.is_deleted()
         });
 
         if !has_purchased {
-            return Err(anyhow::anyhow!("User must purchase product before reviewing"));
+            return Err(anyhow::anyhow!(
+                "User must purchase product before reviewing"
+            ));
         }
         drop(orders);
 
@@ -608,7 +828,8 @@ impl ECommerceService {
 
     fn get_user_orders(&self, user_id: &Uuid) -> Result<Vec<Order>> {
         let orders = self.orders.lock().unwrap();
-        let user_orders: Vec<Order> = orders.iter()
+        let user_orders: Vec<Order> = orders
+            .iter()
             .filter(|o| o.user_id == *user_id && !o.is_deleted())
             .cloned()
             .collect();
@@ -617,7 +838,8 @@ impl ECommerceService {
 
     fn get_product_reviews(&self, product_id: &Uuid) -> Result<Vec<Review>> {
         let reviews = self.reviews.lock().unwrap();
-        let product_reviews: Vec<Review> = reviews.iter()
+        let product_reviews: Vec<Review> = reviews
+            .iter()
             .filter(|r| r.product_id == *product_id && !r.is_deleted())
             .cloned()
             .collect();
@@ -640,11 +862,18 @@ fn demonstrate_ecommerce_workflow(service: &ECommerceService) -> Result<()> {
     println!("===================================");
 
     // Get existing users
-    let users = <ECommerceService as BackboneHttpHandler<User>>::list(service, ListRequest::default())?
-        .data
+    let users =
+        <ECommerceService as BackboneHttpHandler<User>>::list(service, ListRequest::default())?
+            .data
+            .unwrap();
+    let customer = users
+        .iter()
+        .find(|u| matches!(u.role, UserRole::Customer))
         .unwrap();
-    let customer = users.iter().find(|u| matches!(u.role, UserRole::Customer)).unwrap();
-    let admin = users.iter().find(|u| matches!(u.role, UserRole::Admin)).unwrap();
+    let admin = users
+        .iter()
+        .find(|u| matches!(u.role, UserRole::Admin))
+        .unwrap();
 
     println!("\n1️⃣ User Management:");
     println!("   Customer: {} ({})", customer.first_name, customer.email);
@@ -652,12 +881,19 @@ fn demonstrate_ecommerce_workflow(service: &ECommerceService) -> Result<()> {
 
     // Show products
     println!("\n2️⃣ Available Products:");
-    let products = <ECommerceService as BackboneHttpHandler<Product>>::list(service, ListRequest::default())?
-        .data
-        .unwrap();
+    let products =
+        <ECommerceService as BackboneHttpHandler<Product>>::list(service, ListRequest::default())?
+            .data
+            .unwrap();
     let product_ids: Vec<(Uuid, i32)> = products.iter().map(|p| (p.id, 1)).collect();
     for (i, product) in products.iter().enumerate() {
-        println!("   {}. {} - ${:.2} (Stock: {})", i + 1, product.name, product.price, product.stock);
+        println!(
+            "   {}. {} - ${:.2} (Stock: {})",
+            i + 1,
+            product.name,
+            product.price,
+            product.stock
+        );
     }
 
     // Place an order
@@ -672,14 +908,26 @@ fn demonstrate_ecommerce_workflow(service: &ECommerceService) -> Result<()> {
     println!("   Total: ${:.2}", order.total_amount);
     println!("   Items:");
     for item in &order.items {
-        println!("     - {} x{} @ ${:.2}", item.product_name, item.quantity, item.price);
+        println!(
+            "     - {} x{} @ ${:.2}",
+            item.product_name, item.quantity, item.price
+        );
     }
 
     // Add reviews
     println!("\n4️⃣ Adding Reviews:");
     for product in &products {
-        match service.add_review(&product.id, &customer.id, 5, "Great product!".to_string(), "I really love this item!".to_string()) {
-            Ok(review) => println!("   ✅ Review added for {} - Rating: {}", product.name, review.rating),
+        match service.add_review(
+            &product.id,
+            &customer.id,
+            5,
+            "Great product!".to_string(),
+            "I really love this item!".to_string(),
+        ) {
+            Ok(review) => println!(
+                "   ✅ Review added for {} - Rating: {}",
+                product.name, review.rating
+            ),
             Err(e) => println!("   ❌ Failed to add review for {}: {}", product.name, e),
         }
     }
@@ -728,7 +976,9 @@ fn demonstrate_ecommerce_workflow(service: &ECommerceService) -> Result<()> {
         },
     ];
 
-    let bulk_result = service.bulk_create(BulkCreateRequest { items: new_customers })?;
+    let bulk_result = service.bulk_create(BulkCreateRequest {
+        items: new_customers,
+    })?;
     if let Some(response) = bulk_result.data {
         println!("   ✅ Created {} new customers:", response.total);
         for customer in response.items {
@@ -758,15 +1008,16 @@ fn demonstrate_ecommerce_workflow(service: &ECommerceService) -> Result<()> {
             if let Some(user) = result.data {
                 println!("   ✅ User upserted: {} ({})", user.first_name, user.email);
             }
-        },
+        }
         Err(e) => println!("   ❌ Upsert failed: {}", e),
     }
 
     // User management operations
     println!("\n9️⃣ User Management Operations:");
-    let active_users = <ECommerceService as BackboneHttpHandler<User>>::list(service, ListRequest::default())?
-        .data
-        .unwrap();
+    let active_users =
+        <ECommerceService as BackboneHttpHandler<User>>::list(service, ListRequest::default())?
+            .data
+            .unwrap();
     println!("   Active users: {}", active_users.len());
 
     // Soft delete a user

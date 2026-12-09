@@ -24,7 +24,9 @@ fn index_name(schema: &str, suffix: &str) -> String {
 
 pub async fn migrate(pool: &PgPool, schema: &str) -> Result<()> {
     validate_schema(schema)?;
-    sqlx::query(&format!("CREATE SCHEMA IF NOT EXISTS {schema}")).execute(pool).await?;
+    sqlx::query(&format!("CREATE SCHEMA IF NOT EXISTS {schema}"))
+        .execute(pool)
+        .await?;
     sqlx::query(&format!(
         r#"CREATE TABLE IF NOT EXISTS {schema}.outbox_events (
              id             uuid PRIMARY KEY,
@@ -158,10 +160,16 @@ pub async fn migrate(pool: &PgPool, schema: &str) -> Result<()> {
         ))
         .execute(pool)
         .await?;
-        sqlx::query(&format!("ALTER TABLE {schema}.outbox_events ENABLE ROW LEVEL SECURITY"))
-            .execute(pool).await?;
-        sqlx::query(&format!("ALTER TABLE {schema}.outbox_events FORCE ROW LEVEL SECURITY"))
-            .execute(pool).await?;
+        sqlx::query(&format!(
+            "ALTER TABLE {schema}.outbox_events ENABLE ROW LEVEL SECURITY"
+        ))
+        .execute(pool)
+        .await?;
+        sqlx::query(&format!(
+            "ALTER TABLE {schema}.outbox_events FORCE ROW LEVEL SECURITY"
+        ))
+        .execute(pool)
+        .await?;
         // The org fence, in the shape the tenancy decorator installs everywhere else: membership of
         // the session's entitlement union, not equality with a single id. A session may be entitled
         // to a subtree, and a row staged on any unit of it is the session's to see.
@@ -287,7 +295,10 @@ mod tests {
 
     #[test]
     fn a_short_schema_keeps_its_full_index_name() {
-        assert_eq!(index_name("payment", "outbox_pending"), "idx_payment_outbox_pending");
+        assert_eq!(
+            index_name("payment", "outbox_pending"),
+            "idx_payment_outbox_pending"
+        );
     }
 
     #[test]
@@ -296,7 +307,11 @@ mod tests {
         let schema = "a".repeat(50);
         let name = index_name(&schema, "outbox_pending");
         assert_eq!(name.len(), 63, "the name is capped at the identifier limit");
-        assert_eq!(name, index_name(&schema, "outbox_pending"), "create and drop name the same index");
+        assert_eq!(
+            name,
+            index_name(&schema, "outbox_pending"),
+            "create and drop name the same index"
+        );
     }
 
     #[test]

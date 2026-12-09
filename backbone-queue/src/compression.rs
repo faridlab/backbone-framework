@@ -3,15 +3,15 @@
 //! Provides transparent compression for large messages to optimize
 //! storage and network transfer costs.
 
-use std::io::{Read, Write};
+use base64::{engine::general_purpose, Engine as _};
 use flate2::read::{GzDecoder, ZlibDecoder};
 use flate2::write::{GzEncoder, ZlibEncoder};
 use flate2::Compression;
-use serde::{Serialize, Deserialize};
-use base64::{Engine as _, engine::general_purpose};
+use serde::{Deserialize, Serialize};
+use std::io::{Read, Write};
 use thiserror::Error;
 
-use crate::{QueueMessage, QueueError, QueueResult};
+use crate::{QueueError, QueueMessage, QueueResult};
 
 /// Compression algorithms supported
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -68,7 +68,7 @@ impl Default for CompressionConfig {
     fn default() -> Self {
         Self {
             algorithm: CompressionAlgorithm::Gzip,
-            level: 6, // Default compression level
+            level: 6,       // Default compression level
             min_size: 1024, // Compress messages larger than 1KB
             force_compression: false,
             max_attempts: 3,
@@ -113,7 +113,12 @@ impl CompressionStats {
     }
 
     /// Record compression operation
-    pub fn record_compression(&mut self, original_size: usize, compressed_size: usize, time_ms: u64) {
+    pub fn record_compression(
+        &mut self,
+        original_size: usize,
+        compressed_size: usize,
+        time_ms: u64,
+    ) {
         self.total_messages += 1;
         self.compressed_messages += 1;
         self.original_bytes += original_size as u64;
@@ -219,26 +224,26 @@ impl MessageCompressor {
 
         // Check if compression is beneficial
         if !self.config.force_compression && compressed_size >= original_size {
-            return Err(QueueError::Serialization(
-                format!("Compression not beneficial: {} -> {} bytes", original_size, compressed_size)
-            ));
+            return Err(QueueError::Serialization(format!(
+                "Compression not beneficial: {} -> {} bytes",
+                original_size, compressed_size
+            )));
         }
 
         // Update message with compressed payload
-        message.payload = serde_json::Value::String(
-            general_purpose::STANDARD.encode(&compressed_data)
-        );
+        message.payload =
+            serde_json::Value::String(general_purpose::STANDARD.encode(&compressed_data));
 
         // Mark as compressed and store metadata
         message.compressed = true;
         message.original_size = Some(original_size);
         message.attributes.insert(
             "compression_algorithm".to_string(),
-            self.config.algorithm.as_str().to_string()
+            self.config.algorithm.as_str().to_string(),
         );
         message.attributes.insert(
             "compression_compressed_size".to_string(),
-            compressed_size.to_string()
+            compressed_size.to_string(),
         );
 
         // Record statistics
@@ -265,14 +270,17 @@ impl MessageCompressor {
             serde_json::Value::String(encoded_data) => {
                 match general_purpose::STANDARD.decode(encoded_data) {
                     Ok(data) => data,
-                    Err(e) => return Err(QueueError::Deserialization(
-                        format!("Failed to decode compressed data: {}", e)
-                    )),
+                    Err(e) => {
+                        return Err(QueueError::Deserialization(format!(
+                            "Failed to decode compressed data: {}",
+                            e
+                        )))
+                    }
                 }
             }
             _ => {
                 return Err(QueueError::Deserialization(
-                    "Compressed payload must be a string".to_string()
+                    "Compressed payload must be a string".to_string(),
                 ));
             }
         };
@@ -282,10 +290,11 @@ impl MessageCompressor {
 
         // Validate decompressed size
         if original_size > 0 && decompressed_data.len() != original_size {
-            return Err(QueueError::Deserialization(
-                format!("Decompressed size mismatch: expected {}, got {}",
-                       original_size, decompressed_data.len())
-            ));
+            return Err(QueueError::Deserialization(format!(
+                "Decompressed size mismatch: expected {}, got {}",
+                original_size,
+                decompressed_data.len()
+            )));
         }
 
         // Restore original payload
@@ -317,44 +326,50 @@ impl MessageCompressor {
         match self.config.algorithm {
             CompressionAlgorithm::Gzip => {
                 let mut encoder = GzEncoder::new(Vec::new(), compression);
-                encoder.write_all(data)
+                encoder
+                    .write_all(data)
                     .map_err(|e| CompressionError::CompressionFailed(e.to_string()))?;
-                encoder.finish()
+                encoder
+                    .finish()
                     .map_err(|e| CompressionError::CompressionFailed(e.to_string()))
             }
             CompressionAlgorithm::Zlib => {
                 let mut encoder = ZlibEncoder::new(Vec::new(), compression);
-                encoder.write_all(data)
+                encoder
+                    .write_all(data)
                     .map_err(|e| CompressionError::CompressionFailed(e.to_string()))?;
-                encoder.finish()
+                encoder
+                    .finish()
                     .map_err(|e| CompressionError::CompressionFailed(e.to_string()))
             }
-            CompressionAlgorithm::None => {
-                Ok(data.to_vec())
-            }
+            CompressionAlgorithm::None => Ok(data.to_vec()),
         }
     }
 
     /// Decompress raw data
-    async fn decompress_data(&self, data: &[u8], algorithm: CompressionAlgorithm) -> Result<Vec<u8>, CompressionError> {
+    async fn decompress_data(
+        &self,
+        data: &[u8],
+        algorithm: CompressionAlgorithm,
+    ) -> Result<Vec<u8>, CompressionError> {
         match algorithm {
             CompressionAlgorithm::Gzip => {
                 let mut decoder = GzDecoder::new(data);
                 let mut decompressed = Vec::new();
-                decoder.read_to_end(&mut decompressed)
+                decoder
+                    .read_to_end(&mut decompressed)
                     .map_err(|e| CompressionError::DecompressionFailed(e.to_string()))?;
                 Ok(decompressed)
             }
             CompressionAlgorithm::Zlib => {
                 let mut decoder = ZlibDecoder::new(data);
                 let mut decompressed = Vec::new();
-                decoder.read_to_end(&mut decompressed)
+                decoder
+                    .read_to_end(&mut decompressed)
                     .map_err(|e| CompressionError::DecompressionFailed(e.to_string()))?;
                 Ok(decompressed)
             }
-            CompressionAlgorithm::None => {
-                Ok(data.to_vec())
-            }
+            CompressionAlgorithm::None => Ok(data.to_vec()),
         }
     }
 
@@ -365,7 +380,8 @@ impl MessageCompressor {
         }
 
         // Skip if already compressed
-        if payload.is_string() && payload.as_str().unwrap_or("").starts_with("H4sI") { // GZIP magic header in base64
+        if payload.is_string() && payload.as_str().unwrap_or("").starts_with("H4sI") {
+            // GZIP magic header in base64
             return false;
         }
 
@@ -379,7 +395,10 @@ impl MessageCompressor {
     }
 
     /// Get compression information from message metadata
-    fn get_compression_info(&self, message: &QueueMessage) -> Result<Option<(CompressionAlgorithm, usize)>, QueueError> {
+    fn get_compression_info(
+        &self,
+        message: &QueueMessage,
+    ) -> Result<Option<(CompressionAlgorithm, usize)>, QueueError> {
         // Check if message is marked as compressed
         if !message.compressed {
             return Ok(None);
@@ -498,7 +517,10 @@ pub mod utils {
     use super::*;
 
     /// Estimate compression ratio for data
-    pub async fn estimate_compression_ratio(data: &[u8], algorithm: CompressionAlgorithm) -> Result<f64, CompressionError> {
+    pub async fn estimate_compression_ratio(
+        data: &[u8],
+        algorithm: CompressionAlgorithm,
+    ) -> Result<f64, CompressionError> {
         if data.is_empty() {
             return Ok(1.0);
         }
@@ -516,7 +538,9 @@ pub mod utils {
     }
 
     /// Test compression on sample data
-    pub async fn test_compression(payload: &serde_json::Value) -> Vec<(CompressionAlgorithm, f64, usize)> {
+    pub async fn test_compression(
+        payload: &serde_json::Value,
+    ) -> Vec<(CompressionAlgorithm, f64, usize)> {
         let mut results = Vec::new();
         let payload_bytes = serde_json::to_vec(payload).unwrap_or_default();
 
@@ -542,10 +566,10 @@ pub mod utils {
         };
 
         let level = match size {
-            0..=1024 => 0, // No compression for small messages
-            1025..=10240 => 6, // Balanced compression
+            0..=1024 => 0,       // No compression for small messages
+            1025..=10240 => 6,   // Balanced compression
             10241..=102400 => 8, // Higher compression for larger messages
-            _ => 9, // Maximum compression for very large messages
+            _ => 9,              // Maximum compression for very large messages
         };
 
         CompressionConfig {
@@ -557,4 +581,3 @@ pub mod utils {
         }
     }
 }
-

@@ -51,16 +51,10 @@ pub enum StateMachineError {
     InvalidTransition(String),
 
     #[error("Transition '{transition}' not allowed from state '{from}'")]
-    TransitionNotAllowed {
-        transition: String,
-        from: String,
-    },
+    TransitionNotAllowed { transition: String, from: String },
 
     #[error("Role '{role}' not authorized for transition '{transition}'")]
-    RoleNotAuthorized {
-        role: String,
-        transition: String,
-    },
+    RoleNotAuthorized { role: String, transition: String },
 
     #[error("Guard condition failed for transition '{0}'")]
     GuardFailed(String),
@@ -120,9 +114,17 @@ pub trait StateMachineBehavior: Sized {
 
     // ── Provided (default impls) ──────────────────────────────────────────────
 
-    fn new() -> Self where Self: Default { Self::default() }
+    fn new() -> Self
+    where
+        Self: Default,
+    {
+        Self::default()
+    }
 
-    fn from_state(state: Self::State) -> Self where Self: Default {
+    fn from_state(state: Self::State) -> Self
+    where
+        Self: Default,
+    {
         let mut sm = Self::default();
         sm.set_current_state(state);
         sm
@@ -138,7 +140,10 @@ pub trait StateMachineBehavior: Sized {
     }
 
     /// Apply a transition, returning the new state on success.
-    fn transition(&mut self, transition: Self::Transition) -> Result<Self::State, StateMachineError> {
+    fn transition(
+        &mut self,
+        transition: Self::Transition,
+    ) -> Result<Self::State, StateMachineError> {
         if !self.can_transition(transition) {
             return Err(StateMachineError::TransitionNotAllowed {
                 transition: transition.to_string(),

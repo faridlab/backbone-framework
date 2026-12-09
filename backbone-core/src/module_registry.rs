@@ -56,10 +56,7 @@ pub enum ModuleRegistryError {
     CircularDependency(String),
 
     #[error("Unknown dependency '{dependency}' for module '{module}'")]
-    UnknownDependency {
-        module: String,
-        dependency: String,
-    },
+    UnknownDependency { module: String, dependency: String },
 
     #[error("Module '{0}' is already registered")]
     DuplicateModule(String),
@@ -168,19 +165,13 @@ impl ModuleRegistry {
     /// A vector of (module_name, migrations_path) tuples
     pub fn all_migration_paths(&mut self) -> ModuleRegistryResult<Vec<MigrationInfo>> {
         let modules = self.modules_ordered()?;
-        Ok(modules
-            .iter()
-            .filter_map(|m| m.migration_info())
-            .collect())
+        Ok(modules.iter().filter_map(|m| m.migration_info()).collect())
     }
 
     /// Returns all seed paths in dependency order
     pub fn all_seed_paths(&mut self) -> ModuleRegistryResult<Vec<SeedInfo>> {
         let modules = self.modules_ordered()?;
-        Ok(modules
-            .iter()
-            .filter_map(|m| m.seed_info())
-            .collect())
+        Ok(modules.iter().filter_map(|m| m.seed_info()).collect())
     }
 
     /// Performs topological sort of modules based on dependencies
@@ -317,27 +308,45 @@ mod tests {
     struct TestModuleC;
 
     impl BackboneModule for TestModuleA {
-        fn name(&self) -> &'static str { "module_a" }
-        fn version(&self) -> &'static str { "1.0.0" }
-        fn dependencies(&self) -> Vec<&'static str> { vec![] }
+        fn name(&self) -> &'static str {
+            "module_a"
+        }
+        fn version(&self) -> &'static str {
+            "1.0.0"
+        }
+        fn dependencies(&self) -> Vec<&'static str> {
+            vec![]
+        }
         fn migrations_path(&self) -> Option<PathBuf> {
             Some(PathBuf::from("libs/modules/a/migrations"))
         }
     }
 
     impl BackboneModule for TestModuleB {
-        fn name(&self) -> &'static str { "module_b" }
-        fn version(&self) -> &'static str { "1.0.0" }
-        fn dependencies(&self) -> Vec<&'static str> { vec!["module_a"] }
+        fn name(&self) -> &'static str {
+            "module_b"
+        }
+        fn version(&self) -> &'static str {
+            "1.0.0"
+        }
+        fn dependencies(&self) -> Vec<&'static str> {
+            vec!["module_a"]
+        }
         fn migrations_path(&self) -> Option<PathBuf> {
             Some(PathBuf::from("libs/modules/b/migrations"))
         }
     }
 
     impl BackboneModule for TestModuleC {
-        fn name(&self) -> &'static str { "module_c" }
-        fn version(&self) -> &'static str { "1.0.0" }
-        fn dependencies(&self) -> Vec<&'static str> { vec!["module_a", "module_b"] }
+        fn name(&self) -> &'static str {
+            "module_c"
+        }
+        fn version(&self) -> &'static str {
+            "1.0.0"
+        }
+        fn dependencies(&self) -> Vec<&'static str> {
+            vec!["module_a", "module_b"]
+        }
         fn migrations_path(&self) -> Option<PathBuf> {
             Some(PathBuf::from("libs/modules/c/migrations"))
         }
@@ -404,17 +413,33 @@ mod tests {
     struct CircularB;
 
     impl BackboneModule for CircularA {
-        fn name(&self) -> &'static str { "circular_a" }
-        fn version(&self) -> &'static str { "1.0.0" }
-        fn dependencies(&self) -> Vec<&'static str> { vec!["circular_b"] }
-        fn migrations_path(&self) -> Option<PathBuf> { None }
+        fn name(&self) -> &'static str {
+            "circular_a"
+        }
+        fn version(&self) -> &'static str {
+            "1.0.0"
+        }
+        fn dependencies(&self) -> Vec<&'static str> {
+            vec!["circular_b"]
+        }
+        fn migrations_path(&self) -> Option<PathBuf> {
+            None
+        }
     }
 
     impl BackboneModule for CircularB {
-        fn name(&self) -> &'static str { "circular_b" }
-        fn version(&self) -> &'static str { "1.0.0" }
-        fn dependencies(&self) -> Vec<&'static str> { vec!["circular_a"] }
-        fn migrations_path(&self) -> Option<PathBuf> { None }
+        fn name(&self) -> &'static str {
+            "circular_b"
+        }
+        fn version(&self) -> &'static str {
+            "1.0.0"
+        }
+        fn dependencies(&self) -> Vec<&'static str> {
+            vec!["circular_a"]
+        }
+        fn migrations_path(&self) -> Option<PathBuf> {
+            None
+        }
     }
 
     #[test]

@@ -245,7 +245,10 @@ impl IntegrationEventBus {
     /// Publish a pre-built envelope
     ///
     /// Use this when you already have an envelope (e.g., forwarding from another bus).
-    pub async fn publish_envelope(&self, envelope: IntegrationEventEnvelope) -> Result<(), EventError> {
+    pub async fn publish_envelope(
+        &self,
+        envelope: IntegrationEventEnvelope,
+    ) -> Result<(), EventError> {
         debug!(
             event_type = %envelope.event_type,
             source = %envelope.source_context,
@@ -337,12 +340,7 @@ impl IntegrationEventBus {
 
     /// Get handler count
     pub async fn handler_count(&self) -> usize {
-        self.handlers
-            .read()
-            .await
-            .values()
-            .map(|v| v.len())
-            .sum()
+        self.handlers.read().await.values().map(|v| v.len()).sum()
     }
 
     /// Get registered patterns
@@ -399,7 +397,8 @@ impl IntegrationEventBus {
 
                 // Add to dead letter queue
                 if self.config.enable_dead_letter_queue {
-                    self.add_to_dead_letter(&envelope, handler.name(), &e.to_string()).await;
+                    self.add_to_dead_letter(&envelope, handler.name(), &e.to_string())
+                        .await;
                 }
             }
         }
@@ -433,7 +432,10 @@ impl IntegrationEventBus {
                             "Handler failed, retrying"
                         );
                         // Simple backoff
-                        tokio::time::sleep(tokio::time::Duration::from_millis(100 * (attempt as u64 + 1))).await;
+                        tokio::time::sleep(tokio::time::Duration::from_millis(
+                            100 * (attempt as u64 + 1),
+                        ))
+                        .await;
                     }
                     last_error = Some(e);
                 }
@@ -446,7 +448,12 @@ impl IntegrationEventBus {
         }))
     }
 
-    async fn add_to_dead_letter(&self, envelope: &IntegrationEventEnvelope, handler_name: &str, error: &str) {
+    async fn add_to_dead_letter(
+        &self,
+        envelope: &IntegrationEventEnvelope,
+        handler_name: &str,
+        error: &str,
+    ) {
         let entry = DeadLetterEntry {
             envelope: envelope.clone(),
             handler_name: handler_name.to_string(),
@@ -501,7 +508,9 @@ impl IntegrationLoggingHandler {
 
     /// Create a handler that logs all events
     pub fn all() -> Self {
-        Self { patterns: vec!["*"] }
+        Self {
+            patterns: vec!["*"],
+        }
     }
 }
 
@@ -695,17 +704,38 @@ mod tests {
     #[test]
     fn test_pattern_matching() {
         // Exact match
-        assert!(IntegrationEventBus::matches_pattern("test.user.created", "test.user.created"));
-        assert!(!IntegrationEventBus::matches_pattern("test.user.created", "test.user.deleted"));
+        assert!(IntegrationEventBus::matches_pattern(
+            "test.user.created",
+            "test.user.created"
+        ));
+        assert!(!IntegrationEventBus::matches_pattern(
+            "test.user.created",
+            "test.user.deleted"
+        ));
 
         // Wildcard suffix
-        assert!(IntegrationEventBus::matches_pattern("test.user.*", "test.user.created"));
-        assert!(IntegrationEventBus::matches_pattern("test.user.*", "test.user.deleted"));
-        assert!(!IntegrationEventBus::matches_pattern("test.user.*", "test.role.created"));
+        assert!(IntegrationEventBus::matches_pattern(
+            "test.user.*",
+            "test.user.created"
+        ));
+        assert!(IntegrationEventBus::matches_pattern(
+            "test.user.*",
+            "test.user.deleted"
+        ));
+        assert!(!IntegrationEventBus::matches_pattern(
+            "test.user.*",
+            "test.role.created"
+        ));
 
         // Multi-level wildcard
-        assert!(IntegrationEventBus::matches_pattern("test.*", "test.user.created"));
-        assert!(IntegrationEventBus::matches_pattern("test.*", "test.role.deleted"));
+        assert!(IntegrationEventBus::matches_pattern(
+            "test.*",
+            "test.user.created"
+        ));
+        assert!(IntegrationEventBus::matches_pattern(
+            "test.*",
+            "test.role.deleted"
+        ));
 
         // Global wildcard
         assert!(IntegrationEventBus::matches_pattern("*", "anything.here"));

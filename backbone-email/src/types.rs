@@ -1,8 +1,8 @@
 //! Email types and structures
 
-use serde::{Serialize, Deserialize};
-use std::collections::HashMap;
 use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use uuid::Uuid;
 
 /// Email address representation
@@ -36,7 +36,11 @@ impl EmailAddress {
 
                     return Self {
                         email: email_part.to_string(),
-                        name: if name_part.is_empty() { None } else { Some(name_part) },
+                        name: if name_part.is_empty() {
+                            None
+                        } else {
+                            Some(name_part)
+                        },
                     };
                 }
             }
@@ -242,7 +246,8 @@ impl EmailRecipients {
 
     /// Get all recipients
     pub fn all(&self) -> Vec<&EmailAddress> {
-        self.to.iter()
+        self.to
+            .iter()
             .chain(self.cc.iter())
             .chain(self.bcc.iter())
             .collect()
@@ -361,7 +366,10 @@ impl EmailMessage {
 
         for recipient in self.recipients.all() {
             if !recipient.is_valid() {
-                return Err(format!("Invalid recipient email address: {}", recipient.email));
+                return Err(format!(
+                    "Invalid recipient email address: {}",
+                    recipient.email
+                ));
             }
         }
 

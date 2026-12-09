@@ -68,17 +68,31 @@ pub enum CrudEvent<E: Clone + Send + Sync + 'static> {
     /// Entity was created for the first time.
     Created { entity: E, metadata: EventMetadata },
     /// Entity fields were updated (full replacement).
-    Updated { before: E, after: E, metadata: EventMetadata },
+    Updated {
+        before: E,
+        after: E,
+        metadata: EventMetadata,
+    },
     /// Entity was partially patched.
-    Patched { before: E, after: E, metadata: EventMetadata },
+    Patched {
+        before: E,
+        after: E,
+        metadata: EventMetadata,
+    },
     /// Entity was soft-deleted (moved to trash).
     SoftDeleted { entity: E, metadata: EventMetadata },
     /// Soft-deleted entity was restored.
     Restored { entity: E, metadata: EventMetadata },
     /// Entity was permanently deleted.
-    HardDeleted { entity_id: String, metadata: EventMetadata },
+    HardDeleted {
+        entity_id: String,
+        metadata: EventMetadata,
+    },
     /// Bulk create completed.
-    BulkCreated { entities: Vec<E>, metadata: EventMetadata },
+    BulkCreated {
+        entities: Vec<E>,
+        metadata: EventMetadata,
+    },
 }
 
 impl<E: Clone + Send + Sync + 'static> CrudEvent<E> {
@@ -147,19 +161,36 @@ pub trait CrudEventPublisher<E: Clone + Send + Sync + 'static>: Send + Sync {
     /// Convenience method: publish a Created event.
     async fn publish_created(&self, entity: E, _user_id: Option<String>) -> Result<(), EventError> {
         let meta = EventMetadata::new("", std::any::type_name::<E>());
-        self.publish(CrudEvent::Created { entity, metadata: meta }).await
+        self.publish(CrudEvent::Created {
+            entity,
+            metadata: meta,
+        })
+        .await
     }
 
     /// Convenience method: publish an Updated event.
     async fn publish_updated(&self, entity: E, _user_id: Option<String>) -> Result<(), EventError> {
         let meta = EventMetadata::new("", std::any::type_name::<E>());
-        self.publish(CrudEvent::Updated { before: entity.clone(), after: entity, metadata: meta }).await
+        self.publish(CrudEvent::Updated {
+            before: entity.clone(),
+            after: entity,
+            metadata: meta,
+        })
+        .await
     }
 
     /// Convenience method: publish a soft-deleted (or hard-deleted) event.
-    async fn publish_deleted(&self, entity_id: String, _user_id: Option<String>) -> Result<(), EventError> {
+    async fn publish_deleted(
+        &self,
+        entity_id: String,
+        _user_id: Option<String>,
+    ) -> Result<(), EventError> {
         let meta = EventMetadata::new(entity_id.clone(), std::any::type_name::<E>());
-        self.publish(CrudEvent::HardDeleted { entity_id, metadata: meta }).await
+        self.publish(CrudEvent::HardDeleted {
+            entity_id,
+            metadata: meta,
+        })
+        .await
     }
 }
 

@@ -20,7 +20,12 @@ fn registry() -> &'static RwLock<HashMap<String, HashSet<&'static str>>> {
 }
 
 fn key(table: &str) -> String {
-    table.rsplit('.').next().unwrap_or(table).trim_matches('"').to_ascii_lowercase()
+    table
+        .rsplit('.')
+        .next()
+        .unwrap_or(table)
+        .trim_matches('"')
+        .to_ascii_lowercase()
 }
 
 /// Record `fields` (response keys, camelCase) as the secrets of `table`.
@@ -29,13 +34,17 @@ pub fn register(table: &str, fields: &'static [&'static str]) {
         return;
     }
     let mut map = registry().write().unwrap_or_else(|e| e.into_inner());
-    map.entry(key(table)).or_default().extend(fields.iter().copied());
+    map.entry(key(table))
+        .or_default()
+        .extend(fields.iter().copied());
 }
 
 /// The secrets registered for `table` (empty when none were).
 pub fn secret_fields_of(table: &str) -> Vec<&'static str> {
     let map = registry().read().unwrap_or_else(|e| e.into_inner());
-    map.get(&key(table)).map(|s| s.iter().copied().collect()).unwrap_or_default()
+    map.get(&key(table))
+        .map(|s| s.iter().copied().collect())
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -47,7 +56,10 @@ mod tests {
         register("registry_probe.accounts", &["passwordHash"]);
         register("ACCOUNTS_OTHER", &[]);
         assert_eq!(secret_fields_of("accounts"), vec!["passwordHash"]);
-        assert_eq!(secret_fields_of("\"registry_probe\".\"accounts\""), vec!["passwordHash"]);
+        assert_eq!(
+            secret_fields_of("\"registry_probe\".\"accounts\""),
+            vec!["passwordHash"]
+        );
         assert!(secret_fields_of("accounts_other").is_empty());
         assert!(secret_fields_of("never_registered").is_empty());
     }

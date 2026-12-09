@@ -248,10 +248,7 @@ pub struct SpecificationEvaluator<T> {
 
 impl<T: Send + Sync> SpecificationEvaluator<T> {
     /// Evaluate all specifications and return all results
-    pub fn evaluate_all<S>(
-        specifications: &[&S],
-        candidate: &T,
-    ) -> Vec<Result<bool, String>>
+    pub fn evaluate_all<S>(specifications: &[&S], candidate: &T) -> Vec<Result<bool, String>>
     where
         S: Specification<T, Error = String> + ?Sized,
     {
@@ -399,13 +396,22 @@ mod tests {
     fn test_and_specification() {
         let spec = PositiveValue.and(IsActive);
 
-        let active_positive = TestEntity { value: 10, active: true };
+        let active_positive = TestEntity {
+            value: 10,
+            active: true,
+        };
         assert!(spec.is_satisfied_by(&active_positive).unwrap());
 
-        let inactive_positive = TestEntity { value: 10, active: false };
+        let inactive_positive = TestEntity {
+            value: 10,
+            active: false,
+        };
         assert!(!spec.is_satisfied_by(&inactive_positive).unwrap());
 
-        let active_negative = TestEntity { value: -5, active: true };
+        let active_negative = TestEntity {
+            value: -5,
+            active: true,
+        };
         assert!(!spec.is_satisfied_by(&active_negative).unwrap());
     }
 
@@ -413,13 +419,22 @@ mod tests {
     fn test_or_specification() {
         let spec = PositiveValue.or(IsActive);
 
-        let inactive_positive = TestEntity { value: 10, active: false };
+        let inactive_positive = TestEntity {
+            value: 10,
+            active: false,
+        };
         assert!(spec.is_satisfied_by(&inactive_positive).unwrap());
 
-        let active_negative = TestEntity { value: -5, active: true };
+        let active_negative = TestEntity {
+            value: -5,
+            active: true,
+        };
         assert!(spec.is_satisfied_by(&active_negative).unwrap());
 
-        let inactive_negative = TestEntity { value: -5, active: false };
+        let inactive_negative = TestEntity {
+            value: -5,
+            active: false,
+        };
         assert!(!spec.is_satisfied_by(&inactive_negative).unwrap());
     }
 
@@ -427,10 +442,16 @@ mod tests {
     fn test_not_specification() {
         let spec = PositiveValue.not();
 
-        let positive = TestEntity { value: 10, active: false };
+        let positive = TestEntity {
+            value: 10,
+            active: false,
+        };
         assert!(!spec.is_satisfied_by(&positive).unwrap());
 
-        let negative = TestEntity { value: -5, active: false };
+        let negative = TestEntity {
+            value: -5,
+            active: false,
+        };
         assert!(spec.is_satisfied_by(&negative).unwrap());
     }
 
@@ -438,10 +459,16 @@ mod tests {
     fn test_predicate_specification() {
         let spec = predicate(|e: &TestEntity| e.value > 5);
 
-        let high = TestEntity { value: 10, active: false };
+        let high = TestEntity {
+            value: 10,
+            active: false,
+        };
         assert!(spec.is_satisfied_by(&high).unwrap());
 
-        let low = TestEntity { value: 3, active: false };
+        let low = TestEntity {
+            value: 3,
+            active: false,
+        };
         assert!(!spec.is_satisfied_by(&low).unwrap());
     }
 
@@ -452,13 +479,22 @@ mod tests {
             .and(IsActive)
             .or(predicate(|e: &TestEntity| e.value > 100));
 
-        let active_positive = TestEntity { value: 10, active: true };
+        let active_positive = TestEntity {
+            value: 10,
+            active: true,
+        };
         assert!(spec.is_satisfied_by(&active_positive).unwrap());
 
-        let inactive_very_high = TestEntity { value: 200, active: false };
+        let inactive_very_high = TestEntity {
+            value: 200,
+            active: false,
+        };
         assert!(spec.is_satisfied_by(&inactive_very_high).unwrap());
 
-        let inactive_low = TestEntity { value: 5, active: false };
+        let inactive_low = TestEntity {
+            value: 5,
+            active: false,
+        };
         assert!(!spec.is_satisfied_by(&inactive_low).unwrap());
     }
 }

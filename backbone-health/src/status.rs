@@ -1,11 +1,11 @@
 //! Health status types and utilities
 
+use crate::HealthResult;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::time::Duration;
-use crate::HealthResult;
 
 /// Trait for health check components
 #[async_trait]
@@ -358,7 +358,10 @@ impl SimpleHealthResponse {
 
     /// Create a healthy response
     pub fn healthy() -> Self {
-        Self::new(HealthStatus::Healthy, Some("All systems operational".to_string()))
+        Self::new(
+            HealthStatus::Healthy,
+            Some("All systems operational".to_string()),
+        )
     }
 
     /// Create an unhealthy response

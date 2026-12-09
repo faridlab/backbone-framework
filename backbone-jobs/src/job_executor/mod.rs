@@ -4,7 +4,7 @@
 
 use crate::error::{JobError, JobResult};
 use crate::job::Job;
-use backbone_queue::{QueueService, QueueMessage};
+use backbone_queue::{QueueMessage, QueueService};
 use std::sync::Arc;
 use std::time::Duration;
 use tracing::{error, info};
@@ -28,8 +28,12 @@ impl JobExecutor {
 
     /// Execute a job by sending it to the appropriate queue
     pub async fn execute_job(&self, job: &Job) -> JobResult<()> {
-        info!("Executing job {} (attempt {}) on queue {}",
-            job.name, job.run_count + 1, job.queue);
+        info!(
+            "Executing job {} (attempt {}) on queue {}",
+            job.name,
+            job.run_count + 1,
+            job.queue
+        );
 
         // Create a queue message from the job
         let job_payload = serde_json::to_value(job)
@@ -48,7 +52,9 @@ impl JobExecutor {
             .build();
 
         // Send the message to the queue
-        self.queue_service.enqueue(message).await
+        self.queue_service
+            .enqueue(message)
+            .await
             .map_err(|e| JobError::execution(&format!("Failed to enqueue job: {}", e)))?;
 
         info!("Job {} enqueued successfully", job.name);
@@ -151,7 +157,7 @@ impl Clone for CallbackJobExecutor {
 }
 
 // Mock QueueService implementation for testing
-use backbone_queue::{QueueStats, QueueHealthCheck, QueueBackend, BatchReceiveResult, QueueResult};
+use backbone_queue::{BatchReceiveResult, QueueBackend, QueueHealthCheck, QueueResult, QueueStats};
 use std::collections::HashMap;
 
 #[derive(Default)]
@@ -183,7 +189,10 @@ impl QueueService for MockQueueService {
 
     async fn dequeue(&self) -> QueueResult<Option<QueueMessage>> {
         let mut messages = self.messages.write().await;
-        if let Some(message) = messages.iter_mut().find(|m| m.is_visible() && !m.is_expired()) {
+        if let Some(message) = messages
+            .iter_mut()
+            .find(|m| m.is_visible() && !m.is_expired())
+        {
             message.mark_received();
 
             // Update stats

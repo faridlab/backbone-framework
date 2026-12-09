@@ -13,7 +13,13 @@ fn a_poisoned_log_buffer_keeps_buffering() {
     assert!(result.is_err());
     assert!(buffer.buffer.is_poisoned());
 
-    buffer.push(create_log_entry("INFO", "test", "after the panic", "svc", "test"));
+    buffer.push(create_log_entry(
+        "INFO",
+        "test",
+        "after the panic",
+        "svc",
+        "test",
+    ));
     assert_eq!(buffer.len(), 1);
     assert_eq!(buffer.drain().len(), 1);
 }

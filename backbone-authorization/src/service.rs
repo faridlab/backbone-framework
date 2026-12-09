@@ -45,7 +45,10 @@ impl AuthorizationService {
     }
 
     /// Create a new authorization service with custom config and cache backend
-    pub fn with_config(config: AuthorizationConfig, cache: Arc<dyn PermissionCacheBackend>) -> Self {
+    pub fn with_config(
+        config: AuthorizationConfig,
+        cache: Arc<dyn PermissionCacheBackend>,
+    ) -> Self {
         let service = Self {
             role_permissions: Arc::new(RwLock::new(HashMap::new())),
             user_roles: Arc::new(RwLock::new(HashMap::new())),
@@ -119,7 +122,11 @@ impl AuthorizationService {
 
         // Cache with configured TTL
         if self.config.enable_permission_caching {
-            if let Err(e) = self.cache.set(user_id, &permissions, self.config.cache_ttl_seconds).await {
+            if let Err(e) = self
+                .cache
+                .set(user_id, &permissions, self.config.cache_ttl_seconds)
+                .await
+            {
                 tracing::warn!("Failed to cache permissions for user '{}': {}", user_id, e);
             }
         }
@@ -180,10 +187,8 @@ impl AuthorizationServiceTrait for AuthorizationService {
         let permissions = self.get_cached_permissions(user_id).await;
 
         // Check if user has the required permission
-        let required_permission = Permission::from_action_resource(
-            request.action.clone(),
-            request.resource.clone(),
-        );
+        let required_permission =
+            Permission::from_action_resource(request.action.clone(), request.resource.clone());
 
         let has_permission = permissions.contains(&required_permission);
 

@@ -1,16 +1,14 @@
 //! Queue monitoring and metrics collection module
 
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use chrono::{DateTime, Utc};
-use serde::{Serialize, Deserialize};
 use tokio::sync::RwLock;
-use tracing::{info, warn, error, debug};
+use tracing::{debug, error, info, warn};
 
-use crate::{
-    QueueService, QueueStats, QueueHealth, QueueHealthCheck
-};
+use crate::{QueueHealth, QueueHealthCheck, QueueService, QueueStats};
 
 /// Monitoring metrics for queue operations
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -201,11 +199,7 @@ pub struct AlertEvent {
 
 impl AlertEvent {
     /// Create new alert
-    pub fn new(
-        title: String,
-        message: String,
-        severity: AlertSeverity,
-    ) -> Self {
+    pub fn new(title: String, message: String, severity: AlertSeverity) -> Self {
         Self {
             id: uuid::Uuid::new_v4().to_string(),
             title,
@@ -242,7 +236,7 @@ impl Default for AlertThresholds {
     fn default() -> Self {
         Self {
             max_queue_size: 1000,
-            max_error_rate: 5.0, // 5%
+            max_error_rate: 5.0,            // 5%
             max_processing_time_ms: 5000.0, // 5 seconds
             min_messages_per_second: 1.0,
             max_dead_letter_messages: 10,
@@ -264,13 +258,9 @@ pub trait AlertCallback: Send + Sync {
     fn on_alert_resolved(&self, alert: &AlertEvent);
 }
 
-
 impl QueueMonitorService {
     /// Create new queue monitor
-    pub fn new(
-        queue: Arc<dyn QueueService + Send + Sync>,
-        thresholds: AlertThresholds,
-    ) -> Self {
+    pub fn new(queue: Arc<dyn QueueService + Send + Sync>, thresholds: AlertThresholds) -> Self {
         Self {
             queue,
             metrics: Arc::new(RwLock::new(QueueMetrics::default())),
@@ -326,7 +316,10 @@ impl QueueMonitorService {
         if metrics.total_messages > thresholds.max_queue_size {
             alerts.push(AlertEvent::new(
                 "Queue Size Alert".to_string(),
-                format!("Queue size {} exceeds threshold {}", metrics.total_messages, thresholds.max_queue_size),
+                format!(
+                    "Queue size {} exceeds threshold {}",
+                    metrics.total_messages, thresholds.max_queue_size
+                ),
                 AlertSeverity::Warning,
             ));
         }
@@ -340,7 +333,11 @@ impl QueueMonitorService {
             };
             alerts.push(AlertEvent::new(
                 "Error Rate Alert".to_string(),
-                format!("Error rate {:.2}% exceeds threshold {:.2}%", metrics.error_rate * 100.0, thresholds.max_error_rate * 100.0),
+                format!(
+                    "Error rate {:.2}% exceeds threshold {:.2}%",
+                    metrics.error_rate * 100.0,
+                    thresholds.max_error_rate * 100.0
+                ),
                 severity,
             ));
         }
@@ -349,7 +346,10 @@ impl QueueMonitorService {
         if metrics.avg_processing_time_ms > thresholds.max_processing_time_ms {
             alerts.push(AlertEvent::new(
                 "Processing Time Alert".to_string(),
-                format!("Average processing time {:.2}ms exceeds threshold {:.2}ms", metrics.avg_processing_time_ms, thresholds.max_processing_time_ms),
+                format!(
+                    "Average processing time {:.2}ms exceeds threshold {:.2}ms",
+                    metrics.avg_processing_time_ms, thresholds.max_processing_time_ms
+                ),
                 AlertSeverity::Warning,
             ));
         }
@@ -358,7 +358,10 @@ impl QueueMonitorService {
         if metrics.messages_per_second < thresholds.min_messages_per_second {
             alerts.push(AlertEvent::new(
                 "Low Processing Rate Alert".to_string(),
-                format!("Processing rate {:.2} msg/sec below threshold {:.2} msg/sec", metrics.messages_per_second, thresholds.min_messages_per_second),
+                format!(
+                    "Processing rate {:.2} msg/sec below threshold {:.2} msg/sec",
+                    metrics.messages_per_second, thresholds.min_messages_per_second
+                ),
                 AlertSeverity::Warning,
             ));
         }
@@ -367,7 +370,10 @@ impl QueueMonitorService {
         if metrics.dead_letter_messages > thresholds.max_dead_letter_messages {
             alerts.push(AlertEvent::new(
                 "Dead Letter Alert".to_string(),
-                format!("Dead letter messages {} exceeds threshold {}", metrics.dead_letter_messages, thresholds.max_dead_letter_messages),
+                format!(
+                    "Dead letter messages {} exceeds threshold {}",
+                    metrics.dead_letter_messages, thresholds.max_dead_letter_messages
+                ),
                 AlertSeverity::Error,
             ));
         }
@@ -384,8 +390,10 @@ impl QueueMonitorService {
         if metrics.total_messages > self.thresholds.max_queue_size {
             alerts.push(AlertEvent::new(
                 "Queue Size Alert".to_string(),
-                format!("Queue size exceeded threshold: {} > {}",
-                        metrics.total_messages, self.thresholds.max_queue_size),
+                format!(
+                    "Queue size exceeded threshold: {} > {}",
+                    metrics.total_messages, self.thresholds.max_queue_size
+                ),
                 AlertSeverity::Warning,
             ));
         }
@@ -402,8 +410,10 @@ impl QueueMonitorService {
 
             alerts.push(AlertEvent::new(
                 "Error Rate Alert".to_string(),
-                format!("Error rate exceeded threshold: {:.1}% > {:.1}%",
-                        metrics.error_rate, self.thresholds.max_error_rate),
+                format!(
+                    "Error rate exceeded threshold: {:.1}% > {:.1}%",
+                    metrics.error_rate, self.thresholds.max_error_rate
+                ),
                 severity,
             ));
         }
@@ -412,8 +422,10 @@ impl QueueMonitorService {
         if metrics.avg_processing_time_ms > self.thresholds.max_processing_time_ms {
             alerts.push(AlertEvent::new(
                 "Processing Time Alert".to_string(),
-                format!("Average processing time exceeded threshold: {:.1}ms > {:.1}ms",
-                        metrics.avg_processing_time_ms, self.thresholds.max_processing_time_ms),
+                format!(
+                    "Average processing time exceeded threshold: {:.1}ms > {:.1}ms",
+                    metrics.avg_processing_time_ms, self.thresholds.max_processing_time_ms
+                ),
                 AlertSeverity::Warning,
             ));
         }
@@ -422,8 +434,10 @@ impl QueueMonitorService {
         if metrics.messages_per_second < self.thresholds.min_messages_per_second {
             alerts.push(AlertEvent::new(
                 "Low Processing Rate Alert".to_string(),
-                format!("Processing rate below threshold: {:.2} < {:.2}",
-                        metrics.messages_per_second, self.thresholds.min_messages_per_second),
+                format!(
+                    "Processing rate below threshold: {:.2} < {:.2}",
+                    metrics.messages_per_second, self.thresholds.min_messages_per_second
+                ),
                 AlertSeverity::Info,
             ));
         }
@@ -432,8 +446,10 @@ impl QueueMonitorService {
         if metrics.dead_letter_messages > self.thresholds.max_dead_letter_messages {
             alerts.push(AlertEvent::new(
                 "Dead Letter Queue Alert".to_string(),
-                format!("Dead letter messages exceeded threshold: {} > {}",
-                        metrics.dead_letter_messages, self.thresholds.max_dead_letter_messages),
+                format!(
+                    "Dead letter messages exceeded threshold: {} > {}",
+                    metrics.dead_letter_messages, self.thresholds.max_dead_letter_messages
+                ),
                 AlertSeverity::Error,
             ));
         }
@@ -458,10 +474,7 @@ impl QueueMonitorService {
     }
 
     /// Start continuous monitoring
-    pub async fn start_monitoring(
-        &self,
-        interval: Duration,
-    ) -> tokio::task::JoinHandle<()> {
+    pub async fn start_monitoring(&self, interval: Duration) -> tokio::task::JoinHandle<()> {
         let queue = self.queue.clone();
         let metrics = self.metrics.clone();
         let thresholds = self.thresholds.clone();
@@ -487,7 +500,9 @@ impl QueueMonitorService {
 
                         // Calculate processing rate
                         if let Some(ref last_stats) = last_stats {
-                            let processed_delta = current_stats.total_processed.saturating_sub(last_stats.total_processed);
+                            let processed_delta = current_stats
+                                .total_processed
+                                .saturating_sub(last_stats.total_processed);
                             let messages_per_second = processed_delta as f64 / time_delta;
                             metrics_guard.messages_per_second = messages_per_second;
                         }
@@ -509,7 +524,8 @@ impl QueueMonitorService {
                     // Update active alerts (final write scope)
                     {
                         let mut metrics_guard = metrics.write().await;
-                        metrics_guard.active_alerts = alerts.iter()
+                        metrics_guard.active_alerts = alerts
+                            .iter()
                             .filter(|a| a.is_active())
                             .map(|a| format!("{}: {}", a.severity, a.title))
                             .collect();
@@ -652,13 +668,7 @@ impl AlertCallback for WebhookAlertCallback {
         let alert = alert.clone();
 
         tokio::spawn(async move {
-            if client
-                .post(&webhook_url)
-                .json(&alert)
-                .send()
-                .await
-                .is_ok()
-            {
+            if client.post(&webhook_url).json(&alert).send().await.is_ok() {
                 debug!("Alert webhook sent successfully");
             } else {
                 warn!("Failed to send alert webhook");
@@ -671,4 +681,3 @@ impl AlertCallback for WebhookAlertCallback {
         info!("Webhook alert resolved: {}", alert.title);
     }
 }
-

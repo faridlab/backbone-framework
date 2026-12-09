@@ -3,20 +3,22 @@
 #![allow(unused_variables)]
 
 use async_trait::async_trait;
-use elasticsearch::{Elasticsearch, http::transport::Transport, SearchParts};
+use elasticsearch::{http::transport::Transport, Elasticsearch, SearchParts};
 // use elasticsearch::params::*; // Currently unused
-use elasticsearch::{BulkParts, UpdateParts, DeleteParts, GetParts};
-use elasticsearch::indices::{IndicesCreateParts, IndicesGetParts, IndicesExistsParts, IndicesStatsParts, IndicesForcemergeParts, IndicesGetMappingParts};
 use crate::{
-    SearchResult, SearchError, SearchService, SearchDocument, SearchQuery, SearchStats,
-    SearchBackend, SearchResults, SearchHit, FilterValue, FilterOperator,
-    SortOrder, IndexConfig, IndexInfo, IndexStatus, IndexHealth, IndexMapping,
-    BulkOperation, BulkOperationType, BulkResult, IndexResult, TimeRange,
-    SearchAnalytics
+    BulkOperation, BulkOperationType, BulkResult, FilterOperator, FilterValue, IndexConfig,
+    IndexHealth, IndexInfo, IndexMapping, IndexResult, IndexStatus, SearchAnalytics, SearchBackend,
+    SearchDocument, SearchError, SearchHit, SearchQuery, SearchResult, SearchResults,
+    SearchService, SearchStats, SortOrder, TimeRange,
 };
-use std::collections::HashMap;
 use chrono::Utc;
+use elasticsearch::indices::{
+    IndicesCreateParts, IndicesExistsParts, IndicesForcemergeParts, IndicesGetMappingParts,
+    IndicesGetParts, IndicesStatsParts,
+};
+use elasticsearch::{BulkParts, DeleteParts, GetParts, UpdateParts};
 use serde_json::json;
+use std::collections::HashMap;
 
 /// Elasticsearch configuration
 #[derive(Debug, Clone)]
@@ -93,7 +95,10 @@ impl ElasticsearchSearch {
     }
 
     /// Convert SearchDocument to Elasticsearch document
-    fn convert_document_to_es(&self, doc: &SearchDocument) -> serde_json::Result<serde_json::Value> {
+    fn convert_document_to_es(
+        &self,
+        doc: &SearchDocument,
+    ) -> serde_json::Result<serde_json::Value> {
         let mut es_doc = serde_json::json!({
             "id": doc.id,
             "content": doc.content,
@@ -124,13 +129,19 @@ impl ElasticsearchSearch {
     }
 
     /// Convert Elasticsearch document to SearchDocument
-    fn convert_es_document_to_document(&self, es_doc: &serde_json::Value, id: &str) -> SearchResult<SearchDocument> {
+    fn convert_es_document_to_document(
+        &self,
+        es_doc: &serde_json::Value,
+        id: &str,
+    ) -> SearchResult<SearchDocument> {
         let doc: SearchDocument = serde_json::from_value(es_doc.clone())
             .map_err(|e| SearchError::Deserialization(e.to_string()))?;
 
         // Ensure ID matches
         if doc.id != id {
-            return Err(SearchError::Deserialization("Document ID mismatch".to_string()));
+            return Err(SearchError::Deserialization(
+                "Document ID mismatch".to_string(),
+            ));
         }
 
         Ok(doc)
@@ -209,7 +220,9 @@ impl ElasticsearchSearch {
 
         // Sort
         if !query.sort.is_empty() {
-            let sort_clauses: Vec<serde_json::Value> = query.sort.iter()
+            let sort_clauses: Vec<serde_json::Value> = query
+                .sort
+                .iter()
                 .map(|s| {
                     let mut sort_obj = json!({});
                     let sort_key = match s.order {
@@ -231,21 +244,28 @@ impl ElasticsearchSearch {
 
         // Highlighting
         if query.options.highlight {
-            let highlight_config = query.options.highlight_config.as_ref().map(|h| {
-                json!({
-                    "fields": h.fields.iter().map(|f| f.clone()).collect::<Vec<_>>(),
-                    "pre_tags": [h.pre_tag.clone()],
-                    "post_tags": [h.post_tag.clone()],
-                    "fragment_size": h.fragment_size,
-                    "number_of_fragments": h.number_of_fragments
+            let highlight_config = query
+                .options
+                .highlight_config
+                .as_ref()
+                .map(|h| {
+                    json!({
+                        "fields": h.fields.iter().map(|f| f.clone()).collect::<Vec<_>>(),
+                        "pre_tags": [h.pre_tag.clone()],
+                        "post_tags": [h.post_tag.clone()],
+                        "fragment_size": h.fragment_size,
+                        "number_of_fragments": h.number_of_fragments
+                    })
                 })
-            }).unwrap_or_else(|| json!({
-                "fields": ["content", "title"],
-                "pre_tags": ["<mark>"],
-                "post_tags": ["</mark>"],
-                "fragment_size": 200,
-                "number_of_fragments": 3
-            }));
+                .unwrap_or_else(|| {
+                    json!({
+                        "fields": ["content", "title"],
+                        "pre_tags": ["<mark>"],
+                        "post_tags": ["</mark>"],
+                        "fragment_size": 200,
+                        "number_of_fragments": 3
+                    })
+                });
 
             es_query["highlight"] = highlight_config;
         }
@@ -294,36 +314,31 @@ impl ElasticsearchSearch {
     }
 
     /// Convert filter to Elasticsearch filter
-    fn convert_filter_to_es(&self, filter: &crate::Filter) -> serde_json::Result<serde_json::Value> {
+    fn convert_filter_to_es(
+        &self,
+        filter: &crate::Filter,
+    ) -> serde_json::Result<serde_json::Value> {
         match &filter.value {
-            FilterValue::String(value) => {
-                Ok(json!({
-                    "term": {
-                        filter.field.clone(): value
-                    }
-                }))
-            }
-            FilterValue::Number(value) => {
-                Ok(json!({
-                    "term": {
-                        filter.field.clone(): value
-                    }
-                }))
-            }
-            FilterValue::Boolean(value) => {
-                Ok(json!({
-                    "term": {
-                        filter.field.clone(): value
-                    }
-                }))
-            }
-            FilterValue::Array(values) => {
-                Ok(json!({
-                    "terms": {
-                        filter.field.clone(): values
-                    }
-                }))
-            }
+            FilterValue::String(value) => Ok(json!({
+                "term": {
+                    filter.field.clone(): value
+                }
+            })),
+            FilterValue::Number(value) => Ok(json!({
+                "term": {
+                    filter.field.clone(): value
+                }
+            })),
+            FilterValue::Boolean(value) => Ok(json!({
+                "term": {
+                    filter.field.clone(): value
+                }
+            })),
+            FilterValue::Array(values) => Ok(json!({
+                "terms": {
+                    filter.field.clone(): values
+                }
+            })),
             FilterValue::Range(range) => {
                 let mut range_obj = json!({});
                 if let Some(gte) = range.gte {
@@ -346,24 +361,20 @@ impl ElasticsearchSearch {
             }
             FilterValue::Exists(_) => {
                 match filter.operator {
-                    FilterOperator::Exists => {
-                        Ok(json!({
-                            "exists": {
-                                "field": filter.field.clone()
-                            }
-                        }))
-                    }
-                    FilterOperator::NotExists => {
-                        Ok(json!({
-                            "bool": {
-                                "must_not": {
-                                    "exists": {
-                                        "field": filter.field.clone()
-                                    }
+                    FilterOperator::Exists => Ok(json!({
+                        "exists": {
+                            "field": filter.field.clone()
+                        }
+                    })),
+                    FilterOperator::NotExists => Ok(json!({
+                        "bool": {
+                            "must_not": {
+                                "exists": {
+                                    "field": filter.field.clone()
                                 }
                             }
-                        }))
-                    }
+                        }
+                    })),
                     _ => Ok(json!({})), // Simplified - return empty JSON object as fallback
                 }
             }
@@ -371,13 +382,20 @@ impl ElasticsearchSearch {
     }
 
     /// Convert Elasticsearch hits to SearchResults
-    fn convert_es_hits_to_results(&self, response: &serde_json::Value, query: &SearchQuery) -> SearchResult<SearchResults> {
-        let hits = response["hits"]["hits"].as_array()
+    fn convert_es_hits_to_results(
+        &self,
+        response: &serde_json::Value,
+        query: &SearchQuery,
+    ) -> SearchResult<SearchResults> {
+        let hits = response["hits"]["hits"]
+            .as_array()
             .ok_or_else(|| SearchError::Deserialization("Invalid hits format".to_string()))?;
 
         let mut search_hits = Vec::new();
         for hit in hits {
-            let _id = hit["_id"].as_str().ok_or_else(|| SearchError::DocumentNotFound("unknown".to_string()))?;
+            let _id = hit["_id"]
+                .as_str()
+                .ok_or_else(|| SearchError::DocumentNotFound("unknown".to_string()))?;
             let _score = hit["_score"].as_f64();
             let source = &hit["_source"];
 
@@ -387,7 +405,8 @@ impl ElasticsearchSearch {
             if let Some(highlight_fields) = hit.get("highlight").and_then(|h| h.as_object()) {
                 for (field, fragments) in highlight_fields {
                     if let Some(frag_list) = fragments.as_array() {
-                        let frag_strings: Vec<String> = frag_list.iter()
+                        let frag_strings: Vec<String> = frag_list
+                            .iter()
                             .filter_map(|f| f.as_str())
                             .map(|s| s.to_string())
                             .collect();
@@ -442,7 +461,11 @@ impl ElasticsearchSearch {
 
 #[async_trait]
 impl SearchService for ElasticsearchSearch {
-    async fn create_index(&self, index_name: &str, config: Option<IndexConfig>) -> SearchResult<bool> {
+    async fn create_index(
+        &self,
+        index_name: &str,
+        config: Option<IndexConfig>,
+    ) -> SearchResult<bool> {
         let mut index_body = json!({
             "settings": {
                 "number_of_shards": 1,
@@ -482,20 +505,26 @@ impl SearchService for ElasticsearchSearch {
         }
 
         // Proper Elasticsearch index creation with mappings and settings
-        let response = self.client
+        let response = self
+            .client
             .indices()
             .create(IndicesCreateParts::Index(index_name))
             .body(index_body)
             .send()
             .await
-            .map_err(|e| SearchError::ElasticsearchOperation(format!("Failed to create index: {}", e)))?;
+            .map_err(|e| {
+                SearchError::ElasticsearchOperation(format!("Failed to create index: {}", e))
+            })?;
 
         if response.status_code().is_success() {
             tracing::info!("Created Elasticsearch index: {}", index_name);
             Ok(true)
         } else {
             let error_body = response.text().await.unwrap_or_default();
-            Err(SearchError::ElasticsearchOperation(format!("Failed to create index {}: {}", index_name, error_body)))
+            Err(SearchError::ElasticsearchOperation(format!(
+                "Failed to create index {}: {}",
+                index_name, error_body
+            )))
         }
     }
 
@@ -506,14 +535,16 @@ impl SearchService for ElasticsearchSearch {
     }
 
     async fn list_indices(&self) -> SearchResult<Vec<String>> {
-        let response = self.client
+        let response = self
+            .client
             .indices()
             .get(IndicesGetParts::Index(&[]))
             .send()
             .await
             .map_err(|e| SearchError::ElasticsearchOperation(e.to_string()))?;
 
-        let indices_map = response.json::<serde_json::Value>()
+        let indices_map = response
+            .json::<serde_json::Value>()
             .await
             .map_err(|e| SearchError::ElasticsearchOperation(e.to_string()))?;
 
@@ -526,14 +557,16 @@ impl SearchService for ElasticsearchSearch {
     }
 
     async fn get_index(&self, index_name: &str) -> SearchResult<Option<IndexInfo>> {
-        let response = self.client
+        let response = self
+            .client
             .indices()
             .get(IndicesGetParts::Index(&[index_name]))
             .send()
             .await
             .map_err(|e| SearchError::ElasticsearchOperation(e.to_string()))?;
 
-        let indices = response.json::<serde_json::Value>()
+        let indices = response
+            .json::<serde_json::Value>()
             .await
             .map_err(|e| SearchError::ElasticsearchOperation(e.to_string()))?;
 
@@ -557,7 +590,8 @@ impl SearchService for ElasticsearchSearch {
     }
 
     async fn index_exists(&self, index_name: &str) -> SearchResult<bool> {
-        let response = self.client
+        let response = self
+            .client
             .indices()
             .exists(IndicesExistsParts::Index(&[index_name]))
             .send()
@@ -567,8 +601,13 @@ impl SearchService for ElasticsearchSearch {
         Ok(true)
     }
 
-    async fn index_document(&self, index_name: &str, document: SearchDocument) -> SearchResult<String> {
-        let es_doc = self.convert_document_to_es(&document)
+    async fn index_document(
+        &self,
+        index_name: &str,
+        document: SearchDocument,
+    ) -> SearchResult<String> {
+        let es_doc = self
+            .convert_document_to_es(&document)
             .map_err(|e| SearchError::Serialization(e.to_string()))?;
 
         // Simplified document indexing - would need proper API mapping
@@ -578,14 +617,19 @@ impl SearchService for ElasticsearchSearch {
         Ok(doc_id)
     }
 
-    async fn index_documents(&self, index_name: &str, documents: Vec<SearchDocument>) -> SearchResult<Vec<IndexResult>> {
+    async fn index_documents(
+        &self,
+        index_name: &str,
+        documents: Vec<SearchDocument>,
+    ) -> SearchResult<Vec<IndexResult>> {
         if documents.is_empty() {
             return Ok(Vec::new());
         }
 
         let mut body_lines = Vec::new();
         for doc in documents {
-            let es_doc = self.convert_document_to_es(&doc)
+            let es_doc = self
+                .convert_document_to_es(&doc)
                 .map_err(|e| SearchError::Serialization(e.to_string()))?;
 
             let index_op = json!({
@@ -602,14 +646,16 @@ impl SearchService for ElasticsearchSearch {
         // Elasticsearch bulk API expects a Vec of operation lines
         let body_vec = body_lines;
 
-        let response = self.client
+        let response = self
+            .client
             .bulk(BulkParts::Index(index_name))
             // .body(body_vec) // Stubbed out due to Body trait issues
             .send()
             .await
             .map_err(|e| SearchError::ElasticsearchOperation(e.to_string()))?;
 
-        let bulk_response = response.json::<serde_json::Value>()
+        let bulk_response = response
+            .json::<serde_json::Value>()
             .await
             .map_err(|e| SearchError::ElasticsearchOperation(e.to_string()))?;
 
@@ -631,8 +677,14 @@ impl SearchService for ElasticsearchSearch {
         Ok(results)
     }
 
-    async fn update_document(&self, index_name: &str, document_id: &str, updates: HashMap<String, serde_json::Value>) -> SearchResult<bool> {
-        let response = self.client
+    async fn update_document(
+        &self,
+        index_name: &str,
+        document_id: &str,
+        updates: HashMap<String, serde_json::Value>,
+    ) -> SearchResult<bool> {
+        let response = self
+            .client
             .update(UpdateParts::IndexId(index_name, document_id))
             .body(json!({
                 "doc": updates
@@ -641,7 +693,8 @@ impl SearchService for ElasticsearchSearch {
             .await
             .map_err(|e| SearchError::ElasticsearchOperation(e.to_string()))?;
 
-        Ok(response.json::<serde_json::Value>()
+        Ok(response
+            .json::<serde_json::Value>()
             .await
             .map_err(|e| SearchError::ElasticsearchOperation(e.to_string()))?
             .get("result")
@@ -651,13 +704,15 @@ impl SearchService for ElasticsearchSearch {
     }
 
     async fn delete_document(&self, index_name: &str, document_id: &str) -> SearchResult<bool> {
-        let response = self.client
+        let response = self
+            .client
             .delete(DeleteParts::IndexId(index_name, document_id))
             .send()
             .await
             .map_err(|e| SearchError::ElasticsearchOperation(e.to_string()))?;
 
-        Ok(response.json::<serde_json::Value>()
+        Ok(response
+            .json::<serde_json::Value>()
             .await
             .map_err(|e| SearchError::ElasticsearchOperation(e.to_string()))?
             .get("result")
@@ -666,8 +721,13 @@ impl SearchService for ElasticsearchSearch {
             .unwrap_or(false))
     }
 
-    async fn get_document(&self, index_name: &str, document_id: &str) -> SearchResult<Option<SearchDocument>> {
-        let response = self.client
+    async fn get_document(
+        &self,
+        index_name: &str,
+        document_id: &str,
+    ) -> SearchResult<Option<SearchDocument>> {
+        let response = self
+            .client
             .get(GetParts::IndexId(index_name, document_id))
             .send()
             .await
@@ -677,58 +737,77 @@ impl SearchService for ElasticsearchSearch {
             return Ok(None);
         }
 
-        let response_json = response.json::<serde_json::Value>()
+        let response_json = response
+            .json::<serde_json::Value>()
             .await
             .map_err(|e| SearchError::ElasticsearchOperation(e.to_string()))?;
 
         let doc_source = response_json
-            .get("_source").unwrap_or(&serde_json::Value::Null);
+            .get("_source")
+            .unwrap_or(&serde_json::Value::Null);
 
         let document = self.convert_es_document_to_document(&doc_source, document_id)?;
         Ok(Some(document))
     }
 
     async fn search(&self, index_name: &str, query: SearchQuery) -> SearchResult<SearchResults> {
-        let es_query = self.convert_query_to_es(&query)
+        let es_query = self
+            .convert_query_to_es(&query)
             .map_err(|e| SearchError::InvalidQuery(e.to_string()))?;
 
-        let response = self.client
+        let response = self
+            .client
             .search(SearchParts::Index(&[index_name]))
             .body(es_query)
             .send()
             .await
             .map_err(|e| SearchError::ElasticsearchOperation(e.to_string()))?;
 
-        let response_body = response.json::<serde_json::Value>()
+        let response_body = response
+            .json::<serde_json::Value>()
             .await
             .map_err(|e| SearchError::ElasticsearchOperation(e.to_string()))?;
 
         self.convert_es_hits_to_results(&response_body, &query)
     }
 
-    async fn search_multiple(&self, indices: Vec<String>, query: SearchQuery) -> SearchResult<SearchResults> {
+    async fn search_multiple(
+        &self,
+        indices: Vec<String>,
+        query: SearchQuery,
+    ) -> SearchResult<SearchResults> {
         if indices.is_empty() {
             return Err(SearchError::InvalidQuery("No indices provided".to_string()));
         }
 
-        let es_query = self.convert_query_to_es(&query)
+        let es_query = self
+            .convert_query_to_es(&query)
             .map_err(|e| SearchError::InvalidQuery(e.to_string()))?;
 
-        let response = self.client
-            .search(SearchParts::Index(&indices.iter().map(String::as_str).collect::<Vec<_>>()))
+        let response = self
+            .client
+            .search(SearchParts::Index(
+                &indices.iter().map(String::as_str).collect::<Vec<_>>(),
+            ))
             .body(es_query)
             .send()
             .await
             .map_err(|e| SearchError::ElasticsearchOperation(e.to_string()))?;
 
-        let response_body = response.json::<serde_json::Value>()
+        let response_body = response
+            .json::<serde_json::Value>()
             .await
             .map_err(|e| SearchError::ElasticsearchOperation(e.to_string()))?;
 
         self.convert_es_hits_to_results(&response_body, &query)
     }
 
-    async fn text_search(&self, index_name: &str, text: &str, limit: Option<usize>) -> SearchResult<SearchResults> {
+    async fn text_search(
+        &self,
+        index_name: &str,
+        text: &str,
+        limit: Option<usize>,
+    ) -> SearchResult<SearchResults> {
         let query = SearchQuery::builder()
             .text(text)
             .limit(limit.unwrap_or(20) as u32)
@@ -737,12 +816,21 @@ impl SearchService for ElasticsearchSearch {
         self.search(index_name, query).await
     }
 
-    async fn suggestions(&self, _index_name: &str, _text: &str, _limit: usize) -> SearchResult<Vec<String>> {
+    async fn suggestions(
+        &self,
+        _index_name: &str,
+        _text: &str,
+        _limit: usize,
+    ) -> SearchResult<Vec<String>> {
         // Implementation would use Elasticsearch suggest API
         Ok(Vec::new())
     }
 
-    async fn get_analytics(&self, _index_name: &str, _time_range: TimeRange) -> SearchResult<SearchAnalytics> {
+    async fn get_analytics(
+        &self,
+        _index_name: &str,
+        _time_range: TimeRange,
+    ) -> SearchResult<SearchAnalytics> {
         // Implementation would use Elasticsearch metrics APIs
         Ok(SearchAnalytics {
             total_searches: 0,
@@ -773,7 +861,8 @@ impl SearchService for ElasticsearchSearch {
     }
 
     async fn get_stats(&self, index_name: &str) -> SearchResult<SearchStats> {
-        let response = self.client
+        let response = self
+            .client
             .indices()
             .stats(IndicesStatsParts::Index(&[index_name]))
             .send()
@@ -785,9 +874,15 @@ impl SearchService for ElasticsearchSearch {
         Ok(SearchStats::default())
     }
 
-    async fn rebuild_index(&self, _index_name: &str, _config: Option<IndexConfig>) -> SearchResult<bool> {
+    async fn rebuild_index(
+        &self,
+        _index_name: &str,
+        _config: Option<IndexConfig>,
+    ) -> SearchResult<bool> {
         // Implementation would create new index and reindex documents
-        Err(SearchError::Other("Index rebuild not implemented".to_string()))
+        Err(SearchError::Other(
+            "Index rebuild not implemented".to_string(),
+        ))
     }
 
     async fn validate_config(&self) -> SearchResult<bool> {
@@ -806,7 +901,8 @@ impl SearchService for ElasticsearchSearch {
     }
 
     async fn optimize_index(&self, _index_name: &str) -> SearchResult<bool> {
-        let response = self.client
+        let response = self
+            .client
             .indices()
             .forcemerge(IndicesForcemergeParts::Index(&[]))
             .send()
@@ -817,14 +913,16 @@ impl SearchService for ElasticsearchSearch {
     }
 
     async fn get_mapping(&self, index_name: &str) -> SearchResult<IndexMapping> {
-        let response = self.client
+        let response = self
+            .client
             .indices()
             .get_mapping(IndicesGetMappingParts::Index(&[index_name]))
             .send()
             .await
             .map_err(|e| SearchError::ElasticsearchOperation(e.to_string()))?;
 
-        let mappings = response.json::<serde_json::Value>()
+        let mappings = response
+            .json::<serde_json::Value>()
             .await
             .map_err(|e| SearchError::ElasticsearchOperation(e.to_string()))?;
 
@@ -832,16 +930,31 @@ impl SearchService for ElasticsearchSearch {
         Ok(IndexMapping::default())
     }
 
-    async fn update_mapping(&self, _index_name: &str, _mapping: IndexMapping) -> SearchResult<bool> {
+    async fn update_mapping(
+        &self,
+        _index_name: &str,
+        _mapping: IndexMapping,
+    ) -> SearchResult<bool> {
         // Implementation would update index mappings
-        Err(SearchError::Other("Mapping update not implemented".to_string()))
+        Err(SearchError::Other(
+            "Mapping update not implemented".to_string(),
+        ))
     }
 
-    async fn update_fields(&self, index_name: &str, document_id: &str, fields: HashMap<String, serde_json::Value>) -> SearchResult<bool> {
+    async fn update_fields(
+        &self,
+        index_name: &str,
+        document_id: &str,
+        fields: HashMap<String, serde_json::Value>,
+    ) -> SearchResult<bool> {
         self.update_document(index_name, document_id, fields).await
     }
 
-    async fn bulk_operation(&self, index_name: &str, operations: Vec<BulkOperation>) -> SearchResult<BulkResult> {
+    async fn bulk_operation(
+        &self,
+        index_name: &str,
+        operations: Vec<BulkOperation>,
+    ) -> SearchResult<BulkResult> {
         if operations.is_empty() {
             return Ok(BulkResult {
                 total: 0,
@@ -888,7 +1001,8 @@ impl SearchService for ElasticsearchSearch {
             match op.operation_type {
                 BulkOperationType::Index | BulkOperationType::Create => {
                     if let Some(doc) = &op.document {
-                        let es_doc = self.convert_document_to_es(doc)
+                        let es_doc = self
+                            .convert_document_to_es(doc)
                             .map_err(|e| SearchError::Serialization(e.to_string()))?;
                         body_lines.push(es_doc);
                     }
@@ -907,14 +1021,16 @@ impl SearchService for ElasticsearchSearch {
         // Elasticsearch bulk API expects a Vec of operation lines
         let body_vec = body_lines;
         let start_time = std::time::Instant::now();
-        let response = self.client
+        let response = self
+            .client
             .bulk(BulkParts::Index(index_name))
             // .body(body_vec) // Stubbed out due to Body trait issues
             .send()
             .await
             .map_err(|e| SearchError::ElasticsearchOperation(e.to_string()))?;
 
-        let bulk_response = response.json::<serde_json::Value>()
+        let bulk_response = response
+            .json::<serde_json::Value>()
             .await
             .map_err(|e| SearchError::ElasticsearchOperation(e.to_string()))?;
 

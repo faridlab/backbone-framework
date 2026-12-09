@@ -106,12 +106,7 @@ pub enum Resource {
 impl Resource {
     /// Every resource.
     pub fn all() -> Vec<Self> {
-        vec![
-            Self::User,
-            Self::Role,
-            Self::Permission,
-            Self::Settings,
-        ]
+        vec![Self::User, Self::Role, Self::Permission, Self::Settings]
     }
 }
 
@@ -143,12 +138,7 @@ pub enum Role {
 impl Role {
     /// The names of every standard role.
     pub fn all() -> Vec<&'static str> {
-        vec![
-            "super_admin",
-            "admin",
-            "user",
-            "guest",
-        ]
+        vec!["super_admin", "admin", "user", "guest"]
     }
 
     /// The role's name.

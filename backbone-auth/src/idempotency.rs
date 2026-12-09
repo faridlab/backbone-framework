@@ -28,7 +28,7 @@ use axum::{
 };
 use sqlx::PgPool;
 
-use crate::company::{CompanyVerifier, CompanyContext};
+use crate::company::{CompanyContext, CompanyVerifier};
 
 /// Max response body size to capture+replay (64 KiB). Larger 2xx responses pass through uncached —
 /// idempotency matters for mutating writes, whose responses are small (an id / ack).
@@ -71,11 +71,18 @@ pub async fn idempotency_middleware(
     next: Next,
 ) -> Response {
     // Only mutating methods opt in.
-    if !matches!(*req.method(), Method::POST | Method::PUT | Method::PATCH | Method::DELETE) {
+    if !matches!(
+        *req.method(),
+        Method::POST | Method::PUT | Method::PATCH | Method::DELETE
+    ) {
         return next.run(req).await;
     }
     // Only when the client sent a key.
-    let key = match req.headers().get("idempotency-key").and_then(|v| v.to_str().ok()) {
+    let key = match req
+        .headers()
+        .get("idempotency-key")
+        .and_then(|v| v.to_str().ok())
+    {
         Some(k) => k.to_string(),
         None => return next.run(req).await,
     };
@@ -90,7 +97,10 @@ pub async fn idempotency_middleware(
         let mut replay = Response::new(Body::from(body));
         *replay.status_mut() = StatusCode::from_u16(code).unwrap_or(StatusCode::OK);
         let headers = replay.headers_mut();
-        headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
+        headers.insert(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("application/json"),
+        );
         headers.insert("idempotent-replay", HeaderValue::from_static("true"));
         return replay;
     }
@@ -114,7 +124,10 @@ fn company_from_request(verifier: &CompanyVerifier, req: &Request) -> Option<Com
         .headers()
         .get(header::AUTHORIZATION)
         .and_then(|h| h.to_str().ok())
-        .and_then(|raw| raw.strip_prefix("Bearer ").or_else(|| raw.strip_prefix("bearer ")))?;
+        .and_then(|raw| {
+            raw.strip_prefix("Bearer ")
+                .or_else(|| raw.strip_prefix("bearer "))
+        })?;
     verifier.verify(token)
 }
 

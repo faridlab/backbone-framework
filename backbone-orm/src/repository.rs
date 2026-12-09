@@ -1,15 +1,15 @@
 //! Repository implementations for PostgreSQL with comprehensive CRUD operations
 
 use async_trait::async_trait;
-use sqlx::{PgPool, FromRow, postgres::PgRow, Postgres};
+use chrono::NaiveDateTime;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use chrono::NaiveDateTime;
+use sqlx::{postgres::PgRow, FromRow, PgPool, Postgres};
 use std::collections::{HashMap, HashSet};
 
-use crate::qualify_relation_table;
-use crate::filter::{parse_filters as parse_query_filter};
+use crate::filter::parse_filters as parse_query_filter;
 use crate::filter::SortDirection as FilterSortDirection;
+use crate::qualify_relation_table;
 use sqlx::Row as _;
 
 /// Generic entity trait that all repository entities must implement
@@ -18,16 +18,24 @@ pub trait Entity {
     fn id(&self) -> Option<&str>;
 
     /// Get the table name for this entity
-    fn table_name() -> &'static str where Self: Sized;
+    fn table_name() -> &'static str
+    where
+        Self: Sized;
 
     /// Check if entity is soft deleted
-    fn is_deleted(&self) -> bool { false }
+    fn is_deleted(&self) -> bool {
+        false
+    }
 
     /// Get creation timestamp
-    fn created_at(&self) -> Option<NaiveDateTime> { None }
+    fn created_at(&self) -> Option<NaiveDateTime> {
+        None
+    }
 
     /// Get update timestamp
-    fn updated_at(&self) -> Option<NaiveDateTime> { None }
+    fn updated_at(&self) -> Option<NaiveDateTime> {
+        None
+    }
 }
 
 /// Pagination parameters
@@ -293,7 +301,9 @@ impl<T: for<'a> FromRow<'a, PgRow> + Send + Unpin> PostgresRepository<T> {
         // database found it out.
         let listed = async {
             // Parse filters from HashMap (no field allow-list by default for backward compatibility)
-            let mut query_filter = self.parse_typed_filters(filters, column_types, None).await?;
+            let mut query_filter = self
+                .parse_typed_filters(filters, column_types, None)
+                .await?;
             if let Some(cond) = base_condition {
                 query_filter.add_base_condition(cond);
             }
@@ -356,8 +366,9 @@ impl<T: for<'a> FromRow<'a, PgRow> + Send + Unpin> PostgresRepository<T> {
     {
         let listed = async {
             // Parse filters with optional field whitelist
-            let mut query_filter =
-                self.parse_typed_filters(filters, column_types, allowed_fields).await?;
+            let mut query_filter = self
+                .parse_typed_filters(filters, column_types, allowed_fields)
+                .await?;
 
             // Set up search fields if provided
             if !search_fields.is_empty() {
@@ -463,8 +474,7 @@ impl<T: for<'a> FromRow<'a, PgRow> + Send + Unpin> PostgresRepository<T> {
         query_filter: crate::QueryFilter,
     ) -> anyhow::Result<PaginatedResult<T>> {
         let limit = pagination.limit() as i64;
-        let backwards =
-            query_filter.cursor_before.is_some() && query_filter.cursor_after.is_none();
+        let backwards = query_filter.cursor_before.is_some() && query_filter.cursor_after.is_none();
         let cursor_walk = query_filter.cursor_after.is_some() || backwards;
 
         let (mut where_clause, mut filter_params) = query_filter.build_where_clause();
@@ -541,16 +551,26 @@ impl<T: for<'a> FromRow<'a, PgRow> + Send + Unpin> PostgresRepository<T> {
         // counted all the same: the count is cheap there and the estimate is
         // at its least reliable, so "about 12" never stands in for 10.
         let (total, count_mode) = if query_filter.estimate_total {
-            let estimate = self.estimate_filtered_rows(&where_clause, &filter_params).await?;
+            let estimate = self
+                .estimate_filtered_rows(&where_clause, &filter_params)
+                .await?;
             if estimate <= EXACT_COUNT_BELOW {
-                (self.count_filtered_rows(&where_clause, &filter_params).await?, "exact")
+                (
+                    self.count_filtered_rows(&where_clause, &filter_params)
+                        .await?,
+                    "exact",
+                )
             } else {
                 (estimate, "estimate")
             }
         } else if cursor_walk {
             (0u64, "none")
         } else {
-            (self.count_filtered_rows(&where_clause, &filter_params).await?, "exact")
+            (
+                self.count_filtered_rows(&where_clause, &filter_params)
+                    .await?,
+                "exact",
+            )
         };
 
         // The page: limit+1 rows so has_more is known without a count. The
@@ -615,7 +635,8 @@ impl<T: for<'a> FromRow<'a, PgRow> + Send + Unpin> PostgresRepository<T> {
             None
         };
         let prev_cursor = if !page.is_empty() && deterministic {
-            page.first().and_then(|r| self.row_cursor(r, &boundary_sorts, &boundary_casts))
+            page.first()
+                .and_then(|r| self.row_cursor(r, &boundary_sorts, &boundary_casts))
         } else {
             None
         };
@@ -644,8 +665,10 @@ impl<T: for<'a> FromRow<'a, PgRow> + Send + Unpin> PostgresRepository<T> {
         for param in filter_params {
             count_query_builder = count_query_builder.bind(param);
         }
-        Ok(crate::company_scope::fetch_one_scalar_scoped(&self.pool, count_query_builder).await?
-            as u64)
+        Ok(
+            crate::company_scope::fetch_one_scalar_scoped(&self.pool, count_query_builder).await?
+                as u64,
+        )
     }
 
     async fn estimate_filtered_rows(
@@ -653,7 +676,10 @@ impl<T: for<'a> FromRow<'a, PgRow> + Send + Unpin> PostgresRepository<T> {
         where_clause: &str,
         filter_params: &[String],
     ) -> anyhow::Result<u64> {
-        let explain = format!("EXPLAIN (FORMAT JSON) SELECT 1 FROM {}{}", self.table_name, where_clause);
+        let explain = format!(
+            "EXPLAIN (FORMAT JSON) SELECT 1 FROM {}{}",
+            self.table_name, where_clause
+        );
         let mut builder = sqlx::query_scalar::<_, serde_json::Value>(&explain);
         for param in filter_params {
             builder = builder.bind(param);
@@ -858,7 +884,10 @@ pub(crate) fn insert_statement<T: Serialize>(
     if insert_columns.is_empty() {
         // Nothing supplied at all: let every column take its default rather than emitting
         // `INSERT INTO t () SELECT`, which is not valid SQL.
-        return Ok((format!("INSERT INTO {table} DEFAULT VALUES RETURNING *"), None));
+        return Ok((
+            format!("INSERT INTO {table} DEFAULT VALUES RETURNING *"),
+            None,
+        ));
     }
     let columns = insert_columns.join(", ");
     let query = format!(
@@ -921,7 +950,11 @@ pub(crate) fn order_by_sql(sorts: &[(String, FilterSortDirection)], backwards: b
     let parts: Vec<String> = sorts
         .iter()
         .map(|(f, d)| {
-            let dir = if (*d == FilterSortDirection::Desc) != backwards { "DESC" } else { "ASC" };
+            let dir = if (*d == FilterSortDirection::Desc) != backwards {
+                "DESC"
+            } else {
+                "ASC"
+            };
             format!("{} {}", f, dir)
         })
         .collect();
@@ -1105,11 +1138,8 @@ where
 
     async fn delete(&self, id: &str) -> anyhow::Result<bool> {
         let query = format!("DELETE FROM {} WHERE id = $1::uuid", self.table_name);
-        let result = crate::company_scope::execute_scoped(
-            &self.pool,
-            sqlx::query(&query).bind(id),
-        )
-        .await?;
+        let result =
+            crate::company_scope::execute_scoped(&self.pool, sqlx::query(&query).bind(id)).await?;
         Ok(result.rows_affected() > 0)
     }
 
@@ -1124,7 +1154,10 @@ where
     }
 
     async fn exists(&self, id: &str) -> anyhow::Result<bool> {
-        let query = format!("SELECT 1 FROM {} WHERE id = $1::uuid LIMIT 1", self.table_name);
+        let query = format!(
+            "SELECT 1 FROM {} WHERE id = $1::uuid LIMIT 1",
+            self.table_name
+        );
         let result = crate::company_scope::fetch_optional_scalar_scoped(
             &self.pool,
             sqlx::query_scalar::<_, i32>(&query).bind(id),
@@ -1134,11 +1167,7 @@ where
     }
 
     async fn execute_query(&self, query: &str) -> anyhow::Result<u64> {
-        let result = crate::company_scope::execute_scoped(
-            &self.pool,
-            sqlx::query(query),
-        )
-        .await?;
+        let result = crate::company_scope::execute_scoped(&self.pool, sqlx::query(query)).await?;
         Ok(result.rows_affected())
     }
 }
@@ -1255,10 +1284,23 @@ fn is_numeric_pg_type(pg_type: &str) -> bool {
     let t = t.split('(').next().unwrap_or(&t).trim();
     matches!(
         t,
-        "numeric" | "decimal" | "money"
-            | "smallint" | "int2" | "integer" | "int" | "int4" | "bigint" | "int8"
-            | "real" | "float4" | "double precision" | "float8"
-            | "smallserial" | "serial" | "bigserial"
+        "numeric"
+            | "decimal"
+            | "money"
+            | "smallint"
+            | "int2"
+            | "integer"
+            | "int"
+            | "int4"
+            | "bigint"
+            | "int8"
+            | "real"
+            | "float4"
+            | "double precision"
+            | "float8"
+            | "smallserial"
+            | "serial"
+            | "bigserial"
     )
 }
 
@@ -1304,7 +1346,9 @@ fn resolve_column<'a>(
         .get_key_value(name)
         .map(|(k, v)| (k.as_str(), v.as_str()))
         .ok_or_else(|| {
-            AggregateFieldError(format!("unknown field `{name}` — not a column of this entity"))
+            AggregateFieldError(format!(
+                "unknown field `{name}` — not a column of this entity"
+            ))
         })
 }
 
@@ -1388,7 +1432,9 @@ impl<T: for<'a> FromRow<'a, PgRow> + Send + Unpin> PostgresRepository<T> {
         column_types: &HashMap<String, String>,
         search_fields: &[&str],
     ) -> anyhow::Result<AggregateResult> {
-        let mut query_filter = self.parse_typed_filters(filters, column_types, None).await?;
+        let mut query_filter = self
+            .parse_typed_filters(filters, column_types, None)
+            .await?;
         if let Some(cond) = base_condition {
             query_filter.add_base_condition(cond);
         }
@@ -1426,8 +1472,16 @@ impl<T: for<'a> FromRow<'a, PgRow> + Send + Unpin> PostgresRepository<T> {
             value_keys.push(key);
         }
 
-        let group_limit = if spec.group_limit == 0 { DEFAULT_GROUP_LIMIT } else { spec.group_limit };
-        let reductions = if selects.is_empty() { String::new() } else { format!(", {}", selects.join(", ")) };
+        let group_limit = if spec.group_limit == 0 {
+            DEFAULT_GROUP_LIMIT
+        } else {
+            spec.group_limit
+        };
+        let reductions = if selects.is_empty() {
+            String::new()
+        } else {
+            format!(", {}", selects.join(", "))
+        };
 
         // The group's label: when the caller names one (group_label) and the
         // group column is a relation FK of THIS entity, LEFT JOIN the
@@ -1436,11 +1490,9 @@ impl<T: for<'a> FromRow<'a, PgRow> + Send + Unpin> PostgresRepository<T> {
         // hydrate otherwise.
         let mut label_select = String::new();
         let mut label_join = String::new();
-        if let (Some(field), Some(label_field), Some((rel_table, base_fk))) = (
-            &spec.group_by,
-            &spec.label_field,
-            &spec.label_relation,
-        ) {
+        if let (Some(field), Some(label_field), Some((rel_table, base_fk))) =
+            (&spec.group_by, &spec.label_field, &spec.label_relation)
+        {
             let _ = field;
             let qualified = qualify_relation_table(&self.table_name, rel_table);
             let rel_columns = catalog_columns(&self.pool, &qualified).await?;
@@ -1499,11 +1551,22 @@ impl<T: for<'a> FromRow<'a, PgRow> + Send + Unpin> PostgresRepository<T> {
             use sqlx::Row as _;
             let mut values = HashMap::with_capacity(value_keys.len());
             for key in &value_keys {
-                values.insert(key.clone(), row.try_get::<Option<String>, _>(key.as_str()).ok().flatten());
+                values.insert(
+                    key.clone(),
+                    row.try_get::<Option<String>, _>(key.as_str())
+                        .ok()
+                        .flatten(),
+                );
             }
             AggregateGroup {
-                key: row.try_get::<Option<String>, _>("__group_key").ok().flatten(),
-                label: row.try_get::<Option<String>, _>("__group_label").ok().flatten(),
+                key: row
+                    .try_get::<Option<String>, _>("__group_key")
+                    .ok()
+                    .flatten(),
+                label: row
+                    .try_get::<Option<String>, _>("__group_label")
+                    .ok()
+                    .flatten(),
                 count: row.try_get::<i64, _>("__count").unwrap_or(0).max(0) as u64,
                 values,
             }
@@ -1534,7 +1597,11 @@ impl<T: for<'a> FromRow<'a, PgRow> + Send + Unpin> PostgresRepository<T> {
             values: value_keys.iter().map(|k| (k.clone(), None)).collect(),
         });
 
-        Ok(AggregateResult { groups, total, truncated })
+        Ok(AggregateResult {
+            groups,
+            total,
+            truncated,
+        })
     }
 }
 
@@ -1586,7 +1653,10 @@ mod aggregate_field_tests {
     fn returns_the_declared_key_not_the_callers_string() {
         let cols = columns();
         let (name, _) = resolve_column("total", &cols).unwrap();
-        assert!(std::ptr::eq(name, cols.get_key_value("total").unwrap().0.as_str()));
+        assert!(std::ptr::eq(
+            name,
+            cols.get_key_value("total").unwrap().0.as_str()
+        ));
     }
 
     #[test]
@@ -1600,10 +1670,24 @@ mod aggregate_field_tests {
 
     #[test]
     fn recognises_the_numeric_postgres_types() {
-        for t in ["numeric", "NUMERIC(14,2)", "integer", "bigint", "double precision", "money"] {
+        for t in [
+            "numeric",
+            "NUMERIC(14,2)",
+            "integer",
+            "bigint",
+            "double precision",
+            "money",
+        ] {
             assert!(is_numeric_pg_type(t), "{t} should count as numeric");
         }
-        for t in ["text", "uuid", "timestamptz", "boolean", "jsonb", "USER-DEFINED"] {
+        for t in [
+            "text",
+            "uuid",
+            "timestamptz",
+            "boolean",
+            "jsonb",
+            "USER-DEFINED",
+        ] {
             assert!(!is_numeric_pg_type(t), "{t} must not accept a SUM");
         }
     }
@@ -1634,7 +1718,16 @@ mod filter_cast_tests {
 
     #[test]
     fn text_like_and_composite_columns_keep_the_text_bind() {
-        for t in ["text", "character varying", "character", "jsonb", "json", "bytea", "text[]", "uuid[]"] {
+        for t in [
+            "text",
+            "character varying",
+            "character",
+            "jsonb",
+            "json",
+            "bytea",
+            "text[]",
+            "uuid[]",
+        ] {
             assert_eq!(filter_cast_for(t, "b"), None, "{t}");
         }
         // A domain or composite is not an enum, even though both are user-defined.
@@ -1644,7 +1737,10 @@ mod filter_cast_tests {
 
     #[test]
     fn an_enum_casts_to_its_catalog_name() {
-        assert_eq!(filter_cast_for("approval_status", "e").as_deref(), Some("approval_status"));
+        assert_eq!(
+            filter_cast_for("approval_status", "e").as_deref(),
+            Some("approval_status")
+        );
         assert_eq!(
             filter_cast_for("recruitment.stage_kind", "e").as_deref(),
             Some("recruitment.stage_kind")
@@ -1653,8 +1749,10 @@ mod filter_cast_tests {
 
     #[test]
     fn a_generated_hint_wins_over_the_catalog_for_its_column() {
-        let hints: HashMap<String, String> =
-            [("id", "uuid"), ("status", "approval_status")].iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        let hints: HashMap<String, String> = [("id", "uuid"), ("status", "approval_status")]
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
         let catalog: HashMap<String, String> = [
             ("id", "uuid"),
             ("status", "approvals.approval_status"),
@@ -1676,10 +1774,14 @@ mod filter_cast_tests {
 
     #[test]
     fn a_hint_for_another_type_still_decides_its_column() {
-        let hints: HashMap<String, String> =
-            [("amount", "numeric")].iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
-        let catalog: HashMap<String, String> =
-            [("amount", "real")].iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        let hints: HashMap<String, String> = [("amount", "numeric")]
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
+        let catalog: HashMap<String, String> = [("amount", "real")]
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
         assert_eq!(merge_filter_casts(&hints, catalog)["amount"], "numeric");
     }
 
@@ -1690,9 +1792,13 @@ mod filter_cast_tests {
             .map(|(k, v)| (k.to_string(), v.to_string()))
             .collect();
         let needs = |pairs: &[(&str, &str)]| {
-            let f: HashMap<String, String> =
-                pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
-            parse_query_filter(&f, &hints, None).unwrap().needs_catalog_types()
+            let f: HashMap<String, String> = pairs
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect();
+            parse_query_filter(&f, &hints, None)
+                .unwrap()
+                .needs_catalog_types()
         };
         assert!(needs(&[("status[in]", "done,skipped")]));
         assert!(needs(&[("status[eq]", "done")]));
@@ -1706,20 +1812,36 @@ mod filter_cast_tests {
             cast_suffix("USER-DEFINED", "task_status", "lifecycle").as_deref(),
             Some("lifecycle.task_status")
         );
-        assert_eq!(cast_suffix("USER-DEFINED", "mood", "public").as_deref(), Some("mood"));
-        assert_eq!(cast_suffix("uuid", "uuid", "pg_catalog").as_deref(), Some("uuid"));
+        assert_eq!(
+            cast_suffix("USER-DEFINED", "mood", "public").as_deref(),
+            Some("mood")
+        );
+        assert_eq!(
+            cast_suffix("uuid", "uuid", "pg_catalog").as_deref(),
+            Some("uuid")
+        );
     }
 
     #[test]
     fn only_a_filter_with_an_uncast_comparison_reads_the_catalog() {
-        let hints: HashMap<String, String> =
-            [("id", "uuid")].iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        let hints: HashMap<String, String> = [("id", "uuid")]
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
         let parse = |pairs: &[(&str, &str)]| {
-            let f: HashMap<String, String> =
-                pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
-            parse_query_filter(&f, &hints, None).unwrap().has_uncast_value_conditions()
+            let f: HashMap<String, String> = pairs
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect();
+            parse_query_filter(&f, &hints, None)
+                .unwrap()
+                .has_uncast_value_conditions()
         };
-        assert!(!parse(&[("id[in]", "a,b"), ("name[contain]", "x"), ("limit", "5")]));
+        assert!(!parse(&[
+            ("id[in]", "a,b"),
+            ("name[contain]", "x"),
+            ("limit", "5")
+        ]));
         assert!(!parse(&[("deleted_by[isnull]", "1")]));
         assert!(parse(&[("folded[eq]", "false")]));
         assert!(parse(&[("folded", "false")]));
@@ -1792,13 +1914,19 @@ mod total_order_tests {
 
     #[test]
     fn no_sort_orders_by_the_key_ascending() {
-        assert_eq!(order_by_sql(&total_order(vec![]), false), " ORDER BY id ASC");
+        assert_eq!(
+            order_by_sql(&total_order(vec![]), false),
+            " ORDER BY id ASC"
+        );
     }
 
     #[test]
     fn a_sort_gets_the_key_as_its_final_tiebreaker() {
         let order = total_order(vec![s("status", Desc), s("name", Asc)]);
-        assert_eq!(order_by_sql(&order, false), " ORDER BY status DESC, name ASC, id ASC");
+        assert_eq!(
+            order_by_sql(&order, false),
+            " ORDER BY status DESC, name ASC, id ASC"
+        );
     }
 
     #[test]
@@ -1812,7 +1940,10 @@ mod total_order_tests {
     #[test]
     fn a_backwards_walk_inverts_every_direction_including_the_key() {
         let order = total_order(vec![s("created_at", Desc)]);
-        assert_eq!(order_by_sql(&order, true), " ORDER BY created_at ASC, id DESC");
+        assert_eq!(
+            order_by_sql(&order, true),
+            " ORDER BY created_at ASC, id DESC"
+        );
     }
 
     #[test]

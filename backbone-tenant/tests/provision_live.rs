@@ -34,18 +34,25 @@ async fn provisions_migrates_and_deprovisions_a_real_tenant() {
     let db = p
         .provision(
             &tenant,
-            &["CREATE TABLE marker (id int primary key, note text)",
-              "INSERT INTO marker (id, note) VALUES (1, 'provisioned')"],
+            &[
+                "CREATE TABLE marker (id int primary key, note text)",
+                "INSERT INTO marker (id, note) VALUES (1, 'provisioned')",
+            ],
         )
         .await
         .expect("provision should succeed");
     assert_eq!(db, "tenant_provtest_bt");
-    assert!(p.exists(&tenant).await.unwrap(), "the tenant database must exist after provisioning");
+    assert!(
+        p.exists(&tenant).await.unwrap(),
+        "the tenant database must exist after provisioning"
+    );
 
     // 2. The migration actually ran in the tenant's OWN database — connect and read the row.
     let tenant_dsn = p.tenant_dsn(&tenant).unwrap();
     {
-        let mut conn = PgConnection::connect(&tenant_dsn).await.expect("connect to tenant db");
+        let mut conn = PgConnection::connect(&tenant_dsn)
+            .await
+            .expect("connect to tenant db");
         let (note,): (String,) = sqlx::query_as("SELECT note FROM marker WHERE id = 1")
             .fetch_one(&mut conn)
             .await
@@ -54,12 +61,20 @@ async fn provisions_migrates_and_deprovisions_a_real_tenant() {
     }
 
     // 3. Idempotent: creating again is a no-op, not an error.
-    p.create_database(&tenant).await.expect("create_database must be idempotent");
+    p.create_database(&tenant)
+        .await
+        .expect("create_database must be idempotent");
 
     // 4. Deprovision: the database is dropped and gone.
-    let dropped = p.deprovision(&tenant).await.expect("deprovision should succeed");
+    let dropped = p
+        .deprovision(&tenant)
+        .await
+        .expect("deprovision should succeed");
     assert!(dropped, "deprovision should report a database was removed");
-    assert!(!p.exists(&tenant).await.unwrap(), "the tenant database must be gone after deprovisioning");
+    assert!(
+        !p.exists(&tenant).await.unwrap(),
+        "the tenant database must be gone after deprovisioning"
+    );
 }
 
 #[tokio::test]
@@ -80,7 +95,9 @@ async fn registry_routes_each_tenant_to_its_own_isolated_database() {
     // Clean slate, then provision both with the same schema.
     for t in [&a, &b] {
         let _ = p.deprovision(t).await;
-        p.provision(t, &["CREATE TABLE note (who text)"]).await.expect("provision");
+        p.provision(t, &["CREATE TABLE note (who text)"])
+            .await
+            .expect("provision");
     }
 
     // Route through the registry: one factory, both tenants built once and cached.
@@ -90,17 +107,36 @@ async fn registry_routes_each_tenant_to_its_own_isolated_database() {
     assert_eq!(registry.len().await, 2);
 
     // Write only into A's database via A's pool.
-    sqlx::query("INSERT INTO note (who) VALUES ('A')").execute(&*pool_a).await.expect("write A");
+    sqlx::query("INSERT INTO note (who) VALUES ('A')")
+        .execute(&*pool_a)
+        .await
+        .expect("write A");
 
     // A sees its row; B's database is untouched — isolation holds across the pool boundary.
-    let a_rows: Vec<(String,)> = sqlx::query_as("SELECT who FROM note").fetch_all(&*pool_a).await.unwrap();
-    let b_rows: Vec<(String,)> = sqlx::query_as("SELECT who FROM note").fetch_all(&*pool_b).await.unwrap();
-    assert_eq!(a_rows, vec![("A".to_string(),)], "tenant A must see its own write");
-    assert!(b_rows.is_empty(), "tenant B's database must NOT see tenant A's write");
+    let a_rows: Vec<(String,)> = sqlx::query_as("SELECT who FROM note")
+        .fetch_all(&*pool_a)
+        .await
+        .unwrap();
+    let b_rows: Vec<(String,)> = sqlx::query_as("SELECT who FROM note")
+        .fetch_all(&*pool_b)
+        .await
+        .unwrap();
+    assert_eq!(
+        a_rows,
+        vec![("A".to_string(),)],
+        "tenant A must see its own write"
+    );
+    assert!(
+        b_rows.is_empty(),
+        "tenant B's database must NOT see tenant A's write"
+    );
 
     // Resolving A again returns the cached pool (same instance), not a rebuild.
     let pool_a2 = registry.get_or_build(&a).await.unwrap();
-    assert!(std::sync::Arc::ptr_eq(&pool_a, &pool_a2), "the registry must serve A from cache");
+    assert!(
+        std::sync::Arc::ptr_eq(&pool_a, &pool_a2),
+        "the registry must serve A from cache"
+    );
 
     // Teardown.
     drop((pool_a, pool_a2, pool_b));

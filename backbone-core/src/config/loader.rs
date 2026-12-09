@@ -27,17 +27,14 @@ impl ConfigLoader {
         }
 
         // Read file content
-        let content = std::fs::read_to_string(path)
-            .map_err(|e| ConfigError::read_error(path, e))?;
+        let content =
+            std::fs::read_to_string(path).map_err(|e| ConfigError::read_error(path, e))?;
 
         // Substitute environment variables
         let content = Self::substitute_env_vars(&content)?;
 
         // Parse based on extension
-        let extension = path
-            .extension()
-            .and_then(|e| e.to_str())
-            .unwrap_or("");
+        let extension = path.extension().and_then(|e| e.to_str()).unwrap_or("");
 
         let config = match extension {
             "yml" | "yaml" => serde_yaml::from_str(&content)?,
@@ -232,15 +229,24 @@ mod tests {
     #[test]
     fn test_parse_var_content() {
         assert_eq!(ConfigLoader::parse_var_content("VAR"), ("VAR", None));
-        assert_eq!(ConfigLoader::parse_var_content("VAR:default"), ("VAR", Some("default")));
-        assert_eq!(ConfigLoader::parse_var_content("VAR:-default"), ("VAR", Some("default")));
+        assert_eq!(
+            ConfigLoader::parse_var_content("VAR:default"),
+            ("VAR", Some("default"))
+        );
+        assert_eq!(
+            ConfigLoader::parse_var_content("VAR:-default"),
+            ("VAR", Some("default"))
+        );
     }
 
     #[test]
     fn test_env_specific_path() {
         let base = Path::new("config/application.yml");
         let env_path = ConfigLoader::env_specific_path(base, "production");
-        assert_eq!(env_path.to_str().unwrap(), "config/application-production.yml");
+        assert_eq!(
+            env_path.to_str().unwrap(),
+            "config/application-production.yml"
+        );
 
         let base = Path::new("app.toml");
         let env_path = ConfigLoader::env_specific_path(base, "dev");

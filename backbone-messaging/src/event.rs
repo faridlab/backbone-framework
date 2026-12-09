@@ -55,7 +55,9 @@ pub trait DomainEvent: Clone + Send + Sync + 'static {
         // Extract aggregate type from event type (e.g., "UserCreated" -> "User")
         let event_type = self.event_type();
         // Simple heuristic: find common suffixes
-        for suffix in ["Created", "Updated", "Deleted", "Changed", "Added", "Removed"] {
+        for suffix in [
+            "Created", "Updated", "Deleted", "Changed", "Added", "Removed",
+        ] {
             if event_type.ends_with(suffix) {
                 // Return the part before the suffix
                 // This is a compile-time approximation
@@ -75,4 +77,5 @@ pub trait DomainEvent: Clone + Send + Sync + 'static {
 #[allow(dead_code)]
 pub trait SerializableEvent: DomainEvent + serde::Serialize + serde::de::DeserializeOwned {}
 
-impl<T> SerializableEvent for T where T: DomainEvent + serde::Serialize + serde::de::DeserializeOwned {}
+impl<T> SerializableEvent for T where T: DomainEvent + serde::Serialize + serde::de::DeserializeOwned
+{}
