@@ -106,6 +106,15 @@ and tests against a throwaway Postgres container (or your `DATABASE_URL`), publi
 missing crates in dependency order, tags, and creates the GitHub Release. The comments
 at the top of each script list every step.
 
+`scripts/rust-gate.py` is the one Rust ratchet for modules and services. By default it
+holds the totals a module committed (fmt, clippy, unwrap/expect, deny, schema). Options,
+recorded in the baseline once `--write` turns them on, add per-folder rows with generated
+files counted apart (`generated:<folder>`), the `#[allow]`-without-reason count, the
+inline-test-module count and a guard that fails when any ratchet file (the baseline,
+`deny.toml`, `Cargo.toml` lints, `schema/rules.baseline.yaml`) holds more than on
+`origin/main`, unless a commit carries a `Baseline-Raise: <file>: <reason>` trailer. The
+script's header documents every option; `python3 scripts/test_rust_gate.py` tests it.
+
 ## License
 
 Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or
