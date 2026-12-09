@@ -167,7 +167,7 @@ mod tests {
         // Test all QueryValue constructors
         let text_val = QueryValue::text("hello");
         let int_val = QueryValue::integer(42);
-        let float_val = QueryValue::float(3.14);
+        let float_val = QueryValue::float(2.5);
         let bool_val = QueryValue::boolean(true);
         let uuid_val = QueryValue::uuid(Uuid::new_v4());
         let timestamp_val = QueryValue::timestamp(

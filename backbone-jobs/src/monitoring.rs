@@ -305,7 +305,7 @@ mod tests {
         let job_stats = JobStatistics::default();
         let custom_metrics = HashMap::from([
             ("custom_counter".to_string(), 42.0),
-            ("custom_gauge".to_string(), 3.14),
+            ("custom_gauge".to_string(), 2.5),
         ]);
 
         monitoring.record_metrics(job_stats, custom_metrics).await;
