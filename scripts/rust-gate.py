@@ -88,7 +88,9 @@ CLIPPY_FLAGS = ["--", "-W", "clippy::pedantic", "-W", "clippy::unwrap_used", "-W
 
 def clippy_messages(scope: list[str]) -> tuple[int, str, list[tuple[dict, str | None]], set[str]]:
     """Run clippy over `scope` and return its exit code, stderr, messages and pedantic codes."""
-    cmd = ["cargo", "clippy", *scope, *locked(), "--message-format=json"]
+    # --keep-going: without it cargo stops at the first crate that fails to compile, and which
+    # crate fails first depends on scheduling, so the counts would change from run to run.
+    cmd = ["cargo", "clippy", *scope, *locked(), "--keep-going", "--message-format=json"]
     if is_workspace_root():
         cmd.append("--workspace")
     proc = run(cmd + CLIPPY_FLAGS)
