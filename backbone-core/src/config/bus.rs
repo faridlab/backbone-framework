@@ -381,12 +381,12 @@ mod tests {
 
         bus.set("string", ConfigValue::String("hello".into())).await;
         bus.set("integer", ConfigValue::Integer(42)).await;
-        bus.set("float", ConfigValue::Float(3.14)).await;
+        bus.set("float", ConfigValue::Float(2.5)).await;
         bus.set("boolean", ConfigValue::Boolean(true)).await;
 
         assert_eq!(bus.get_string("string").await, Some("hello".to_string()));
         assert_eq!(bus.get_integer("integer").await, Some(42));
-        assert_eq!(bus.get_float("float").await, Some(3.14));
+        assert_eq!(bus.get_float("float").await, Some(2.5));
         assert_eq!(bus.get_boolean("boolean").await, Some(true));
     }
 
@@ -451,8 +451,8 @@ mod tests {
         let i: ConfigValue = 42i64.into();
         assert_eq!(i.as_integer(), Some(42));
 
-        let f: ConfigValue = 3.14f64.into();
-        assert_eq!(f.as_float(), Some(3.14));
+        let f: ConfigValue = 2.5f64.into();
+        assert_eq!(f.as_float(), Some(2.5));
 
         let b: ConfigValue = true.into();
         assert_eq!(b.as_boolean(), Some(true));

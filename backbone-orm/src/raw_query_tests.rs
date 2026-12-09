@@ -73,7 +73,7 @@ mod tests {
         let query = RawQueryBuilder::new("INSERT INTO test VALUES ($1, $2, $3, $4, $5, $6, $7)")
             .bind(QueryValue::text("text"))
             .bind(QueryValue::integer(42))
-            .bind(QueryValue::float(3.14))
+            .bind(QueryValue::float(2.5))
             .bind(QueryValue::boolean(true))
             .bind(QueryValue::Uuid(uuid_val))
             .bind(QueryValue::Timestamp(timestamp_val))
