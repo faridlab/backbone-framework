@@ -18,6 +18,11 @@
 //! - instances are fenced by company: another company can neither see nor resume them, while the
 //!   sweep still finds what is due in every company;
 //! - a flow without persistence runs in one transaction and leaves nothing when it fails.
+//!
+//! The engine lives behind the `postgres` feature, so this file compiles only with it:
+//! `cargo test -p backbone-core --features postgres --test workflow_live`.
+
+#![cfg(feature = "postgres")]
 
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::Arc;
