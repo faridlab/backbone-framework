@@ -6,6 +6,9 @@ description = "Backbone Framework Core - Foundation for generic CRUD system"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/faridlab/backbone-framework"
 
+[lints]
+workspace = true
+
 [dependencies]
 # Sibling crates
 backbone-orm = { path = "../backbone-orm", version = "3.21.0" }

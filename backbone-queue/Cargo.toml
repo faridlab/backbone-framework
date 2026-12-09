@@ -11,6 +11,9 @@ autoexamples = false
 name = "basic_redis_queue"
 path = "examples/basic_redis_queue.rs"
 
+[lints]
+workspace = true
+
 [dependencies]
 # Core dependencies
 tokio = { version = "1.0", features = ["full"] }

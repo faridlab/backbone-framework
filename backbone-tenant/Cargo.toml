@@ -9,6 +9,9 @@ repository = "https://github.com/faridlab/backbone-framework"
 [lib]
 path = "src/lib.rs"
 
+[lints]
+workspace = true
+
 [dependencies]
 async-trait = "0.1"
 thiserror = "1.0"
