@@ -6,6 +6,9 @@ description = "GraphQL runtime support for the Backbone Framework"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/faridlab/backbone-framework"
 
+[lints]
+workspace = true
+
 [dependencies]
 async-graphql = "7"
 serde = { version = "1.0", features = ["derive"] }

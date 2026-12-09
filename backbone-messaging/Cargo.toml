@@ -6,6 +6,9 @@ description = "Event-driven messaging infrastructure for Backbone Framework"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/faridlab/backbone-framework"
 
+[lints]
+workspace = true
+
 [dependencies]
 # Async runtime
 tokio = { version = "1.0", features = ["sync", "rt-multi-thread", "time"] }

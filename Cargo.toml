@@ -23,6 +23,10 @@ members = [
     "backbone-testing",
 ]
 
+# Unsafe code is forbidden in every member crate (each opts in with `[lints] workspace = true`).
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
 # Each member crate keeps its own dependency declarations. There is intentionally
 # no [workspace.dependencies] table — every crate was self-describing in
 # monorepo-backbone (no workspace inheritance), so we preserve that property

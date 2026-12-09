@@ -9,6 +9,9 @@ repository = "https://github.com/faridlab/backbone-framework"
 [lib]
 path = "src/lib.rs"
 
+[lints]
+workspace = true
+
 [dependencies]
 # Only the wire types — no backbone deps, so this composes everywhere with zero version skew
 # (same posture as backbone-outbox: framework plumbing that depends on sqlx/serde only).
