@@ -120,6 +120,10 @@ reelay-service's `scripts/rust-gate.sh` or the CLI's `scripts/lint-ratchet.sh`) 
 sha256 from its `scripts/rust-gate.pin`, downloads `scripts/rust-gate.py` at that commit once into
 its git directory, checks the hash on every run and adds its own steps around it.
 
+This workspace holds itself to the same gate: run `scripts/install-hooks.sh` once per clone and
+`.githooks/pre-push` runs `scripts/rust-gate.py --changed --guard` before every push;
+`release-framework.sh` runs it too and stops the release when it fails.
+
 ## License
 
 Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or

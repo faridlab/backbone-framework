@@ -78,5 +78,5 @@ designed ownership, contained unsafe, pure core, structure, naming, reuse, depen
 the CI gate). Full text: [`docs/handbook/rust-rules.md`](https://github.com/faridlab/metaphora/blob/main/docs/handbook/rust-rules.md)
 in metaphora. Cite the code (for example `NS04`) in reviews and commits.
 
-Enforced here: `python3 scripts/rust-gate.py` holds fmt, clippy warnings and pedantic, non-test `unwrap`/`expect` and `cargo deny` to `.github/rust-gate.baseline` (each count may only fall), and `unsafe_code = "forbid"` is set in `Cargo.toml` `[lints]`. No workflow of this repo runs the gate on itself yet, so run it before pushing; modules get it from `crate-release.yml`.
+Enforced here: `python3 scripts/rust-gate.py` holds fmt, clippy warnings and pedantic, non-test `unwrap`/`expect` and `cargo deny` to `.github/rust-gate.baseline` (each count may only fall), and `unsafe_code = "forbid"` is set in `Cargo.toml` `[lints]`. The pre-push hook (`.githooks/pre-push`, installed once per clone with `scripts/install-hooks.sh`) runs `python3 scripts/rust-gate.py --changed --guard`, `scripts/release-framework.sh` refuses a release when the gate fails, and the `rust-gate` job of `test.yml` runs the same command once GitHub Actions is back (it is off for now). Modules get the gate from `crate-release.yml`.
 <!-- rust-rules:end -->
