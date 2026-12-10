@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# The per-change gate of backbone-framework, run before every push. GitHub Actions is off for this
+# repository, so this hook is where a change is checked before it reaches origin. It runs the same
+# command as the "Rust gate" step of .github/workflows/test.yml:
+#
+#   python3 scripts/rust-gate.py --changed --guard
+#
+# That holds fmt, clippy (default and pedantic), non-test unwrap/expect and cargo deny to the counts
+# in .github/rust-gate.baseline (a count may only go down), and the guard fails when any ratchet
+# file (the baseline, deny.toml, Cargo.toml lints) holds more than on origin/main. A push whose
+# changes are all documentation (docs/, *.md) skips it: nothing compiles.
+#
+# Install once per clone (worktrees share it): scripts/install-hooks.sh
+# `git push --no-verify` skips this hook. Do not: a skipped gate is reported like a failed one, and
+# scripts/release-framework.sh runs the same gate again before a release.
+#
+# Environment: CARGO_TARGET_DIR and PATH are honoured as usual; set CARGO_GATE to a command that
+# wraps the run (for example a build-slot limiter), RUST_GATE_BASE to the ref the guard compares with.
+# strict-mode-ok: no `set -e`: each step ORs its result into `status` so one push reports every failure.
+set -uo pipefail
+
+root="$(git rev-parse --show-toplevel)" || exit 1
+cd "$root" || exit 1
+remote="${1:-origin}"
+zero="0000000000000000000000000000000000000000"
+head="$(git rev-parse HEAD)"
+start="$(date +%s)"
+status=0
+gate=0
+
+if ! git fetch --quiet "$remote" main 2>/dev/null; then
+  echo "pre-push: could not fetch $remote/main; comparing with the local origin/main"
+fi
+
+# git hands the pushed refs on stdin: branch deletions and tags carry no code to gate.
+while read -r local_ref local_sha _remote_ref _remote_sha; do
+  [ "$local_sha" = "$zero" ] && continue
+  case "$local_ref" in
+    refs/tags/*) echo "pre-push: $local_ref is a tag; tags are cut from main, which was gated"; continue ;;
+  esac
+  echo "pre-push: checking $local_ref ($(git rev-parse --short "$local_sha"))"
+  if [ "$local_sha" = "$head" ]; then
+    gate=1
+  else
+    echo "pre-push: FAIL $local_ref is not the checked-out commit, so the gate cannot build it;" >&2
+    echo "          push it from a checkout (or worktree) of that branch" >&2
+    status=1
+  fi
+done
+
+if [ "$gate" = 1 ]; then
+  if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+    echo "pre-push: note: uncommitted changes are in the working tree; the gate checks them too"
+  fi
+  base="$(git merge-base "$remote/main" HEAD 2>/dev/null || git merge-base origin/main HEAD)"
+  changed="$(git diff --name-only "$base" HEAD)"
+  if [ -n "$changed" ] && ! grep -qvE '^docs/|\.md$' <<<"$changed"; then
+    echo "pre-push: only documentation changed; the Rust gate is skipped (nothing to compile)"
+  else
+    # CARGO_GATE is a word-split command prefix on purpose.
+    # shellcheck disable=SC2086
+    ${CARGO_GATE:-} python3 scripts/rust-gate.py --changed --guard || status=1
+  fi
+fi
+
+echo "pre-push: $([ "$status" = 0 ] && echo pass || echo FAIL) in $(( $(date +%s) - start ))s"
+if [ "$status" != 0 ]; then
+  echo "pre-push: push blocked. Fix the failures above; do not bypass with --no-verify." >&2
+fi
+exit "$status"

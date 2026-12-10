@@ -58,6 +58,37 @@ jobs:
         with:
           command: check licenses
 
+  # GitHub Actions is currently off for this repository. The pre-push hook (.githooks/pre-push,
+  # installed by scripts/install-hooks.sh) runs the same command, and scripts/release-framework.sh
+  # runs it again before a release; this job is ready for when Actions is back.
+  rust-gate:
+    name: Rust quality ratchet (scripts/rust-gate.py)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      # The guard compares each ratchet file with its copy on origin/main, so it needs history.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: rust-gate
+
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+
+      # Counts in .github/rust-gate.baseline may only go down; the guard fails when a ratchet
+      # file holds more than on origin/main. The pre-push hook runs this exact command.
+      - name: Hold the gate
+        run: python3 scripts/rust-gate.py --changed --guard
+
   rls-fence:
     name: RLS fence (backbone-orm live tests)
     runs-on: ubuntu-latest

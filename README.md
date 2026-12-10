@@ -115,6 +115,10 @@ inline-test-module count and a guard that fails when any ratchet file (the basel
 `origin/main`, unless a commit carries a `Baseline-Raise: <file>: <reason>` trailer. The
 script's header documents every option; `python3 scripts/test_rust_gate.py` tests it.
 
+This workspace holds itself to the same gate: run `scripts/install-hooks.sh` once per clone and
+`.githooks/pre-push` runs `scripts/rust-gate.py --changed --guard` before every push;
+`release-framework.sh` runs it too and stops the release when it fails.
+
 ## License
 
 Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or

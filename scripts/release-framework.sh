@@ -12,10 +12,13 @@
 #   4. plan: which publishable members are not yet on crates.io at that version; a v<version>
 #      tag that exists while any is missing is refused;
 #   5. cargo deny check licenses;
-#   6. cargo build and cargo test, --workspace --all-features, against a live Postgres: the
+#   6. scripts/rust-gate.py --guard: fmt, clippy, unwrap/expect and deny counts at or below
+#      .github/rust-gate.baseline, and no ratchet file above origin/main's (a failing gate stops
+#      the release; the pre-push hook and the test workflow run the same command);
+#   7. cargo build and cargo test, --workspace --all-features, against a live Postgres: the
 #      DATABASE_URL and BACKBONE_* DSNs from the environment when DATABASE_URL is set, otherwise
 #      a throwaway postgres:16 container this script starts on a free local port and removes;
-#   7. the build left no change in the tree; cargo publish --workspace --dry-run over the
+#   8. the build left no change in the tree; cargo publish --workspace --dry-run over the
 #      members still missing (the whole workspace when none is missing).
 # Without --dry-run, and only when some member is missing, it then runs
 # `cargo publish --workspace` excluding the members already published (cargo orders the
@@ -94,6 +97,9 @@ fi
 
 say "Every dependency carries an allowed license"
 cargo deny check licenses
+
+say "The Rust quality gate holds"
+python3 "$dir/scripts/rust-gate.py" --guard || die "the Rust gate failed; fix the findings (counts may only go down) before releasing"
 
 if [ -z "${DATABASE_URL:-}" ]; then
   need_tools docker
