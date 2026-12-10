@@ -10,7 +10,7 @@
 #      is unpublished, and a version behind origin's latest v* tag;
 #   3. cargo build --lib, cargo test --lib (--locked when Cargo.lock is committed);
 #   4. with a schema/ directory: the rule ratchet, `metaphor-schema schema rules . --check-baseline`,
-#      with metaphor-schema pinned to SCHEMA_PLUGIN_VERSION (default 0.41.0, as the workflow);
+#      with metaphor-schema pinned to SCHEMA_PLUGIN_VERSION (default 0.45.1, as the workflow);
 #   5. scripts/module-deps.py against scripts/module-deps.allow, both read from
 #      backbone-framework's origin/<framework-ref> (default main), as the workflow did;
 #   6. the package contents audit (migrations/ and schema/ shipped, no hidden or secret files);
@@ -48,7 +48,7 @@ done
 case "$rust_gate" in ratchet|report|off) ;; *) usage ;; esac
 [ -d "$crate_dir" ] || die "$crate_dir is not a directory"
 crate_dir=$(cd "$crate_dir" && pwd)
-schema_version=${SCHEMA_PLUGIN_VERSION:-0.41.0}
+schema_version=${SCHEMA_PLUGIN_VERSION:-0.45.1}
 
 need_tools cargo git python3 curl tar
 work=$(mktemp -d)

@@ -35,8 +35,10 @@ on:
         description: >
           metaphor-schema release whose rule ratchet gates a module with a schema/ directory.
           Raised deliberately, never "latest", so a plugin release cannot fail every module.
+          The release must carry a metaphor-schema-x86_64-unknown-linux-gnu.tar.gz asset, which
+          the jobs below download.
         type: string
-        default: "0.41.0"
+        default: "0.45.1"
       framework_ref:
         description: >
           Ref of faridlab/backbone-framework whose scripts/ this run's gates are read from.
