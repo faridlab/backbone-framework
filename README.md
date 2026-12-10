@@ -115,6 +115,11 @@ inline-test-module count and a guard that fails when any ratchet file (the basel
 `origin/main`, unless a commit carries a `Baseline-Raise: <file>: <reason>` trailer. The
 script's header documents every option; `python3 scripts/test_rust_gate.py` tests it.
 
+A repository outside this one runs the script without copying it: a thin wrapper (for example
+reelay-service's `scripts/rust-gate.sh` or the CLI's `scripts/lint-ratchet.sh`) reads a commit and a
+sha256 from its `scripts/rust-gate.pin`, downloads `scripts/rust-gate.py` at that commit once into
+its git directory, checks the hash on every run and adds its own steps around it.
+
 ## License
 
 Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or

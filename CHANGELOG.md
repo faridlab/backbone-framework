@@ -16,6 +16,18 @@ back to the `## [Unreleased]` section.
 
 ## [Unreleased]
 
+### Changed
+
+- `scripts/rust-gate.py` is now the one clippy ratchet for the framework's other Rust repositories
+  too: reelay-service and the metaphor CLI and plugins run it through thin wrappers that fetch it by a
+  pinned commit. To count those repositories exactly as their own scripts did, its per-folder rows
+  now cover every target (binaries and examples, not only the library), leave fixture indexing and
+  arithmetic in test code alone (as they already did unwrap and expect), treat `tests.rs` and
+  `*_test_support.rs` files as test code, and make the totals they break down the sums of the rows.
+  A nested Cargo workspace is skipped. New flags: `--skip-deny` (for a wrapper that runs cargo deny
+  itself) and `--list-files`; `--report` prints the rows; the cargo command can be a wrapper (`CARGO`).
+  A baseline without the per-folder option counts exactly as before.
+
 ## [3.22.0] - 2026-12-09
 
 ### Changed

@@ -25,7 +25,11 @@ on every count may only go down.
 
   scripts/rust-gate.py                       measure and compare (CI, release-crate.sh)
   scripts/rust-gate.py --write               measure and write the baseline; refuses a rise
-  scripts/rust-gate.py --report              measure and print, never fail
+  scripts/rust-gate.py --report              measure and print (with per-folder, every row too),
+                                             never fail
+  scripts/rust-gate.py --skip-deny           leave cargo deny to the caller (a wrapper that runs it)
+  scripts/rust-gate.py --list-files          print `<path>\\t<hand|generated>\\t<folder>` per .rs file
+                                             and stop (for a wrapper's own file checks)
   scripts/rust-gate.py --changed             fail per-folder rows only in folders changed since
                                              RUST_GATE_BASE (default origin/main)
   scripts/rust-gate.py --folders src/domain,tests
@@ -44,10 +48,14 @@ An option can only be removed from the baseline by a change the guard reports as
                   package's directory inside a workspace (crates/foo/src/domain). Rows for
                   generated files are named `generated:<folder>`, so generated debt (fixed in
                   the generator and regenerated) never hides or excuses hand-written debt.
-                  unwrap_used / expect_used rows come from the library's non-test code, like
-                  unwrap_expect; unwrap_used, expect_used, panic, dbg_macro and
-                  let_underscore_must_use are not counted in test code (`tests/` folders and
-                  `*_tests.rs` files), which clippy cannot tell from production code.
+                  Rows cover every target (binaries and examples too, not only the library).
+                  The lints in TEST_CODE_ALLOWED (unwrap_used, expect_used, panic, dbg_macro,
+                  let_underscore_must_use, indexing_slicing, arithmetic_side_effects) are not
+                  counted in test code (`tests/` folders, `*_tests.rs`, `tests.rs` and
+                  `*test_support.rs` files), which clippy cannot tell from production code.
+                  The rows are the ratchet: fmt_files, clippy_warnings, clippy_pedantic,
+                  unwrap_expect and allow_without_reason become the sums of their rows, so a
+                  total moves only when a row does.
   allow-reasons   Count every `#[allow(..)]` / `#[expect(..)]` that gives no reason: a
                   `reason = "..."` inside it, a `//` comment on the same line, or a plain `//`
                   comment on the line above (a doc comment says what the item does, not why
@@ -91,7 +99,11 @@ clippy.toml, rustfmt.toml), which can weaken the gate without moving a count. `-
 the guard on refuses a baseline above origin/main's unless BASELINE_RAISE_REASON is set (the
 gate then still fails until the trailer is committed).
 
-Environment: LOCKED (e.g. `--locked`) is passed to cargo; METAPHOR_SCHEMA_BIN names the
+A directory below the root whose Cargo.toml declares its own [workspace] is another project and
+is skipped: its files are neither counted nor compiled by this run.
+
+Environment: CARGO names the cargo command (default `cargo`; a wrapper with arguments, such as a
+build-slot script, is split on spaces); LOCKED (e.g. `--locked`) is passed to cargo; METAPHOR_SCHEMA_BIN names the
 metaphor-schema binary; RUST_GATE_BASELINE overrides the baseline path; RUST_GATE_BASE the ref
 --changed and the guard compare against (default origin/main); BASELINE_RAISE_REASON lets
 --write record a rise; GITHUB_STEP_SUMMARY, when set, receives a markdown table. Standard
@@ -104,6 +116,7 @@ import argparse
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -137,6 +150,10 @@ TEST_CODE_ALLOWED = {
     "clippy::panic",
     "clippy::dbg_macro",
     "clippy::let_underscore_must_use",
+    # A test indexes a fixture it just built and adds small known numbers; an out-of-range index
+    # or an overflow there fails the test loudly, which is what a test should do.
+    "clippy::indexing_slicing",
+    "clippy::arithmetic_side_effects",
 }
 ALLOW_LINT = "gate::allow_without_reason"
 FMT_LINT = "gate::rustfmt"
@@ -150,7 +167,7 @@ MIN_REASON = 15
 # Files that make up the gate. Changing one is allowed (that is how the gate improves), but it
 # can weaken the gate without moving a count, so the guard always names it.
 GATE_FILES = re.compile(
-    r"^(scripts/(rust-gate\.(sh|py)|baseline-guard\.py|schema-guard\.sh|inline-test-guard\.py"
+    r"^(scripts/(rust-gate\.(sh|py|pin)|lint-ratchet\.sh|baseline-guard\.py|schema-guard\.sh|inline-test-guard\.py"
     r"|gen-migration-manifest\.sh|install-hooks\.sh)|\.githooks/.*|\.github/CODEOWNERS"
     r"|\.github/workflows/.*|\.?clippy\.toml|\.?rustfmt\.toml)$"
 )
@@ -163,6 +180,10 @@ class GateError(Exception):
 def run(cmd: list[str]) -> subprocess.CompletedProcess[str]:
     print("+ " + " ".join(cmd), file=sys.stderr, flush=True)
     return subprocess.run(cmd, capture_output=True, text=True, check=False)
+
+
+def cargo() -> list[str]:
+    return shlex.split(os.environ.get("CARGO", "").strip() or "cargo")
 
 
 def locked() -> list[str]:
@@ -247,11 +268,27 @@ def render_baseline(base: Baseline) -> str:
 # --- the files: package, folder, hand-written or generated ---------------------------------------
 
 
+def own_dirs(root: Path, d: str, dirs: list[str]) -> list[str]:
+    """The subdirectories of `d` the walk enters: not target/, hidden or another workspace's root."""
+    out = []
+    for x in sorted(dirs):
+        if x in SKIP_DIRS or x.startswith("."):
+            continue
+        manifest = Path(d) / x / "Cargo.toml"
+        try:
+            if manifest.is_file() and re.search(r"^\[workspace\]", manifest.read_text(encoding="utf-8"), re.MULTILINE):
+                continue
+        except OSError:
+            pass
+        out.append(x)
+    return out
+
+
 def package_dirs(root: Path) -> set[str]:
     """Directories (relative, "" for the root) whose Cargo.toml declares a [package]."""
     out = set()
     for d, dirs, files in os.walk(root):
-        dirs[:] = [x for x in dirs if x not in SKIP_DIRS and not x.startswith(".")]
+        dirs[:] = own_dirs(root, d, dirs)
         if "Cargo.toml" in files:
             try:
                 text = (Path(d) / "Cargo.toml").read_text(encoding="utf-8")
@@ -278,7 +315,11 @@ def folder_of(path: str, packages: set[str]) -> str:
 
 
 def is_test_code(path: str) -> bool:
-    return path.endswith("_tests.rs") or "tests" in path.split("/")[:-1]
+    """A `tests/` folder, a sibling unit-test file (`*_tests.rs`), or a `#[cfg(test)]`-only module
+    file named `tests.rs` or `*test_support.rs` that a folder keeps its fixtures in."""
+    name = path.rsplit("/", 1)[-1]
+    return (name.endswith(("_tests.rs", "_test_support.rs")) or name in ("tests.rs", "test_support.rs")
+            or "tests" in path.split("/")[:-1])
 
 
 def user_owned_globs(text: str) -> list[str]:
@@ -350,7 +391,7 @@ def inventory(root: Path) -> tuple[dict[str, SourceFile], set[str]]:
     owned = [glob_re(g) for g in user_owned_globs(manifest.read_text(encoding="utf-8"))] if manifest.is_file() else None
     files = {}
     for d, dirs, names in os.walk(root):
-        dirs[:] = sorted(x for x in dirs if x not in SKIP_DIRS and not x.startswith("."))
+        dirs[:] = own_dirs(root, d, dirs)
         for name in names:
             if not name.endswith(".rs"):
                 continue
@@ -370,7 +411,7 @@ def bucket_of(path: str, files: dict[str, SourceFile], packages: set[str]) -> st
 
 
 def measure_fmt(root: Path) -> set[str]:
-    cmd = ["cargo", "fmt"]
+    cmd = [*cargo(), "fmt"]
     if is_workspace_root():
         cmd.append("--all")
     proc = run(cmd + ["--", "--check", "-l"])
@@ -391,7 +432,7 @@ def clippy_messages(scope: list[str]) -> tuple[int, str, list[tuple[dict, str | 
     """Run clippy over `scope` and return its exit code, stderr, messages and pedantic codes."""
     # --keep-going: without it cargo stops at the first crate that fails to compile, and which
     # crate fails first depends on scheduling, so the counts would change from run to run.
-    cmd = ["cargo", "clippy", *scope, *locked(), "--keep-going", "--message-format=json"]
+    cmd = [*cargo(), "clippy", *scope, *locked(), "--keep-going", "--message-format=json"]
     if is_workspace_root():
         cmd.append("--workspace")
     proc = run(cmd + CLIPPY_FLAGS)
@@ -434,6 +475,7 @@ class Finding:
     path: str
     line: int
     column: int
+    pedantic: bool = False
 
 
 def measure_clippy(root: Path) -> tuple[dict[str, int], list[Finding]]:
@@ -461,12 +503,11 @@ def measure_clippy(root: Path) -> tuple[dict[str, int], list[Finding]]:
         raise RuntimeError(f"cargo clippy failed without a compiler error: {stderr.strip()[-2000:]}")
 
     # The same findings by source position, for the per-folder rows: one per lint and position
-    # (the lib and test builds of one file report it twice). Spans outside the repository (a
-    # dependency's macro) are dropped.
-    positions: set[tuple[str, str, int, int]] = set()
-    sources = [(m, c) for m, c in lib_messages if c in RESTRICTION]
-    sources += [(m, c) for m, c in messages if c not in RESTRICTION]
-    for msg, code in sources:
+    # (the lib and test builds of one file report it twice). Every target counts, binaries and
+    # examples included; test code is told apart by path when the rows are built. Spans outside
+    # the repository (a dependency's macro) are dropped.
+    positions: set[tuple[str, str, int, int, bool]] = set()
+    for msg, code in messages:
         if msg.get("level") != "warning" or not code:
             continue
         span = next((s for s in msg.get("spans", []) if s.get("is_primary")), None)
@@ -475,7 +516,7 @@ def measure_clippy(root: Path) -> tuple[dict[str, int], list[Finding]]:
         path = os.path.relpath(root / span["file_name"], root).replace(os.sep, "/")
         if path.startswith(".."):
             continue
-        positions.add((code, path, span.get("line_start", 0), span.get("column_start", 0)))
+        positions.add((code, path, span.get("line_start", 0), span.get("column_start", 0), code in pedantic_codes))
     return counts, [Finding(*p) for p in sorted(positions)]
 
 
@@ -485,7 +526,7 @@ def measure_deny() -> int | None:
     if shutil.which("cargo-deny") is None:
         print("cargo-deny is not installed; deny_errors not measured", file=sys.stderr)
         return None
-    proc = run(["cargo", "deny", "--format", "json", "check"])
+    proc = run([*cargo(), "deny", "--format", "json", "check"])
     errors = 0
     for line in proc.stderr.splitlines():
         try:
@@ -1027,10 +1068,16 @@ def measure_all(args: argparse.Namespace, options: set[str], root: Path) -> tupl
             counts, findings = measure_clippy(root)
             now.totals.update(counts)
             if per_folder:
+                # The rows are the ratchet, so the totals they break down become their sums: a
+                # finding the rows leave out (test code) then moves no total either.
+                sums = {"clippy_warnings": 0, "clippy_pedantic": 0, "unwrap_expect": 0}
                 for f in findings:
                     if f.lint in TEST_CODE_ALLOWED and is_test_code(f.path):
                         continue
                     now.add(bucket_of(f.path, files, packages), f.lint, f"{f.path}:{f.line}:{f.column}")
+                    kind = "unwrap_expect" if f.lint in RESTRICTION else "clippy_pedantic" if f.pedantic else "clippy_warnings"
+                    sums[kind] += 1
+                now.totals.update(sums)
                 now.rows_measured = True
         except (RuntimeError, OSError) as err:
             broken.append(f"clippy could not be measured: {err}")
@@ -1054,7 +1101,8 @@ def measure_all(args: argparse.Namespace, options: set[str], root: Path) -> tupl
         for item in found[:20]:
             print(f"inline test module: {item}", file=sys.stderr)
 
-    for name, measure in (("deny_errors", measure_deny), ("schema", measure_schema)):
+    measures = (("deny_errors", measure_deny), ("schema", measure_schema))
+    for name, measure in measures[1:] if args.skip_deny else measures:
         try:
             value = measure()
         except (RuntimeError, OSError) as err:
@@ -1116,6 +1164,8 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--write", action="store_true", help="write the measured counts as the baseline (refuses a rise)")
     mode.add_argument("--report", action="store_true", help="print the counts and never fail")
     parser.add_argument("--skip-clippy", action="store_true", help="measure without compiling (fmt, deny, schema only)")
+    parser.add_argument("--list-files", action="store_true", help="print each .rs file as path, hand|generated, folder; then stop")
+    parser.add_argument("--skip-deny", action="store_true", help="do not run cargo deny (a caller that runs it itself)")
     parser.add_argument("--per-folder", action="store_true", help="count clippy, fmt and allow findings per folder and lint")
     parser.add_argument("--allow-reasons", action="store_true", help="count #[allow]/#[expect] attributes without a reason")
     parser.add_argument("--inline-tests", action="store_true", help="count inline #[cfg(test)] modules in hand-written src/")
@@ -1126,6 +1176,11 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     root = Path.cwd()
+    if args.list_files:
+        files, _ = inventory(root)
+        for f in sorted(files.values(), key=lambda f: f.path):
+            print(f"{f.path}\t{'generated' if f.generated else 'hand'}\t{f.folder}")
+        return 0
     baseline_path = Path(os.environ.get("RUST_GATE_BASELINE", ".github/rust-gate.baseline"))
     try:
         baseline = read_baseline(baseline_path)
@@ -1186,6 +1241,9 @@ def main(argv: list[str] | None = None) -> int:
         print(render_baseline(Baseline(totals=now.totals, rows=now.rows, options=options)), end="")
         return 0
     if args.report:
+        if now.rows_measured or now.rows:
+            for (bucket, lint), n in sorted(now.rows.items()):
+                print(f"{bucket}\t{lint}\t{n}")
         return 0
     failed = (list(broken) if strict else []) + v.failed
     for item in v.failed:
