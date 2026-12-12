@@ -52,16 +52,20 @@ pub use macros::log_include_hydration_failure;
 pub const STANDARD_ENDPOINT_COUNT: usize = 12;
 
 pub mod builder;
+pub mod client_ip;
 pub mod config;
 pub mod crud;
 pub mod entity;
 pub mod extractors;
 pub mod grpc;
 pub mod http;
+pub mod notifier_port;
 pub mod permission;
 pub mod persistence;
 pub mod registry;
 pub mod repository;
+pub mod request_pool;
+pub mod serde_helpers;
 pub mod specification;
 pub mod utils;
 

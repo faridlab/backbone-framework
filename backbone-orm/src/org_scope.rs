@@ -475,6 +475,35 @@ pub fn current_org_scope() -> Option<OrgScope> {
     ORG_SCOPE.try_with(|s| s.as_ref().clone()).ok()
 }
 
+/// The legacy company id of the ambient org scope, or the nil UUID when there is none.
+///
+/// Write services that still echo the company onto a row's legacy `company_id` column during the
+/// re-key to org units read it here, so every module answers "no scope bound" the same way: with
+/// [`Uuid::nil`], never with a guessed company.
+pub fn legacy_company_echo() -> Uuid {
+    current_org_scope()
+        .and_then(|scope| scope.legacy_company_id())
+        .unwrap_or_else(Uuid::nil)
+}
+
+/// Bind the ambient org scope (if one is in force) onto a connection the caller opened itself.
+///
+/// A hand-written service that opens its own transaction does not ride the request connection the
+/// scope's session variables were set on, so the fence would not apply to it. Calling this right
+/// after `begin()` carries the request's scope, and its audit attribution, onto that transaction.
+/// With no scope bound it does nothing: outside a request there is no scope to relay, and none is
+/// invented.
+///
+/// # Errors
+///
+/// Returns the driver's error when setting a session variable fails.
+pub async fn relay_ambient_scope(conn: &mut sqlx::PgConnection) -> Result<(), sqlx::Error> {
+    match current_org_scope() {
+        Some(scope) => bind_org_scope_on(conn, &scope).await,
+        None => Ok(()),
+    }
+}
+
 /// Bind an explicit org scope onto an already-open transaction/connection, transaction-locally.
 ///
 /// The transaction twin of [`with_org_request_scope`], for hand-written write services and jobs
@@ -601,6 +630,10 @@ pub async fn fetch_one_row_scoped<'q>(
     }
     query.fetch_one(pool).await
 }
+
+#[cfg(test)]
+#[path = "org_scope_ambient_tests.rs"]
+mod ambient_tests;
 
 #[cfg(test)]
 mod tests {
