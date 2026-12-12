@@ -16,6 +16,20 @@ back to the `## [Unreleased]` section.
 
 ## [Unreleased]
 
+### Added
+
+- **Shared helpers that composed modules each carried a private copy of.** Additive only, no
+  signature changes:
+  - `backbone-core::request_pool` (`current`, `bind_request_pool`, `with_pool_scope`): the
+    tenant-routed request pool made visible to services through a task-local.
+  - `backbone-core::client_ip::caller_ip`: the caller's address, trusting `X-Forwarded-For` only
+    behind a trusted proxy.
+  - `backbone-core::serde_helpers::double_option`: tells an absent field from an explicit `null`.
+  - `backbone-core::notifier_port::PortDelivery`: the `Sent` / `Unwired` outcome shared by
+    host-installed notification ports.
+  - `backbone-orm::org_scope::{relay_ambient_scope, legacy_company_echo}` and
+    `backbone-orm::db_fault::is_unique_violation`.
+
 ### Changed
 
 - `scripts/rust-gate.py` is now the one clippy ratchet for the framework's other Rust repositories

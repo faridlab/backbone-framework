@@ -53,8 +53,8 @@ pub use generic_repository::{
 };
 pub use migrations::*;
 pub use org_scope::{
-    current_org_scope, resolve_org_scope, with_org_request_scope, with_org_request_scope_and_audit,
-    OrgScope, OrgScopeError,
+    current_org_scope, legacy_company_echo, relay_ambient_scope, resolve_org_scope,
+    with_org_request_scope, with_org_request_scope_and_audit, OrgScope, OrgScopeError,
 };
 pub use query_builder::*;
 pub use raw_query::*;

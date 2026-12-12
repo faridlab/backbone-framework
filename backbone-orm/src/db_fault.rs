@@ -5,7 +5,8 @@
 //! answers it 503. A refusal from a live database (a constraint, a missing row,
 //! a bad statement) is the caller's or the service's fault and is not an outage.
 //! The decision is made from the driver's error type and SQLSTATE, never from
-//! the error text.
+//! the error text. [`is_unique_violation`] names one such refusal, a duplicate key,
+//! which write services map onto a conflict rather than a failure.
 
 use crate::org_scope::OrgScopeError;
 
@@ -49,6 +50,17 @@ pub fn is_unavailable_cause(error: &anyhow::Error) -> bool {
             })
             .is_some_and(is_unavailable)
     })
+}
+
+/// True when `error` is the database refusing a write because it would duplicate a unique key.
+///
+/// A write service turns this into a conflict answer (the row already exists) instead of an
+/// internal error. It reads the driver's classification of the SQLSTATE, never the message text.
+#[must_use]
+pub fn is_unique_violation(error: &sqlx::Error) -> bool {
+    error
+        .as_database_error()
+        .is_some_and(sqlx::error::DatabaseError::is_unique_violation)
 }
 
 #[cfg(test)]
@@ -149,5 +161,62 @@ mod tests {
         assert!(!is_unavailable_cause(&anyhow::Error::new(
             OrgScopeError::MissingSpineHelpers
         )));
+    }
+
+    /// A database refusal that reports a chosen kind, as the driver classifies a SQLSTATE.
+    #[derive(Debug)]
+    struct Classified(sqlx::error::ErrorKind);
+
+    impl fmt::Display for Classified {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            write!(f, "classified refusal")
+        }
+    }
+
+    impl std::error::Error for Classified {}
+
+    impl sqlx::error::DatabaseError for Classified {
+        fn message(&self) -> &'static str {
+            "classified"
+        }
+        fn as_error(&self) -> &(dyn std::error::Error + Send + Sync + 'static) {
+            self
+        }
+        fn as_error_mut(&mut self) -> &mut (dyn std::error::Error + Send + Sync + 'static) {
+            self
+        }
+        fn into_error(self: Box<Self>) -> Box<dyn std::error::Error + Send + Sync + 'static> {
+            self
+        }
+        fn kind(&self) -> sqlx::error::ErrorKind {
+            match self.0 {
+                sqlx::error::ErrorKind::UniqueViolation => sqlx::error::ErrorKind::UniqueViolation,
+                sqlx::error::ErrorKind::ForeignKeyViolation => {
+                    sqlx::error::ErrorKind::ForeignKeyViolation
+                }
+                _ => sqlx::error::ErrorKind::Other,
+            }
+        }
+    }
+
+    #[test]
+    fn a_duplicate_key_is_a_unique_violation() {
+        let duplicate = sqlx::Error::Database(Box::new(Classified(
+            sqlx::error::ErrorKind::UniqueViolation,
+        )));
+        assert!(is_unique_violation(&duplicate));
+    }
+
+    #[test]
+    fn other_refusals_and_non_database_errors_are_not_unique_violations() {
+        let foreign_key = sqlx::Error::Database(Box::new(Classified(
+            sqlx::error::ErrorKind::ForeignKeyViolation,
+        )));
+        assert!(!is_unique_violation(&foreign_key));
+        assert!(!is_unique_violation(&sqlx::Error::Database(Box::new(
+            Refusal("42P01")
+        ))));
+        assert!(!is_unique_violation(&sqlx::Error::RowNotFound));
+        assert!(!is_unique_violation(&sqlx::Error::PoolTimedOut));
     }
 }
