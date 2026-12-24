@@ -277,7 +277,9 @@ impl TxUnit {
         let base_depth = {
             let mut conn = holder.lock().await;
             let base = Tm::get_transaction_depth(&conn);
-            Tm::begin(&mut conn, None).await?;
+            let begun = CloseIfDropped::new(&mut conn);
+            Tm::begin(&mut *begun.conn, None).await?;
+            begun.keep();
             base
         };
         Ok(Self {
@@ -297,8 +299,22 @@ impl TxUnit {
     where
         E: From<sqlx::Error>,
     {
+        // `done` is set last: dropped while it still commits, the unit has to roll back.
+        let holder = self.holder.clone();
+        let mut conn = holder.lock().await;
+        let finished = self.end(&mut conn, result).await;
         self.done = true;
-        let mut conn = self.holder.lock().await;
+        finished
+    }
+
+    async fn end<T, E>(
+        &self,
+        conn: &mut PoolConnection<Postgres>,
+        result: Result<T, E>,
+    ) -> Result<T, E>
+    where
+        E: From<sqlx::Error>,
+    {
         match result {
             Ok(value) => {
                 // Postgres answers COMMIT on an aborted transaction with a quiet ROLLBACK, so a
@@ -307,25 +323,51 @@ impl TxUnit {
                 // savepoint of an aborted transaction is refused on its own.
                 if self.base_depth == 0 {
                     if let Err(e) = sqlx::query("SELECT 1").execute(&mut **conn).await {
-                        rollback_to(&mut conn, self.base_depth).await;
+                        rollback_to(conn, self.base_depth).await;
                         return Err(e.into());
                     }
                 }
-                match Tm::commit(&mut conn).await {
+                match Tm::commit(conn).await {
                     Ok(()) => Ok(value),
                     Err(e) => {
                         // A failed COMMIT has already ended the transaction on the server; bring
                         // the driver's own depth back in line, or close the connection if it
                         // cannot.
-                        rollback_to(&mut conn, self.base_depth).await;
+                        rollback_to(conn, self.base_depth).await;
                         Err(e.into())
                     }
                 }
             }
             Err(e) => {
-                rollback_to(&mut conn, self.base_depth).await;
+                rollback_to(conn, self.base_depth).await;
                 Err(e)
             }
+        }
+    }
+}
+
+/// Closes a connection whose `BEGIN` was dropped halfway. The driver counts a transaction only once
+/// the server has confirmed it, so it would hand the connection back to the pool with the
+/// transaction open and unknown to it.
+struct CloseIfDropped<'c> {
+    conn: &'c mut PoolConnection<Postgres>,
+    armed: bool,
+}
+
+impl<'c> CloseIfDropped<'c> {
+    fn new(conn: &'c mut PoolConnection<Postgres>) -> Self {
+        Self { conn, armed: true }
+    }
+
+    fn keep(mut self) {
+        self.armed = false;
+    }
+}
+
+impl Drop for CloseIfDropped<'_> {
+    fn drop(&mut self) {
+        if self.armed {
+            self.conn.close_on_drop();
         }
     }
 }

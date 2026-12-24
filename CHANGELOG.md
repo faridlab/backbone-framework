@@ -16,6 +16,13 @@ back to the `## [Unreleased]` section.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`backbone-orm::write_tx`: a write dropped while it began or committed left its transaction open.**
+  A server drops a request when its client hangs up. The connection then went back to the pool still
+  inside the transaction, so a later request could wait on its locks or have its own write rolled
+  back. The transaction is now rolled back, or its connection closed.
+
 ### Added
 
 - **Shared helpers that composed modules each carried a private copy of.** Additive only, no
