@@ -16,6 +16,8 @@ back to the `## [Unreleased]` section.
 
 ## [Unreleased]
 
+## [3.23.0] - 2026-12-24
+
 ### Fixed
 
 - **`backbone-orm::write_tx`: a write dropped while it began or committed left its transaction open.**

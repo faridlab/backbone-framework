@@ -121,6 +121,7 @@ if [ -z "${DATABASE_URL:-}" ]; then
   export DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:$port/backbone_outbox"
   export BACKBONE_ORM_RLS_DSN="$admin" BACKBONE_TENANT_ADMIN_DSN="$admin"
   export BACKBONE_TENANT_ROUTER_DSN="$admin" BACKBONE_AUTH_ORG_DSN="$admin"
+  export BACKBONE_AUTH_IDEMPOTENCY_DSN="$admin"
   note "postgres:16 on 127.0.0.1:$port (container $pg_container, removed on exit)"
 fi
 
