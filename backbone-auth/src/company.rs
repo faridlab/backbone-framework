@@ -173,7 +173,8 @@ impl CompanyVerifier {
         crate::audience::admits(tenant, &aud, false).then_some(ctx)
     }
 
-    fn verify_claims(&self, token: &str) -> Option<(CompanyContext, Vec<String>)> {
+    /// The claims of a valid access token, whether or not it names a company.
+    pub(crate) fn verify_session(&self, token: &str) -> Option<CompanyClaims> {
         let data = decode::<CompanyClaims>(token, &self.key, &self.validation).ok()?;
         let c = data.claims;
         if let Some(typ) = &c.typ {
@@ -181,6 +182,11 @@ impl CompanyVerifier {
                 return None;
             }
         }
+        Some(c)
+    }
+
+    fn verify_claims(&self, token: &str) -> Option<(CompanyContext, Vec<String>)> {
+        let c = self.verify_session(token)?;
         let ctx = CompanyContext {
             company_id: c.company_id?,
             branch_id: c.branch_id,
