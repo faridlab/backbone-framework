@@ -3,6 +3,6 @@
 fmt_files=0
 clippy_errors=0
 clippy_warnings=199
-clippy_pedantic=2869
+clippy_pedantic=2863
 unwrap_expect=0
 deny_errors=20

@@ -22,6 +22,16 @@ back to the `## [Unreleased]` section.
   A server drops a request when its client hangs up. The connection then went back to the pool still
   inside the transaction, so a later request could wait on its locks or have its own write rolled
   back. The transaction is now rolled back, or its connection closed.
+- **`backbone-auth::idempotency` now applies a keyed write once in the cases it missed.**
+  - A token that names no company (such as the ones `backbone-sapiens` issues) was passed through
+    without protection; its keys are now remembered per user.
+  - A retry that arrived while the first request still ran was a second write. The key is now
+    claimed before the handler runs, and such a retry gets `503` with `Retry-After`.
+  - A successful answer over 64 KiB reached the client empty. It now arrives and is replayed whole.
+  - When the key cannot be claimed (database error, or `migrate_idempotency` did not run) the answer
+    is `503`; the write ran unprotected before.
+
+  Upgrading: `migrate_idempotency` updates the existing table, so keep calling it at startup.
 
 ### Added
 
