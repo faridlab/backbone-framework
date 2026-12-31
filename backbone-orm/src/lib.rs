@@ -22,6 +22,7 @@ pub mod migrations;
 pub mod org_scope;
 pub mod query_builder;
 pub mod raw_query;
+pub mod release_check;
 pub mod repository;
 pub mod scoped_conn;
 pub mod secret_registry;

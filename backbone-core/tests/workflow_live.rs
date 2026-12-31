@@ -256,6 +256,7 @@ struct Knobs {
 }
 
 struct Flow {
+    pool: PgPool,
     spec: WorkflowSpec,
     knobs: Arc<Knobs>,
 }
@@ -332,6 +333,19 @@ impl WorkflowDefinition for Flow {
                 Ok(Value::Null)
             }
             "refuse" => Err(ServiceError::Validation("not allowed".into())),
+            // A statement fails, a nested write is refused after it, and the verb answers a refusal.
+            "fail_then_nest" => {
+                write_note("never".into()).await?;
+                let tx = backbone_orm::current_write_tx().unwrap();
+                let failed = sqlx::query("INSERT INTO wf.notes (id) VALUES (NULL)")
+                    .execute(&mut *tx.conn().await)
+                    .await;
+                assert!(failed.is_err());
+                let nested =
+                    backbone_orm::in_write_tx_result(&self.pool, write_note("nor this".into()));
+                assert!(nested.await.is_err());
+                Err(ServiceError::Validation("not allowed".into()))
+            }
             "hang" => {
                 write_note("hung".into()).await?;
                 self.knobs.hung.notify_one();
@@ -440,6 +454,7 @@ impl Harness {
             .into_iter()
             .map(|s| {
                 Arc::new(Flow {
+                    pool: self.app.clone(),
                     spec: s,
                     knobs: self.knobs.clone(),
                 }) as Arc<dyn WorkflowDefinition>
@@ -1099,6 +1114,49 @@ async fn a_flow_without_persistence_runs_in_one_transaction_and_leaves_nothing_w
         "the first step's note went with the failed flow"
     );
     assert_eq!(h.instances().await, 1, "and so did the instance");
+    h.teardown().await;
+}
+
+/// The step's failure is routed, so the flow goes on in the transaction around the failed step.
+#[tokio::test]
+async fn a_flow_without_persistence_goes_on_after_a_step_whose_nested_write_was_refused() {
+    let h = harness!();
+    let note = |name: &str, then: &str| {
+        action(
+            name,
+            "create_note",
+            vec![
+                ("ticket", hole(ctx(&["ticket_id"]))),
+                ("text", lit(json!(name))),
+            ],
+            next(then),
+        )
+    };
+    let mut risky = action(
+        "risky",
+        "fail_then_nest",
+        vec![("ticket", hole(ctx(&["ticket_id"])))],
+        next("done"),
+    );
+    risky.on_failure = Some(FailureSpec {
+        next: Some("recover".into()),
+        ..Default::default()
+    });
+    let steps = vec![
+        note("a", "risky"),
+        risky,
+        note("recover", "done"),
+        terminal("done", Terminal::Completed),
+    ];
+    let engine = h.engine(vec![spec("InlineRouted", "InlineRouted", false, steps)]);
+    let started = event(
+        "InlineRouted",
+        Uuid::new_v4(),
+        json!({ "ticket_id": "T-R" }),
+    );
+    let report = engine.on_event(&started).await.unwrap();
+    assert_eq!(report.started.len(), 1);
+    assert_eq!(h.notes("T-R").await, vec!["a", "recover"]);
     h.teardown().await;
 }
 

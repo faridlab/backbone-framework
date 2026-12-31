@@ -16,8 +16,47 @@ back to the `## [Unreleased]` section.
 
 ## [Unreleased]
 
+## [3.24.0] - 2026-12-31
+
+### Fixed
+
+- **`backbone-orm`: a request dropped inside a write transaction could lend its scope to the next one.**
+  The scope was cleared inside the open transaction, and the rollback that followed brought it back.
+  The transaction now always ends first. A request dropped while its scope was being cleared kept part
+  of it; the clearing now starts over. When clearing fails, the connection is closed in every case.
+- **`backbone-orm::write_tx`: a write could answer `Ok` with nothing, or only part of it, saved.** It
+  happened when a write nested in it was dropped alone (a timeout around it) or refused by the database
+  and the error was ignored. A dropped nested write is now undone alone and the outer write is saved,
+  without being handed an error the dropped statement answers later. Where that is not possible, the
+  outer write is rolled back and answers an error. That includes a step cut while its own inner write is
+  beginning or ending, and a statement of the outer write, reads included, that ran while a nested one
+  was open and was undone with it. One case stays open: a request's statement run outside any write,
+  beside an open write of the same request, is lost silently when that write is undone.
+- **`backbone-orm::write_tx`: a request that went on after its write was dropped while it began lost
+  what it wrote next.** It is saved now.
+- **`backbone-orm::write_tx`: a write that had failed before its end answered only that the transaction
+  "is aborted".** It now says that a statement in it failed and that its error was ignored or came late.
+
+### Added
+
+- **`backbone-orm::release_check::close_unclean`**: a check a host puts on its pool options. It closes a
+  returned connection that still has a transaction open or a request's settings on it. It covers what
+  this crate cannot: a plain `pool.begin()` dropped while it begins leaves its transaction open in
+  `sqlx` before 0.9.1, and the next write on that connection is lost. Off by default: it costs a round
+  trip each time a connection returns, and takes the pool's `after_release` hook. A setting name
+  Postgres would not know is refused when the options are made.
+
 ### Changed
 
+- **`backbone-orm::write_tx`: write transactions opened side by side on one connection take turns.**
+  Two in a `join!`, nested in one write or opened by one request, used to mix their savepoints, so one
+  that failed could undo the other's work. Each now waits until the one before it has ended. A write that
+  has started must therefore be polled to its end, or dropped, before another opens beside it: not left
+  in a `select!` by reference, in a stream or `FuturesUnordered` no longer read, or in a struct, and not
+  waiting for the other through a channel. A write logs a warning after 5 seconds of waiting and is
+  refused with an error after 30. That also meets code that runs one write after the other, when the
+  earlier one was dropped while its statement still waits on the server, for a row lock say: set a
+  `lock_timeout` below 30 seconds.
 - **`backbone-outbox::supervise`: a failed relay restarts after at most five seconds, not a minute.**
   Everything staged during a database outage waited up to a minute after the database was back. A
   long outage now logs about twelve error lines a minute per schema instead of one.

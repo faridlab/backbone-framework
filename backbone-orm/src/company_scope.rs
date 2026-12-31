@@ -38,7 +38,7 @@ tokio::task_local! {
     /// still fenced, because the scope rides the connection rather than the query text. This is the
     /// path that makes custom write services RLS-correct without threading a company argument through
     /// every method. Set by [`with_request_scope`].
-    static REQUEST_CONN: Arc<Mutex<PoolConnection<Postgres>>>;
+    static REQUEST_CONN: RequestConn;
 }
 
 /// Run `f` with a request-dedicated connection whose `app.company_id` is set to `company`.
@@ -81,7 +81,10 @@ where
     // it — the two scope modes must not disagree about task-local visibility, or request-scoped
     // deployments silently degrade `current_company()` to `None` for every handler.
     let result = COMPANY
-        .scope(Some(company), REQUEST_CONN.scope(holder.clone(), f))
+        .scope(
+            Some(company),
+            REQUEST_CONN.scope(RequestConn::new(holder.clone()), f),
+        )
         .await;
 
     // Unconditional reset, awaited here on the normal path. It is NOT gated on
@@ -98,17 +101,34 @@ where
     Ok(result)
 }
 
+/// The connection a request scope holds for its request.
+#[derive(Clone)]
+pub(crate) struct RequestConn {
+    pub(crate) conn: Arc<Mutex<PoolConnection<Postgres>>>,
+    /// The turns of the write transactions the request opens on it.
+    pub(crate) turns: crate::write_tx::Turns,
+}
+
+impl RequestConn {
+    fn new(conn: Arc<Mutex<PoolConnection<Postgres>>>) -> Self {
+        Self {
+            conn,
+            turns: Arc::default(),
+        }
+    }
+}
+
 /// The connection statements run on: the active write transaction's
 /// ([`in_write_tx`](crate::write_tx::in_write_tx)), else the request-dedicated connection
 /// [`with_request_scope`] set for this task. Under a request scope the two are the same
 /// connection; without one, a write transaction carries its own.
 fn request_conn() -> Option<Arc<Mutex<PoolConnection<Postgres>>>> {
-    crate::write_tx::current_conn().or_else(request_conn_only)
+    crate::write_tx::current_conn().or_else(|| request_conn_only().map(|request| request.conn))
 }
 
 /// The request-dedicated connection alone, ignoring any write transaction: where a write
 /// transaction itself begins when a request scope holds a connection.
-pub(crate) fn request_conn_only() -> Option<Arc<Mutex<PoolConnection<Postgres>>>> {
+pub(crate) fn request_conn_only() -> Option<RequestConn> {
     REQUEST_CONN.try_with(|c| c.clone()).ok()
 }
 
@@ -133,9 +153,9 @@ pub(crate) fn current_request_conn() -> Option<Arc<Mutex<PoolConnection<Postgres
 /// the variables in line on the normal path. If the guard is dropped instead, `Drop` cannot
 /// await, so it moves its `Arc` of the connection into a spawned task that clears them: the
 /// connection only returns to the pool when the last `Arc` drops, so no other request can draw
-/// it before the reset has run. When the reset itself fails, or no runtime is left to run it,
-/// the connection is detached from the pool (closed) rather than returned dirty, whenever this
-/// is the last reference to it.
+/// it before the reset has run. When the reset itself fails, the connection is closed instead of
+/// returned dirty; so it is when no runtime is left to run the reset, if this is the last
+/// reference to it.
 pub(crate) struct ScopeResetGuard {
     holder: Option<Arc<Mutex<PoolConnection<Postgres>>>>,
     vars: Vec<&'static str>,
@@ -159,9 +179,11 @@ impl ScopeResetGuard {
 
     /// Clear the variables now (the normal exit) and disarm the guard.
     pub(crate) async fn reset(mut self) {
-        if let Some(holder) = self.holder.take() {
-            reset_or_detach(holder, std::mem::take(&mut self.vars), self.target).await;
+        // Disarmed last: dropped while it still clears, the guard has to start over.
+        if let Some(holder) = self.holder.clone() {
+            reset_or_close(holder, &self.vars, self.target).await;
         }
+        self.holder = None;
     }
 }
 
@@ -174,7 +196,7 @@ impl Drop for ScopeResetGuard {
         let target = self.target;
         match tokio::runtime::Handle::try_current() {
             Ok(runtime) => {
-                runtime.spawn(reset_or_detach(holder, vars, target));
+                runtime.spawn(async move { reset_or_close(holder, &vars, target).await });
             }
             // No runtime left to run the reset (shutdown): never return the connection dirty.
             Err(_) => detach_if_last(holder, target),
@@ -183,34 +205,31 @@ impl Drop for ScopeResetGuard {
 }
 
 /// Clear `vars` on the connection; if that fails, close the connection instead of returning it.
-async fn reset_or_detach(
+///
+/// A transaction still open on it is ended first: rolled back later, it would bring the variables back.
+async fn reset_or_close(
     holder: Arc<Mutex<PoolConnection<Postgres>>>,
-    vars: Vec<&'static str>,
+    vars: &[&'static str],
     target: &'static str,
 ) {
-    let mut failed = false;
-    {
-        let mut guard = holder.lock().await;
-        for var in &vars {
-            if let Err(e) = sqlx::query("SELECT set_config($1, '', false)")
-                .bind(*var)
-                .execute(&mut **guard)
-                .await
-            {
-                failed = true;
-                tracing::error!(
-                    target: "backbone_orm::scope_reset",
-                    scope = target,
-                    error = %e,
-                    var = *var,
-                    "failed to reset a session variable on a request connection; closing the \
-                     connection instead of returning it to the pool",
-                );
-            }
+    let mut guard = holder.lock().await;
+    crate::write_tx::rollback_to(&mut guard, 0).await;
+    for var in vars {
+        if let Err(e) = sqlx::query("SELECT set_config($1, '', false)")
+            .bind(*var)
+            .execute(&mut **guard)
+            .await
+        {
+            guard.close_on_drop();
+            tracing::error!(
+                target: "backbone_orm::scope_reset",
+                scope = target,
+                error = %e,
+                var = *var,
+                "failed to reset a session variable on a request connection; closing the \
+                 connection instead of returning it to the pool",
+            );
         }
-    }
-    if failed {
-        detach_if_last(holder, target);
     }
 }
 
@@ -240,7 +259,7 @@ pub async fn count_on_request_conn(sql: &str, binds: &[&str]) -> Option<i64> {
     // A count that fails means "cannot tell". Inside a write transaction the failure would abort
     // it, so the count runs as a savepoint of it and a failure is undone on its own.
     let counted = crate::write_tx::within_savepoint(async {
-        let mut g = conn.lock().await;
+        let mut g = crate::write_tx::lock_for_statement(&conn).await;
         let mut query = sqlx::query_scalar::<_, i64>(sql);
         for b in binds {
             query = query.bind(*b);
@@ -294,7 +313,7 @@ pub(crate) async fn with_request_conn_internal<F, R>(
 where
     F: Future<Output = R>,
 {
-    REQUEST_CONN.scope(holder, f).await
+    REQUEST_CONN.scope(RequestConn::new(holder), f).await
 }
 
 /// The company bound to the current task, or `None` when no scope is set (unscoped code path).
@@ -363,7 +382,7 @@ where
     T: for<'r> FromRow<'r, PgRow> + Send + Unpin,
 {
     if let Some(conn) = request_conn() {
-        let mut g = conn.lock().await;
+        let mut g = crate::write_tx::lock_for_statement(&conn).await;
         return query.fetch_all(&mut **g).await;
     }
     match current_company() {
@@ -387,7 +406,7 @@ where
     T: for<'r> FromRow<'r, PgRow> + Send + Unpin,
 {
     if let Some(conn) = request_conn() {
-        let mut g = conn.lock().await;
+        let mut g = crate::write_tx::lock_for_statement(&conn).await;
         return query.fetch_one(&mut **g).await;
     }
     match current_company() {
@@ -411,7 +430,7 @@ where
     T: for<'r> FromRow<'r, PgRow> + Send + Unpin,
 {
     if let Some(conn) = request_conn() {
-        let mut g = conn.lock().await;
+        let mut g = crate::write_tx::lock_for_statement(&conn).await;
         return query.fetch_optional(&mut **g).await;
     }
     match current_company() {
@@ -436,7 +455,7 @@ where
     (S,): for<'r> FromRow<'r, PgRow>,
 {
     if let Some(conn) = request_conn() {
-        let mut g = conn.lock().await;
+        let mut g = crate::write_tx::lock_for_statement(&conn).await;
         return query.fetch_one(&mut **g).await;
     }
     match current_company() {
@@ -461,7 +480,7 @@ where
     (S,): for<'r> FromRow<'r, PgRow>,
 {
     if let Some(conn) = request_conn() {
-        let mut g = conn.lock().await;
+        let mut g = crate::write_tx::lock_for_statement(&conn).await;
         return query.fetch_optional(&mut **g).await;
     }
     match current_company() {
@@ -485,7 +504,7 @@ pub async fn fetch_optional_row_scoped<'q>(
     query: Query<'q, Postgres, PgArguments>,
 ) -> Result<Option<PgRow>, sqlx::Error> {
     if let Some(conn) = request_conn() {
-        let mut g = conn.lock().await;
+        let mut g = crate::write_tx::lock_for_statement(&conn).await;
         return query.fetch_optional(&mut **g).await;
     }
     match current_company() {
@@ -506,7 +525,7 @@ pub async fn fetch_one_row_scoped<'q>(
     query: Query<'q, Postgres, PgArguments>,
 ) -> Result<PgRow, sqlx::Error> {
     if let Some(conn) = request_conn() {
-        let mut g = conn.lock().await;
+        let mut g = crate::write_tx::lock_for_statement(&conn).await;
         return query.fetch_one(&mut **g).await;
     }
     match current_company() {
@@ -527,7 +546,7 @@ pub async fn fetch_all_rows_scoped<'q>(
     query: Query<'q, Postgres, PgArguments>,
 ) -> Result<Vec<PgRow>, sqlx::Error> {
     if let Some(conn) = request_conn() {
-        let mut g = conn.lock().await;
+        let mut g = crate::write_tx::lock_for_statement(&conn).await;
         return query.fetch_all(&mut **g).await;
     }
     match current_company() {
@@ -552,7 +571,7 @@ pub async fn execute_scoped<'q>(
     query: Query<'q, Postgres, PgArguments>,
 ) -> Result<sqlx::postgres::PgQueryResult, sqlx::Error> {
     if let Some(conn) = request_conn() {
-        let mut g = conn.lock().await;
+        let mut g = crate::write_tx::lock_for_statement(&conn).await;
         return query.execute(&mut **g).await;
     }
     match current_company() {

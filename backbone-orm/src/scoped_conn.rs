@@ -201,7 +201,7 @@ impl DerefMut for ScopedConnGuard<'_> {
 impl ScopedConn {
     /// Lock the scoped connection to run statements on it directly.
     pub async fn lock(&self) -> ScopedConnGuard<'_> {
-        ScopedConnGuard(self.holder.lock().await)
+        ScopedConnGuard(crate::write_tx::lock_for_statement(&self.holder).await)
     }
 
     /// Run a write or DDL statement on the scoped connection.

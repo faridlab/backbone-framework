@@ -46,7 +46,8 @@ use uuid::Uuid;
 
 /// The fence variables an org request scope sets — the reset inventory's first half. Private:
 /// callers reset through the scope wrappers, which clear fence AND audit variables together.
-const ORG_FENCE_VARS: [&str; 3] = ["app.scope_unit_ids", "app.company_id", "app.acting_unit_id"];
+pub(crate) const ORG_FENCE_VARS: [&str; 3] =
+    ["app.scope_unit_ids", "app.company_id", "app.acting_unit_id"];
 
 tokio::task_local! {
     /// Identity of the pool the ambient request connection was drawn from. Kept beside the scope so
@@ -554,7 +555,7 @@ pub async fn execute_unit_scoped<'q>(
     query: sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments>,
 ) -> Result<sqlx::postgres::PgQueryResult, sqlx::Error> {
     if let Some(conn) = crate::company_scope::current_request_conn() {
-        let mut g = conn.lock().await;
+        let mut g = crate::write_tx::lock_for_statement(&conn).await;
         return query.execute(&mut **g).await;
     }
     let mut tx = pool.begin().await?;
@@ -580,7 +581,7 @@ pub async fn execute_scoped<'q>(
     query: sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments>,
 ) -> Result<sqlx::postgres::PgQueryResult, sqlx::Error> {
     if let Some(conn) = crate::company_scope::current_request_conn() {
-        let mut g = conn.lock().await;
+        let mut g = crate::write_tx::lock_for_statement(&conn).await;
         return query.execute(&mut **g).await;
     }
     query.execute(pool).await
@@ -594,7 +595,7 @@ pub async fn fetch_optional_row_scoped<'q>(
     query: sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments>,
 ) -> Result<Option<sqlx::postgres::PgRow>, sqlx::Error> {
     if let Some(conn) = crate::company_scope::current_request_conn() {
-        let mut g = conn.lock().await;
+        let mut g = crate::write_tx::lock_for_statement(&conn).await;
         return query.fetch_optional(&mut **g).await;
     }
     query.fetch_optional(pool).await
@@ -611,7 +612,7 @@ pub async fn fetch_all_rows_scoped<'q>(
     query: sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments>,
 ) -> Result<Vec<sqlx::postgres::PgRow>, sqlx::Error> {
     if let Some(conn) = crate::company_scope::current_request_conn() {
-        let mut g = conn.lock().await;
+        let mut g = crate::write_tx::lock_for_statement(&conn).await;
         return query.fetch_all(&mut **g).await;
     }
     query.fetch_all(pool).await
@@ -625,7 +626,7 @@ pub async fn fetch_one_row_scoped<'q>(
     query: sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments>,
 ) -> Result<sqlx::postgres::PgRow, sqlx::Error> {
     if let Some(conn) = crate::company_scope::current_request_conn() {
-        let mut g = conn.lock().await;
+        let mut g = crate::write_tx::lock_for_statement(&conn).await;
         return query.fetch_one(&mut **g).await;
     }
     query.fetch_one(pool).await
