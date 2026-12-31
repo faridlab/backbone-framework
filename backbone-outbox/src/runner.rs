@@ -70,13 +70,14 @@ where
     }
 }
 
-/// The longest wait between restarts of a failed relay.
-const MAX_BACKOFF: Duration = Duration::from_secs(60);
+/// The longest wait between restarts of a failed relay. Short, because everything staged during a
+/// database outage waits for it; a healthy relay polls more often than this.
+const MAX_BACKOFF: Duration = Duration::from_secs(5);
 
 /// [`run`] under supervision, until `shutdown` resolves. A drain error (a database outage, a missing
 /// relay grant on a newly composed schema) used to end the runner's task for good, with no line in
 /// the log, while events kept staging behind it. Supervised, each error is logged with its schema and
-/// the relay restarts after a wait that doubles from one second up to a minute, resetting once a run
+/// the relay restarts after a wait that doubles from one second up to five seconds, resetting once a run
 /// has lasted that long. `publish` is cloned for each restart.
 pub async fn supervise<F, Fut, S>(pool: PgPool, cfg: RelayConfig, publish: F, shutdown: S)
 where
@@ -168,6 +169,31 @@ mod supervise_tests {
         );
         // Waits of 1 + 2 + 4 seconds between the four attempts.
         assert_eq!(started.elapsed().as_secs(), 7);
+    }
+
+    /// A database that comes back after a long outage is noticed within seconds, not up to a minute
+    /// later: everything staged meanwhile waits for the relay.
+    #[tokio::test(start_paused = true)]
+    async fn a_relay_resumes_within_seconds_of_a_long_outage_ending() {
+        let outage = Duration::from_secs(100);
+        let started = tokio::time::Instant::now();
+        restart_loop(
+            "payment",
+            move || async move {
+                if started.elapsed() < outage {
+                    Err(OutboxError::Publish("db down".into()))
+                } else {
+                    Ok(())
+                }
+            },
+            std::future::pending::<()>(),
+        )
+        .await;
+        let late = started.elapsed() - outage;
+        assert!(
+            late <= Duration::from_secs(5),
+            "resumed {late:?} after the database returned"
+        );
     }
 
     /// Shutdown ends supervision even while a failed relay is waiting to restart.

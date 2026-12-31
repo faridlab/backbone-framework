@@ -16,6 +16,12 @@ back to the `## [Unreleased]` section.
 
 ## [Unreleased]
 
+### Changed
+
+- **`backbone-outbox::supervise`: a failed relay restarts after at most five seconds, not a minute.**
+  Everything staged during a database outage waited up to a minute after the database was back. A
+  long outage now logs about twelve error lines a minute per schema instead of one.
+
 ## [3.23.0] - 2026-12-24
 
 ### Fixed
