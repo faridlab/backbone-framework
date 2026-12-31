@@ -2,7 +2,7 @@
 # Each count may only go down; lower it in the change that removes the findings.
 fmt_files=0
 clippy_errors=0
-clippy_warnings=199
-clippy_pedantic=2861
+clippy_warnings=198
+clippy_pedantic=2854
 unwrap_expect=0
 deny_errors=20

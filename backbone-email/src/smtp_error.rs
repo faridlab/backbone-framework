@@ -117,6 +117,18 @@ impl From<SmtpSendError> for EmailError {
     }
 }
 
+/// The mail library's text of a refusal without what the server said: `permanent error (550)` of
+/// `permanent error (550): 5.1.1 <someone@example.com> unknown`. Any other text stays whole.
+pub(crate) fn without_server_words(text: &str) -> &str {
+    let refusal = ["permanent error (", "transient error ("]
+        .iter()
+        .any(|kind| text.starts_with(kind));
+    match text.split_once("):") {
+        Some((kind, _)) if refusal => &text[..=kind.len()],
+        _ => text,
+    }
+}
+
 /// The enhanced status code a reply starts with: `class.subject.detail`, class 2, 4 or 5.
 fn enhanced_code(reply: &str) -> Option<String> {
     let word = reply.split_whitespace().next()?;

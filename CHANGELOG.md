@@ -26,6 +26,17 @@ back to the `## [Unreleased]` section.
   host that ran with debug logging on for every crate should treat those logs as holding the password. A
   host that turns on lettre's `tracing` feature itself gets that logging back.
 
+- **`backbone-email`: the `Debug` text of its types held people and secrets.** `SmtpConfig` showed the
+  password and the user name; `EmailMessage`, `EmailAddress`, `EmailAttachment` and `TemplateRenderResult`
+  showed addresses, names, subjects and content; `EmailError` and `EmailDeliveryReport` showed the server's
+  words, which often repeat the recipient's address. They no longer do. The text of an `EmailError` is as
+  before, server's words included, because hosts read the reply code out of it.
+- **`backbone-email`: `SmtpConfig` is serialized without its password**, also by `to_json`. It could never be
+  read back, so nothing in this workspace relied on it; a host that must store the password takes it from the
+  field.
+- **`backbone-email`: a mail to something that is no address is refused without repeating it.** The text was
+  "Invalid recipient email address: …" and is now "Invalid recipient email address".
+
 ### Fixed
 
 - **`backbone-email`: `SmtpConfig::timeout` was stored and never used.** Every network step waited up to 60
@@ -39,6 +50,14 @@ back to the `## [Unreleased]` section.
   timer on, and a timeout a host puts around it now works.
 - **`backbone-email`: the outcome of every mail was kept in memory for ever.** A service now remembers the
   last 10,000; `get_delivery_status` answers `None` for older ones.
+
+- **`backbone-email`: `SmtpConfig::hello_name` was stored and never used.** The server is now greeted with it;
+  without one, or with an empty one, with this machine's host name as before. A name with a space or a line
+  break fails `validate`.
+- **Two tests reached real services by default.** `backbone-email`'s `smtp_test` connected to a public mail
+  provider, and `backbone-queue`'s trait test called Amazon SQS with the credentials of the machine. The first
+  now needs `SMTP_TEST_CATCHER`, which must be an address of this machine, and the second `SQS_QUEUE_URL`;
+  without them they say that they were skipped.
 
 ### Added
 

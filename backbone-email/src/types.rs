@@ -1,18 +1,26 @@
 //! Email types and structures
 
+use crate::smtp_error::without_server_words;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::fmt;
 use uuid::Uuid;
 
-/// Email address representation
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// Email address representation. Its `Debug` text names nobody, so a log line cannot either.
+#[derive(Clone, Serialize, Deserialize)]
 pub struct EmailAddress {
     /// Email address (e.g., "user@example.com")
     pub email: String,
 
     /// Display name (optional, e.g., "John Doe")
     pub name: Option<String>,
+}
+
+impl fmt::Debug for EmailAddress {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("EmailAddress(..)")
+    }
 }
 
 impl EmailAddress {
@@ -94,8 +102,8 @@ impl From<&String> for EmailAddress {
     }
 }
 
-/// Email attachment
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// Email attachment. Its `Debug` text leaves out the content and the file name.
+#[derive(Clone, Serialize, Deserialize)]
 pub struct EmailAttachment {
     /// File name
     pub filename: String,
@@ -111,6 +119,16 @@ pub struct EmailAttachment {
 
     /// Whether this is an inline attachment
     pub inline: bool,
+}
+
+impl fmt::Debug for EmailAttachment {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("EmailAttachment")
+            .field("content_type", &self.content_type)
+            .field("size", &self.size())
+            .field("inline", &self.inline)
+            .finish_non_exhaustive()
+    }
 }
 
 impl EmailAttachment {
@@ -151,8 +169,8 @@ impl EmailAttachment {
     }
 }
 
-/// Email message
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// Email message. Its `Debug` text has the id and what can be counted: no person, subject or content.
+#[derive(Clone, Serialize, Deserialize)]
 pub struct EmailMessage {
     /// Unique message ID
     pub id: String,
@@ -195,6 +213,22 @@ pub struct EmailMessage {
 
     /// Whether to track opens and clicks
     pub tracking: bool,
+}
+
+impl fmt::Debug for EmailMessage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("EmailMessage")
+            .field("id", &self.id)
+            .field("recipients", &self.recipients.count())
+            .field("has_text", &self.text.is_some())
+            .field("has_html", &self.html.is_some())
+            .field("attachments", &self.attachments)
+            .field("created_at", &self.created_at)
+            .field("scheduled_at", &self.scheduled_at)
+            .field("priority", &self.priority)
+            .field("tracking", &self.tracking)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Email recipients grouped by type
@@ -295,8 +329,9 @@ pub enum EmailStatus {
     Clicked,
 }
 
-/// Email delivery report
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// Email delivery report. Its `Debug` text leaves the server's words out of `error`, because they
+/// often repeat the recipient's address.
+#[derive(Clone, Serialize, Deserialize)]
 pub struct EmailDeliveryReport {
     /// Message ID
     pub message_id: String,
@@ -324,6 +359,18 @@ pub struct EmailDeliveryReport {
 
     /// Additional metadata
     pub metadata: HashMap<String, String>,
+}
+
+impl fmt::Debug for EmailDeliveryReport {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("EmailDeliveryReport")
+            .field("message_id", &self.message_id)
+            .field("status", &self.status)
+            .field("provider_message_id", &self.provider_message_id)
+            .field("delivered_at", &self.delivered_at)
+            .field("error", &self.error.as_deref().map(without_server_words))
+            .finish_non_exhaustive()
+    }
 }
 
 /// Email template
@@ -366,10 +413,8 @@ impl EmailMessage {
 
         for recipient in self.recipients.all() {
             if !recipient.is_valid() {
-                return Err(format!(
-                    "Invalid recipient email address: {}",
-                    recipient.email
-                ));
+                // Without the address: this text ends up in logs.
+                return Err("Invalid recipient email address".to_string());
             }
         }
 

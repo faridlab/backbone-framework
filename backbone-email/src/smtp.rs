@@ -11,6 +11,7 @@ use lettre::{
     message::{header::ContentType, MultiPart, SinglePart},
     transport::smtp::authentication::Credentials,
     transport::smtp::client::{Tls, TlsParameters},
+    transport::smtp::extension::ClientId,
     transport::smtp::Error as TransportError,
     Message, SmtpTransport, Transport,
 };
@@ -82,8 +83,9 @@ fn apply_custom_headers(
 }
 use chrono::Utc;
 
-/// SMTP configuration
-#[derive(Debug, Clone, serde::Serialize)]
+/// SMTP configuration. The password is in no `Debug` text and is never serialized; a host that must
+/// store it takes it from [`Self::password`] itself.
+#[derive(Clone, serde::Serialize)]
 pub struct SmtpConfig {
     /// SMTP server hostname
     pub host: String,
@@ -95,6 +97,7 @@ pub struct SmtpConfig {
     pub username: Option<String>,
 
     /// Password for authentication
+    #[serde(skip_serializing)]
     pub password: Option<String>,
 
     /// Use TLS/SSL
@@ -108,8 +111,24 @@ pub struct SmtpConfig {
     /// [`SmtpEmailService::with_send_limit`].
     pub timeout: u64,
 
-    /// Hello name/hostname
+    /// The name this client greets the server with (`EHLO`), such as `mail.example.com`. Without
+    /// one, or with an empty one, the mail library uses this machine's host name.
     pub hello_name: Option<String>,
+}
+
+impl std::fmt::Debug for SmtpConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SmtpConfig")
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .field("has_username", &self.username.is_some())
+            .field("has_password", &self.password.is_some())
+            .field("use_tls", &self.use_tls)
+            .field("use_ssl", &self.use_ssl)
+            .field("timeout", &self.timeout)
+            .field("hello_name", &self.hello_name)
+            .finish()
+    }
 }
 
 impl Default for SmtpConfig {
@@ -143,6 +162,13 @@ impl EmailProviderConfig for SmtpConfig {
 
         if self.use_tls && self.use_ssl {
             return Err("Cannot use both TLS and SSL".to_string());
+        }
+
+        // The name goes into a command line as it is, so a line break would start another command.
+        if let Some(name) = &self.hello_name {
+            if !name.bytes().all(|byte| byte.is_ascii_graphic()) {
+                return Err("SMTP hello name must be a host name".to_string());
+            }
         }
 
         Ok(())
@@ -222,6 +248,9 @@ impl SmtpEmailService {
         builder = builder.timeout(Some(step_timeout));
         if let (Some(username), Some(password)) = (&config.username, &config.password) {
             builder = builder.credentials(Credentials::new(username.clone(), password.clone()));
+        }
+        if let Some(name) = config.hello_name.as_ref().filter(|name| !name.is_empty()) {
+            builder = builder.hello_name(ClientId::Domain(name.clone()));
         }
         let transport = builder.build();
 

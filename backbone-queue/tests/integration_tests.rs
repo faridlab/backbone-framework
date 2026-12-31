@@ -481,10 +481,11 @@ mod compatibility_tests {
             ));
         }
 
-        // Test SQS queue (if AWS credentials and a real SQS endpoint are
-        // reachable). `build()` is lazy: a follow-up dispatch error means
-        // we're offline and should skip rather than fail the trait check.
-        if let Ok(sqs_queue) = SqsQueueBuilder::new()
+        // Only a queue the caller named: the default address is Amazon's, and this test must not
+        // call it with whatever credentials the machine has.
+        if std::env::var_os("SQS_QUEUE_URL").is_none() {
+            eprintln!("skipped the SQS half: SQS_QUEUE_URL names no queue");
+        } else if let Ok(sqs_queue) = SqsQueueBuilder::new()
             .queue_url(&config.sqs_queue_url)
             .region(&config.sqs_region)
             .build()

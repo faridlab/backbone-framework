@@ -52,8 +52,12 @@ pub const DEFAULT_SMTP_PORT: u16 = 587;
 /// Maximum attachment size (25MB)
 pub const MAX_ATTACHMENT_SIZE: usize = 25 * 1024 * 1024;
 
-/// Email error types
-#[derive(thiserror::Error, Debug)]
+/// Email error types.
+///
+/// The text of a refused send has the server's words, which often repeat the recipient's address;
+/// the `Debug` text leaves them out. [`SmtpEmailService::send_detailed`] answers an error whose text
+/// is safe to log too.
+#[derive(thiserror::Error)]
 pub enum EmailError {
     #[error("SMTP connection error: {0}")]
     SmtpConnection(String),
@@ -81,6 +85,25 @@ pub enum EmailError {
 
     #[error("Email error: {0}")]
     Other(String),
+}
+
+impl std::fmt::Debug for EmailError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (name, text) = match self {
+            Self::SmtpConnection(text) => ("SmtpConnection", text),
+            Self::SmtpAuth(text) => ("SmtpAuth", text),
+            Self::SmtpSend(text) => ("SmtpSend", text),
+            Self::TemplateError(text) => ("TemplateError", text),
+            Self::InvalidEmail(text) => ("InvalidEmail", text),
+            Self::AttachmentError(text) => ("AttachmentError", text),
+            Self::ConfigError(text) => ("ConfigError", text),
+            Self::NetworkError(text) => ("NetworkError", text),
+            Self::Other(text) => ("Other", text),
+        };
+        f.debug_tuple(name)
+            .field(&smtp_error::without_server_words(text))
+            .finish()
+    }
 }
 
 /// Result type for email operations
