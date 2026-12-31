@@ -368,10 +368,7 @@ async fn a_write_beside_one_that_is_no_longer_polled_is_refused_after_a_while() 
         tokio::time::pause();
         let began = tokio::time::Instant::now();
         let refused = case.write(case.insert(3)).await.unwrap_err();
-        assert!(
-            refused.to_string().contains("still being polled"),
-            "{refused}"
-        );
+        assert!(refused.to_string().contains("lock_timeout"), "{refused}");
         assert_eq!(began.elapsed().as_secs(), 30);
         tokio::time::resume();
         drop(parked);

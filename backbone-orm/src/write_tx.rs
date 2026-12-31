@@ -39,8 +39,12 @@
 //! branch goes on, a stream or `FuturesUnordered` that is no longer read, a future kept in a struct, or
 //! two writes that wait for each other through a channel. The next write is refused after 30 seconds.
 //!
-//! A single statement run beside an open nested write does not wait for it: on the server it becomes
-//! part of that write. If that write is then undone, the statement is undone with it although it
+//! The same refusal can meet code that runs one write after the other: a write dropped while its
+//! statement still waits on the server, for a row lock say, keeps its turn until the server answers. Set
+//! a `lock_timeout` below 30 seconds, so the server gives up first.
+//!
+//! A single statement, reads included, run beside an open nested write does not wait for it: on the
+//! server it becomes part of that write. If that write is then undone, the statement is undone with it although it
 //! answered `Ok`, so the outermost write is rolled back and answers an error. A request's statement run
 //! outside any write, beside an open write of the same request, has no write to refuse: it is lost
 //! silently when that write is undone. Do not run the two side by side.
@@ -55,7 +59,8 @@
 //! The same holds for a write nested in another as a savepoint: dropped alone (a timeout around it),
 //! only its own work is undone and the outer write carries on. Two cases cannot be undone alone: a
 //! nested write dropped while its savepoint is being released, and one whose drop meets another user of
-//! the connection. The outer write is then rolled back and answers an error, never `Ok`.
+//! the connection. The outer write is then rolled back and answers an error, never `Ok`. So a step cut
+//! while its own inner write is beginning or ending refuses the whole outer write.
 //!
 //! # Reading through it
 //!
@@ -327,7 +332,8 @@ async fn take_turn(turns: &Turns) -> Result<OwnedMutexGuard<()>, sqlx::Error> {
     let rest = TURN_LIMIT.saturating_sub(TURN_WARNING);
     tokio::time::timeout(rest, turn).await.map_err(|_| {
         sqlx::Error::Protocol(format!(
-            "waited {} s for another write opened beside this one; is it still being polled?",
+            "waited {} s for another write opened beside this one; is it still being polled, or was it \
+             dropped while its statement still waits on the server (set a lock_timeout)?",
             TURN_LIMIT.as_secs()
         ))
     })

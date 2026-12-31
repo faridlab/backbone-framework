@@ -28,10 +28,10 @@ back to the `## [Unreleased]` section.
   happened when a write nested in it was dropped alone (a timeout around it) or refused by the database
   and the error was ignored. A dropped nested write is now undone alone and the outer write is saved,
   without being handed an error the dropped statement answers later. Where that is not possible, the
-  outer write is rolled back and answers an error. So it is when a statement of the outer write ran
-  while a nested one was open and was undone with it. One case stays open: a request's statement run
-  outside any write, beside an open write of the same request, is lost silently when that write is
-  undone.
+  outer write is rolled back and answers an error. That includes a step cut while its own inner write is
+  beginning or ending, and a statement of the outer write, reads included, that ran while a nested one
+  was open and was undone with it. One case stays open: a request's statement run outside any write,
+  beside an open write of the same request, is lost silently when that write is undone.
 - **`backbone-orm::write_tx`: a request that went on after its write was dropped while it began lost
   what it wrote next.** It is saved now.
 - **`backbone-orm::write_tx`: a write that had failed before its end answered only that the transaction
@@ -54,7 +54,9 @@ back to the `## [Unreleased]` section.
   has started must therefore be polled to its end, or dropped, before another opens beside it: not left
   in a `select!` by reference, in a stream or `FuturesUnordered` no longer read, or in a struct, and not
   waiting for the other through a channel. A write logs a warning after 5 seconds of waiting and is
-  refused with an error after 30.
+  refused with an error after 30. That also meets code that runs one write after the other, when the
+  earlier one was dropped while its statement still waits on the server, for a row lock say: set a
+  `lock_timeout` below 30 seconds.
 - **`backbone-outbox::supervise`: a failed relay restarts after at most five seconds, not a minute.**
   Everything staged during a database outage waited up to a minute after the database was back. A
   long outage now logs about twelve error lines a minute per schema instead of one.
