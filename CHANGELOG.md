@@ -16,6 +16,38 @@ back to the `## [Unreleased]` section.
 
 ## [Unreleased]
 
+### Security
+
+- **`backbone-email`: at debug level the log held the mail account's password and every mail in full.**
+  The SMTP library was built with its own logging on, which writes the whole conversation with the server:
+  the sign-in (user name and password in base64), the addresses, and the text with any code or link in it.
+  That logging is now off. This crate's own debug lines named the sender, the recipients, the subject, the
+  SMTP user name and the server's words; they now say only whether the mail was taken and with which code. A
+  host that ran with debug logging on for every crate should treat those logs as holding the password. A
+  host that turns on lettre's `tracing` feature itself gets that logging back.
+
+### Fixed
+
+- **`backbone-email`: `SmtpConfig::timeout` was stored and never used.** Every network step waited up to 60
+  seconds. It now takes the configured seconds, 30 by default; `0` keeps 60.
+- **`backbone-email`: a send had no limit as a whole**, so a server that answers drop by drop held it for
+  ever. It now ends after 60 seconds, or twice the timeout when that is longer;
+  `SmtpEmailService::with_send_limit` sets another limit. A send that ran out of time may still arrive: the
+  server can have taken the mail without saying so in time. `test_connection` has the same limit.
+- **`backbone-email`: a send blocked the thread it ran on**, and with it every other task there. It now
+  waits on a thread of its own, at most 32 per service. A send therefore needs a Tokio runtime with its
+  timer on, and a timeout a host puts around it now works.
+- **`backbone-email`: the outcome of every mail was kept in memory for ever.** A service now remembers the
+  last 10,000; `get_delivery_status` answers `None` for older ones.
+
+### Added
+
+- **`backbone-email`: `SmtpEmailService::send_detailed`** sends like `send` and describes a failure in
+  fields: `SmtpSendError` has the server's reply `code` (550), its `enhanced_code` (5.1.1), and a `failure`
+  that says whether the mail may still arrive. Its text leaves the server's words out, because they often
+  repeat the recipient's address, so it is safe to log. `send` returns the same errors with the same text as
+  before, and `SmtpSendError` turns into that `EmailError`.
+
 ## [3.24.0] - 2026-12-31
 
 ### Fixed

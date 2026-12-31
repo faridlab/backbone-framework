@@ -33,10 +33,13 @@
 //! ```
 
 pub mod smtp;
+mod smtp_error;
+mod smtp_tracking;
 pub mod traits;
 pub mod types;
 
 pub use smtp::*;
+pub use smtp_error::{SmtpFailure, SmtpSendError};
 pub use traits::*;
 pub use types::*;
 
