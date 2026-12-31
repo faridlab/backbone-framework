@@ -24,8 +24,10 @@ back to the `## [Unreleased]` section.
   of it; the clearing now starts over. When clearing fails, the connection is closed in every case.
 - **`backbone-orm::write_tx`: a write could answer `Ok` with nothing, or only part of it, saved.** It
   happened when a write nested in it was dropped alone (a timeout around it) or refused by the database
-  and the error was ignored. A dropped nested write is now undone alone and the outer write is saved.
-  Where that is not possible, the outer write is rolled back and answers an error.
+  and the error was ignored. A dropped nested write is now undone alone and the outer write is saved,
+  without being handed an error the dropped statement answers later. Where that is not possible, the
+  outer write is rolled back and answers an error. A request that went on after its write was dropped
+  while it began lost what it wrote next; that is saved now.
 
 ### Added
 
@@ -33,10 +35,15 @@ back to the `## [Unreleased]` section.
   returned connection that still has a transaction open or a request's settings on it. It covers what
   this crate cannot: a plain `pool.begin()` dropped while it begins leaves its transaction open in
   `sqlx` before 0.9.1, and the next write on that connection is lost. Off by default: it costs a round
-  trip each time a connection returns, and takes the pool's `after_release` hook.
+  trip each time a connection returns, and takes the pool's `after_release` hook. A setting name
+  Postgres would not know is refused when the options are made.
 
 ### Changed
 
+- **`backbone-orm::write_tx`: write transactions opened side by side on one connection take turns.**
+  Two in a `join!`, nested in one write or opened by one request, used to mix their savepoints, so one
+  that failed could undo the other's work. Each now waits until the one before it has ended. They must
+  not wait for each other by other means, such as a channel.
 - **`backbone-outbox::supervise`: a failed relay restarts after at most five seconds, not a minute.**
   Everything staged during a database outage waited up to a minute after the database was back. A
   long outage now logs about twelve error lines a minute per schema instead of one.

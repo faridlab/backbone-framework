@@ -221,6 +221,46 @@ async fn a_write_whose_nested_write_was_cut_is_saved_whole_or_refused_whole() {
     assert!(kept > refused, "kept {kept}, refused {refused}");
 }
 
+/// The request handles the timeout of its write and writes on, on the same connection.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_request_that_goes_on_after_its_write_was_cut_saves_what_it_writes_next() {
+    let Some(case) = Case::new("public.cut_off_goes_on").await else {
+        return;
+    };
+    let sql = case.insert();
+    let mut found = Vec::new();
+    for late in LATE {
+        for waits in 0..MOST_WAITS {
+            let pool = case.pool(PgPoolOptions::new()).await;
+            let own = pool.clone();
+            let next = Uuid::new_v4();
+            let (cut, answer) = tokio::spawn(async move {
+                let scope = OrgScope::for_company_unit(Uuid::new_v4());
+                with_org_request_scope(&own, scope, async {
+                    let first = in_write_tx(&own, insert(&own, sql, Uuid::new_v4()));
+                    let cut = cut_after(waits, late, first).await.is_none();
+                    (cut, insert(&own, sql, next).await)
+                })
+                .await
+                .unwrap()
+            })
+            .await
+            .unwrap();
+            if answer.is_err() || !case.saved(next).await {
+                found.push(format!(
+                    "cut at wait {waits}, {late:?} late: answered {answer:?} and lost"
+                ));
+            }
+            if !cut {
+                break;
+            }
+            assert!(waits + 1 < MOST_WAITS, "the write never ended");
+        }
+    }
+    case.drop_table().await;
+    assert!(found.is_empty(), "{}", found.join("\n"));
+}
+
 /// Postgres refuses a nested write after a statement failed. Whoever ignores both errors must not
 /// write on outside the transaction.
 #[tokio::test]
@@ -258,7 +298,9 @@ async fn a_checked_pool_closes_what_a_cut_begin_leaves() {
     let (mut found, mut closed) = (Vec::new(), 0);
     for late in LATE {
         for waits in 0..MOST_WAITS {
-            let pool = case.pool(close_unclean(PgPoolOptions::new(), &[])).await;
+            let pool = case
+                .pool(close_unclean(PgPoolOptions::new(), &[]).unwrap())
+                .await;
             let backend = "SELECT pg_backend_pid()";
             let first: i32 = sqlx::query_scalar(backend).fetch_one(&pool).await.unwrap();
             let own = pool.clone();
@@ -299,7 +341,7 @@ async fn a_checked_pool_closes_a_connection_with_a_setting_left() {
         return;
     };
     let pool = case
-        .pool(close_unclean(PgPoolOptions::new(), &["app.of_the_host"]))
+        .pool(close_unclean(PgPoolOptions::new(), &["app.of_the_host"]).unwrap())
         .await;
     for name in ["app.company_id", "app.actor", "app.of_the_host"] {
         sqlx::query("SELECT set_config($1, 'left', false)")
@@ -315,4 +357,21 @@ async fn a_checked_pool_closes_a_connection_with_a_setting_left() {
         assert_eq!(left.unwrap_or_default(), "", "{name}");
     }
     case.drop_table().await;
+}
+
+#[test]
+fn a_checked_pool_refuses_a_name_that_is_no_setting_of_an_application() {
+    for wrong in [
+        "",
+        "app",
+        "search_path",
+        "app.",
+        ".user",
+        "app.user id",
+        "app.user'",
+        "app.1st",
+    ] {
+        let checked = close_unclean(PgPoolOptions::new(), &["app.user_id", wrong]);
+        assert!(checked.is_err(), "`{wrong}` was accepted");
+    }
 }

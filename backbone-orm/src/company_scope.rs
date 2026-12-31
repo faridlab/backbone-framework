@@ -38,7 +38,7 @@ tokio::task_local! {
     /// still fenced, because the scope rides the connection rather than the query text. This is the
     /// path that makes custom write services RLS-correct without threading a company argument through
     /// every method. Set by [`with_request_scope`].
-    static REQUEST_CONN: Arc<Mutex<PoolConnection<Postgres>>>;
+    static REQUEST_CONN: RequestConn;
 }
 
 /// Run `f` with a request-dedicated connection whose `app.company_id` is set to `company`.
@@ -81,7 +81,10 @@ where
     // it — the two scope modes must not disagree about task-local visibility, or request-scoped
     // deployments silently degrade `current_company()` to `None` for every handler.
     let result = COMPANY
-        .scope(Some(company), REQUEST_CONN.scope(holder.clone(), f))
+        .scope(
+            Some(company),
+            REQUEST_CONN.scope(RequestConn::new(holder.clone()), f),
+        )
         .await;
 
     // Unconditional reset, awaited here on the normal path. It is NOT gated on
@@ -98,17 +101,34 @@ where
     Ok(result)
 }
 
+/// The connection a request scope holds for its request.
+#[derive(Clone)]
+pub(crate) struct RequestConn {
+    pub(crate) conn: Arc<Mutex<PoolConnection<Postgres>>>,
+    /// The turns of the write transactions the request opens on it.
+    pub(crate) turns: crate::write_tx::Turns,
+}
+
+impl RequestConn {
+    fn new(conn: Arc<Mutex<PoolConnection<Postgres>>>) -> Self {
+        Self {
+            conn,
+            turns: Arc::default(),
+        }
+    }
+}
+
 /// The connection statements run on: the active write transaction's
 /// ([`in_write_tx`](crate::write_tx::in_write_tx)), else the request-dedicated connection
 /// [`with_request_scope`] set for this task. Under a request scope the two are the same
 /// connection; without one, a write transaction carries its own.
 fn request_conn() -> Option<Arc<Mutex<PoolConnection<Postgres>>>> {
-    crate::write_tx::current_conn().or_else(request_conn_only)
+    crate::write_tx::current_conn().or_else(|| request_conn_only().map(|request| request.conn))
 }
 
 /// The request-dedicated connection alone, ignoring any write transaction: where a write
 /// transaction itself begins when a request scope holds a connection.
-pub(crate) fn request_conn_only() -> Option<Arc<Mutex<PoolConnection<Postgres>>>> {
+pub(crate) fn request_conn_only() -> Option<RequestConn> {
     REQUEST_CONN.try_with(|c| c.clone()).ok()
 }
 
@@ -293,7 +313,7 @@ pub(crate) async fn with_request_conn_internal<F, R>(
 where
     F: Future<Output = R>,
 {
-    REQUEST_CONN.scope(holder, f).await
+    REQUEST_CONN.scope(RequestConn::new(holder), f).await
 }
 
 /// The company bound to the current task, or `None` when no scope is set (unscoped code path).

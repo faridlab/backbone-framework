@@ -32,11 +32,18 @@
 //! mechanism, so a bulk write that fails inside a service's transaction rolls back its own rows
 //! and reports the error without poisoning anything the caller already holds.
 //!
+//! Writes opened side by side (a `join!`) share one connection, so they take turns: each waits until
+//! the one before it has ended, and only for those opened in the same write as itself, never for the
+//! one it is nested in. Two of them must therefore not wait for each other by other means, such as a
+//! channel. A single statement run beside a nested write does not wait for it: it becomes part of that
+//! write, and is undone with it.
+//!
 //! # Cancellation
 //!
 //! If the future running inside [`in_write_tx`] is dropped (a client disconnect, a timeout layer),
 //! the rollback is queued on the connection before anyone else can use it, and the server runs it
-//! ahead of the next statement. A transaction never returns to the pool open.
+//! ahead of the next statement. A transaction never returns to the pool open. An error its last
+//! statement still answers is read and dropped with it, so the next statement never gets it.
 //!
 //! The same holds for a write nested in another as a savepoint: dropped alone (a timeout around it),
 //! only its own work is undone and the outer write carries on. Two cases cannot be undone alone: a
@@ -54,15 +61,60 @@
 use std::future::Future;
 use std::ops::{Deref, DerefMut};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex as SyncMutex, PoisonError};
 
 use sqlx::pool::PoolConnection;
 use sqlx::postgres::PgConnectOptions;
-use sqlx::{Database, Executor, PgConnection, PgPool, Postgres, TransactionManager};
+use sqlx::{Connection, Database, Executor, PgConnection, PgPool, Postgres, TransactionManager};
 use tokio::sync::{Mutex, MutexGuard, OwnedMutexGuard};
 
 type Tm = <Postgres as Database>::TransactionManager;
 type Holder = Arc<Mutex<PoolConnection<Postgres>>>;
+/// Held by the one write that is open among those that may not be open together.
+pub(crate) type Turns = Arc<Mutex<()>>;
+
+/// Shared by a transaction and every savepoint in it.
+#[derive(Default)]
+struct Shared {
+    /// Set when the transaction can no longer be kept.
+    broken: AtomicBool,
+    /// Present while a task undoes dropped units and holds the connection for that.
+    undo: SyncMutex<Option<Undo>>,
+}
+
+struct Undo {
+    /// The depth to go back to: the lowest one of the units dropped so far.
+    base: usize,
+    /// The turns of those units.
+    turns: Vec<OwnedMutexGuard<()>>,
+}
+
+impl Shared {
+    fn undo(&self) -> std::sync::MutexGuard<'_, Option<Undo>> {
+        self.undo.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Undo what [`Shared::undo`] names, and whatever is added to it meanwhile.
+    async fn run_undo(&self, mut conn: OwnedMutexGuard<PoolConnection<Postgres>>) {
+        let mut base = usize::MAX;
+        loop {
+            {
+                let mut undo = self.undo();
+                match undo.as_ref() {
+                    Some(more) if more.base < base => base = more.base,
+                    _ => {
+                        // Before the lock goes, so a unit dropped next finds the connection free; and
+                        // before the turns, so the next write does.
+                        drop(conn);
+                        undo.take();
+                        return;
+                    }
+                }
+            }
+            rollback_to(&mut conn, base).await;
+        }
+    }
+}
 
 /// What a write answers when it worked but its transaction cannot be kept.
 const NOT_WHOLE: &str =
@@ -86,11 +138,55 @@ pub struct WriteTx {
     /// connection. A write transaction opened for another pool (a database per tenant) must not
     /// join this one.
     owned_pool: Option<Arc<PgConnectOptions>>,
-    /// Shared by the transaction and every savepoint in it: set when it can no longer be kept.
-    broken: Arc<AtomicBool>,
+    shared: Arc<Shared>,
+    /// The turns of the writes nested directly in this one.
+    nested: Turns,
 }
 
 impl WriteTx {
+    /// Begin the outermost transaction, with the scope of the task on it.
+    async fn open(pool: &PgPool) -> Result<(Self, TxUnit), sqlx::Error> {
+        let request = crate::company_scope::request_conn_only();
+        let (conn, owned_pool, turns) = if let Some(request) = request {
+            // The request's own connection: session-level fence variables already hold on it.
+            (request.conn, None, request.turns)
+        } else {
+            let conn = Arc::new(Mutex::new(pool.acquire().await?));
+            (conn, Some(pool.connect_options()), Turns::default())
+        };
+        let shared = Arc::new(Shared::default());
+        let unit = TxUnit::begin_on(conn.clone(), shared.clone(), &turns).await?;
+        if owned_pool.is_some() {
+            // A transaction on a connection of its own carries nothing of the request: bind the
+            // scope of the task onto it, transaction-locally, so the fence and the audit actor hold.
+            // An error here drops the unit, which rolls it back.
+            bind_task_scope(&mut *unit.conn().await).await?;
+        }
+        let tx = Self {
+            conn,
+            owned_pool,
+            shared,
+            nested: Turns::default(),
+        };
+        Ok((tx, unit))
+    }
+
+    /// Begin a savepoint of this transaction, once the one before it has ended.
+    async fn nest(&self) -> Result<(Self, TxUnit), sqlx::Error> {
+        let unit = self.begin_unit().await?;
+        let tx = Self {
+            conn: self.conn.clone(),
+            owned_pool: self.owned_pool.clone(),
+            shared: self.shared.clone(),
+            nested: Turns::default(),
+        };
+        Ok((tx, unit))
+    }
+
+    async fn begin_unit(&self) -> Result<TxUnit, sqlx::Error> {
+        TxUnit::begin_on(self.conn.clone(), self.shared.clone(), &self.nested).await
+    }
+
     /// Lock the transaction's connection to run statements on it: `query.execute(&mut *tx.conn().await)`.
     ///
     /// Do not hold the guard across a call that runs repository methods or opens a savepoint:
@@ -138,13 +234,6 @@ pub(crate) fn current_conn() -> Option<Arc<Mutex<PoolConnection<Postgres>>>> {
     WRITE_TX.try_with(|tx| tx.conn.clone()).ok()
 }
 
-/// The active write transaction's connection and its broken mark, for a savepoint in it.
-fn current_unit() -> Option<(Holder, Arc<AtomicBool>)> {
-    WRITE_TX
-        .try_with(|tx| (tx.conn.clone(), tx.broken.clone()))
-        .ok()
-}
-
 /// Run `f` inside one transaction: committed when `f` returns `Ok`, rolled back when it returns
 /// `Err` or is dropped.
 ///
@@ -161,43 +250,11 @@ where
     F: Future<Output = Result<T, E>>,
     E: From<sqlx::Error>,
 {
-    if let Some(ambient) = current_write_tx() {
-        if ambient.accepts(pool) {
-            // A savepoint of the transaction already open.
-            let unit = TxUnit::begin_on(ambient.conn.clone(), ambient.broken.clone()).await?;
-            let result = f.await;
-            return unit.finish(result).await;
-        }
-    }
-
-    let (holder, owned_pool) = match crate::company_scope::request_conn_only() {
-        // The request's own connection: session-level fence variables already hold on it.
-        Some(conn) => (conn, None),
-        None => {
-            let conn = pool.acquire().await?;
-            (Arc::new(Mutex::new(conn)), Some(pool.connect_options()))
-        }
+    let (tx, unit) = match current_write_tx().filter(|tx| tx.accepts(pool)) {
+        Some(around) => around.nest().await?,
+        None => WriteTx::open(pool).await?,
     };
-    let owned = owned_pool.is_some();
-    let broken = Arc::new(AtomicBool::new(false));
-    let unit = TxUnit::begin_on(holder.clone(), broken.clone()).await?;
-    if owned {
-        // A transaction on a connection of its own carries nothing of the request: bind the
-        // scope of the task onto it, transaction-locally, so the fence and the audit actor hold.
-        let bound = {
-            let mut conn = holder.lock().await;
-            bind_task_scope(&mut conn).await
-        };
-        if let Err(e) = bound {
-            return unit.finish(Err(e.into())).await;
-        }
-    }
-    let tx = Arc::new(WriteTx {
-        conn: holder,
-        owned_pool,
-        broken,
-    });
-    let result = WRITE_TX.scope(tx, f).await;
+    let result = WRITE_TX.scope(Arc::new(tx), f).await;
     unit.finish(result).await
 }
 
@@ -245,11 +302,11 @@ pub(crate) async fn within_savepoint<T, F>(f: F) -> Result<T, sqlx::Error>
 where
     F: Future<Output = Result<T, sqlx::Error>>,
 {
-    let Some((conn, broken)) = current_unit() else {
+    let Some(around) = current_write_tx() else {
         return f.await;
     };
-    let unit = TxUnit::begin_on(conn, broken).await?;
-    let result = f.await;
+    let (tx, unit) = around.nest().await?;
+    let result = WRITE_TX.scope(Arc::new(tx), f).await;
     unit.finish(result).await
 }
 
@@ -260,15 +317,15 @@ where
 /// units, audit attribution); otherwise on a pool connection with the current company bound.
 /// Every id-list and row-list batch begins here, so none of them sees less than a single write.
 pub(crate) async fn begin_unit(pool: &PgPool) -> Result<TxUnit, sqlx::Error> {
-    if let Some((conn, broken)) = current_unit() {
-        return TxUnit::begin_on(conn, broken).await;
+    if let Some(around) = current_write_tx() {
+        return around.begin_unit().await;
     }
-    let broken = Arc::new(AtomicBool::new(false));
-    if let Some(conn) = crate::company_scope::request_conn_only() {
-        return TxUnit::begin_on(conn, broken).await;
+    let shared = Arc::new(Shared::default());
+    if let Some(request) = crate::company_scope::request_conn_only() {
+        return TxUnit::begin_on(request.conn, shared, &request.turns).await;
     }
-    let conn = pool.acquire().await?;
-    let unit = TxUnit::begin_on(Arc::new(Mutex::new(conn)), broken).await?;
+    let conn = Arc::new(Mutex::new(pool.acquire().await?));
+    let unit = TxUnit::begin_on(conn, shared, &Turns::default()).await?;
     let bound = {
         let mut conn = unit.conn().await;
         crate::company_scope::bind_current_company(&mut conn).await
@@ -292,29 +349,31 @@ pub(crate) struct TxUnit {
     holder: Holder,
     /// The transaction depth before this unit began; the unit's own rollback returns to it.
     base_depth: usize,
-    broken: Arc<AtomicBool>,
+    shared: Arc<Shared>,
     /// A savepoint on its way out: once the server has released it, it cannot be undone alone.
     releasing: bool,
     done: bool,
+    /// Until this goes, no other write opens beside this one.
+    turn: Option<OwnedMutexGuard<()>>,
 }
 
 impl TxUnit {
-    async fn begin_on(holder: Holder, broken: Arc<AtomicBool>) -> Result<Self, sqlx::Error> {
-        let mut conn = holder.clone().lock_owned().await;
+    async fn begin_on(
+        holder: Holder,
+        shared: Arc<Shared>,
+        turns: &Turns,
+    ) -> Result<Self, sqlx::Error> {
+        let turn = turns.clone().lock_owned().await;
+        let conn = holder.clone().lock_owned().await;
         let base_depth = Tm::get_transaction_depth(&conn);
-        if base_depth == 0 {
-            let begun = CloseIfDropped::new(&mut conn);
-            Tm::begin(&mut *begun.conn, None).await?;
-            begun.keep();
-        } else {
-            begin_savepoint(conn, base_depth, broken.clone()).await?;
-        }
+        begin(conn, base_depth, shared.clone()).await?;
         Ok(Self {
             holder,
             base_depth,
-            broken,
+            shared,
             releasing: false,
             done: false,
+            turn: Some(turn),
         })
     }
 
@@ -349,7 +408,7 @@ impl TxUnit {
             Ok(value) => {
                 // Below the unit's own depth its transaction is gone, and there is nothing to commit.
                 let whole = Tm::get_transaction_depth(conn) > self.base_depth;
-                if !whole || (self.base_depth == 0 && self.broken.load(Ordering::Acquire)) {
+                if !whole || (self.base_depth == 0 && self.shared.broken.load(Ordering::Acquire)) {
                     rollback_to(conn, self.base_depth).await;
                     return Err(sqlx::Error::Protocol(NOT_WHOLE.to_string()).into());
                 }
@@ -382,41 +441,17 @@ impl TxUnit {
     }
 }
 
-/// Closes a connection whose `BEGIN` was dropped halfway. The driver counts a transaction only once
-/// the server has confirmed it, so it would hand the connection back to the pool with the
-/// transaction open and unknown to it.
-struct CloseIfDropped<'c> {
-    conn: &'c mut PoolConnection<Postgres>,
-    armed: bool,
-}
-
-impl<'c> CloseIfDropped<'c> {
-    fn new(conn: &'c mut PoolConnection<Postgres>) -> Self {
-        Self { conn, armed: true }
-    }
-
-    fn keep(mut self) {
-        self.armed = false;
-    }
-}
-
-impl Drop for CloseIfDropped<'_> {
-    fn drop(&mut self) {
-        if self.armed {
-            self.conn.close_on_drop();
-        }
-    }
-}
-
-/// Begins a savepoint in a task of its own, which ends even when the caller is dropped.
+/// Begins a transaction, or a savepoint at a `base` depth above 0, in a task of its own, which ends
+/// even when the caller is dropped.
 ///
-/// Dropped while it waits for its savepoint, the driver would roll back the transaction around it and
-/// leave whoever goes on writing outside any transaction. The task holds the connection until the
-/// savepoint stands, and hands it to the caller or undoes it before anyone else gets the connection.
-async fn begin_savepoint(
+/// Dropped while it waits for the server, the driver would leave a `BEGIN` open without knowing of it,
+/// and for a savepoint it would roll back the transaction around it; whoever writes on would lose their
+/// work or save it outside any transaction. The task holds the connection until the server has answered,
+/// and hands it to the caller or undoes it before anyone else gets the connection.
+async fn begin(
     conn: OwnedMutexGuard<PoolConnection<Postgres>>,
     base: usize,
-    broken: Arc<AtomicBool>,
+    shared: Arc<Shared>,
 ) -> Result<(), sqlx::Error> {
     let begun = tokio::spawn(async move {
         let mut begun = UndoIfDropped {
@@ -424,40 +459,38 @@ async fn begin_savepoint(
             base,
             armed: true,
         };
+        if base == 0 {
+            // The answer to an earlier statement that nobody waits for any more is not this one's.
+            rollback_to(&mut begun.conn, base).await;
+        }
         match Tm::begin(&mut begun.conn, None).await {
             Ok(()) => Ok(begun),
             Err(e) => {
-                if Tm::get_transaction_depth(&begun.conn) < base {
-                    broken.store(true, Ordering::Release);
-                    refuse_further_work(&mut begun.conn).await;
+                if base == 0 || !refuse_further_work(&mut begun.conn).await {
+                    shared.broken.store(true, Ordering::Release);
+                    begun.conn.close_on_drop();
                 }
                 Err(e)
             }
         }
     });
-    let mut begun = begun
-        .await
-        .map_err(|e| sqlx::Error::Protocol(format!("the savepoint task ended early: {e}")))??;
+    let mut begun = begun.await.map_err(|e| {
+        sqlx::Error::Protocol(format!("the task that begins it ended early: {e}"))
+    })??;
     begun.armed = false;
     Ok(())
 }
 
-/// The driver answers a refused savepoint by rolling back what is around it. If that was the whole
-/// transaction, the work still to come would commit statement by statement: open one that refuses it.
-async fn refuse_further_work(conn: &mut PoolConnection<Postgres>) {
-    if Tm::get_transaction_depth(conn) > 0 {
-        return;
-    }
-    let aborted = match Tm::begin(conn, None).await {
-        Ok(()) => conn.execute("SELECT 1/0").await.is_err(),
-        Err(_) => false,
-    };
-    if !aborted {
-        conn.close_on_drop();
-    }
+/// The driver answers a refused savepoint by rolling back the unit it was opened in, whose further work
+/// would then land in whatever is around that unit. Open the unit again in the state it was in: failed,
+/// refusing every statement until its own rollback. Answers whether that worked.
+async fn refuse_further_work(conn: &mut PoolConnection<Postgres>) -> bool {
+    // Any error fails it; this one needs no right and says in the server's log what it is for.
+    let fail = "RELEASE SAVEPOINT refuse_work_after_a_failed_statement";
+    Tm::begin(conn, None).await.is_ok() && conn.execute(fail).await.is_err()
 }
 
-/// A savepoint not yet handed to its unit; undone when nobody takes it.
+/// A begun transaction or savepoint not yet handed to its unit; undone when nobody takes it.
 struct UndoIfDropped {
     conn: OwnedMutexGuard<PoolConnection<Postgres>>,
     base: usize,
@@ -478,23 +511,43 @@ impl Drop for TxUnit {
             return;
         }
         if self.releasing {
-            self.broken.store(true, Ordering::Release);
+            self.shared.broken.store(true, Ordering::Release);
+        }
+        let base = self.base_depth;
+        let mut undo = self.shared.undo();
+        if let Some(undo) = undo.as_mut() {
+            // A unit nested in this one was dropped with it and is being undone: go on to this one.
+            undo.base = undo.base.min(base);
+            undo.turns.extend(self.turn.take());
+            return;
         }
         // Queued here and now, so it runs before whatever the connection is used for next: the rest of
         // the write around this one, or the clearing of the request's scope.
-        if let Ok(mut conn) = self.holder.try_lock() {
-            queue_rollback_to(&mut conn, self.base_depth);
-            return;
-        }
+        let conn = self.holder.clone().try_lock_owned().ok().map(|mut conn| {
+            queue_rollback_to(&mut conn, base);
+            conn
+        });
         // Someone else is using the connection right now. A savepoint undone after them would take
         // their work with it unseen, so the transaction around it must not be kept.
-        if self.base_depth > 0 {
-            self.broken.store(true, Ordering::Release);
+        if conn.is_none() && base > 0 {
+            self.shared.broken.store(true, Ordering::Release);
         }
         // Without a runtime the process is ending, and the connection with it.
-        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-            let (holder, base) = (self.holder.clone(), self.base_depth);
-            runtime.spawn(async move { rollback_to(&mut *holder.lock().await, base).await });
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            return;
+        };
+        let turn = self.turn.take();
+        if let Some(conn) = conn {
+            let turns = turn.into_iter().collect();
+            *undo = Some(Undo { base, turns });
+            let shared = self.shared.clone();
+            runtime.spawn(async move { shared.run_undo(conn).await });
+        } else {
+            let holder = self.holder.clone();
+            runtime.spawn(async move {
+                rollback_to(&mut *holder.lock().await, base).await;
+                drop(turn);
+            });
         }
     }
 }
@@ -507,18 +560,30 @@ fn queue_rollback_to(conn: &mut PoolConnection<Postgres>, base: usize) {
 }
 
 /// Roll back until the connection is at `base` depth; close the connection if that fails.
+///
+/// A statement dropped before its answer came may still answer an error, which the driver would hand to
+/// the connection's next statement. It is read and dropped here. Nothing is hidden by that: should the
+/// rollback itself be refused, the server goes on refusing the transaction, its commit included.
 pub(crate) async fn rollback_to(conn: &mut PoolConnection<Postgres>, base: usize) {
-    while Tm::get_transaction_depth(conn) > base {
-        if let Err(e) = Tm::rollback(conn).await {
-            tracing::error!(
+    queue_rollback_to(conn, base);
+    // Sends what is queued and reads every answer still to come; no round trip when there is none.
+    while let Err(e) = conn.flush().await {
+        if e.as_database_error().is_some() {
+            tracing::debug!(
                 target: "backbone_orm::write_tx",
                 error = %e,
-                "a write transaction could not be rolled back; closing its connection instead of \
-                 returning it to the pool",
+                "a statement nobody waits for any more failed",
             );
-            conn.close_on_drop();
-            return;
+            continue;
         }
+        tracing::error!(
+            target: "backbone_orm::write_tx",
+            error = %e,
+            "a write transaction could not be rolled back; closing its connection instead of \
+             returning it to the pool",
+        );
+        conn.close_on_drop();
+        return;
     }
 }
 
