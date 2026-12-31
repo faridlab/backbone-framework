@@ -133,9 +133,9 @@ pub(crate) fn current_request_conn() -> Option<Arc<Mutex<PoolConnection<Postgres
 /// the variables in line on the normal path. If the guard is dropped instead, `Drop` cannot
 /// await, so it moves its `Arc` of the connection into a spawned task that clears them: the
 /// connection only returns to the pool when the last `Arc` drops, so no other request can draw
-/// it before the reset has run. When the reset itself fails, or no runtime is left to run it,
-/// the connection is detached from the pool (closed) rather than returned dirty, whenever this
-/// is the last reference to it.
+/// it before the reset has run. When the reset itself fails, the connection is closed instead of
+/// returned dirty; so it is when no runtime is left to run the reset, if this is the last
+/// reference to it.
 pub(crate) struct ScopeResetGuard {
     holder: Option<Arc<Mutex<PoolConnection<Postgres>>>>,
     vars: Vec<&'static str>,
@@ -159,9 +159,11 @@ impl ScopeResetGuard {
 
     /// Clear the variables now (the normal exit) and disarm the guard.
     pub(crate) async fn reset(mut self) {
-        if let Some(holder) = self.holder.take() {
-            reset_or_detach(holder, std::mem::take(&mut self.vars), self.target).await;
+        // Disarmed last: dropped while it still clears, the guard has to start over.
+        if let Some(holder) = self.holder.clone() {
+            reset_or_close(holder, &self.vars, self.target).await;
         }
+        self.holder = None;
     }
 }
 
@@ -174,7 +176,7 @@ impl Drop for ScopeResetGuard {
         let target = self.target;
         match tokio::runtime::Handle::try_current() {
             Ok(runtime) => {
-                runtime.spawn(reset_or_detach(holder, vars, target));
+                runtime.spawn(async move { reset_or_close(holder, &vars, target).await });
             }
             // No runtime left to run the reset (shutdown): never return the connection dirty.
             Err(_) => detach_if_last(holder, target),
@@ -183,34 +185,31 @@ impl Drop for ScopeResetGuard {
 }
 
 /// Clear `vars` on the connection; if that fails, close the connection instead of returning it.
-async fn reset_or_detach(
+///
+/// A transaction still open on it is ended first: rolled back later, it would bring the variables back.
+async fn reset_or_close(
     holder: Arc<Mutex<PoolConnection<Postgres>>>,
-    vars: Vec<&'static str>,
+    vars: &[&'static str],
     target: &'static str,
 ) {
-    let mut failed = false;
-    {
-        let mut guard = holder.lock().await;
-        for var in &vars {
-            if let Err(e) = sqlx::query("SELECT set_config($1, '', false)")
-                .bind(*var)
-                .execute(&mut **guard)
-                .await
-            {
-                failed = true;
-                tracing::error!(
-                    target: "backbone_orm::scope_reset",
-                    scope = target,
-                    error = %e,
-                    var = *var,
-                    "failed to reset a session variable on a request connection; closing the \
-                     connection instead of returning it to the pool",
-                );
-            }
+    let mut guard = holder.lock().await;
+    crate::write_tx::rollback_to(&mut guard, 0).await;
+    for var in vars {
+        if let Err(e) = sqlx::query("SELECT set_config($1, '', false)")
+            .bind(*var)
+            .execute(&mut **guard)
+            .await
+        {
+            guard.close_on_drop();
+            tracing::error!(
+                target: "backbone_orm::scope_reset",
+                scope = target,
+                error = %e,
+                var = *var,
+                "failed to reset a session variable on a request connection; closing the \
+                 connection instead of returning it to the pool",
+            );
         }
-    }
-    if failed {
-        detach_if_last(holder, target);
     }
 }
 

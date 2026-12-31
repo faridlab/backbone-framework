@@ -46,7 +46,8 @@ use uuid::Uuid;
 
 /// The fence variables an org request scope sets — the reset inventory's first half. Private:
 /// callers reset through the scope wrappers, which clear fence AND audit variables together.
-const ORG_FENCE_VARS: [&str; 3] = ["app.scope_unit_ids", "app.company_id", "app.acting_unit_id"];
+pub(crate) const ORG_FENCE_VARS: [&str; 3] =
+    ["app.scope_unit_ids", "app.company_id", "app.acting_unit_id"];
 
 tokio::task_local! {
     /// Identity of the pool the ambient request connection was drawn from. Kept beside the scope so

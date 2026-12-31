@@ -16,6 +16,25 @@ back to the `## [Unreleased]` section.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`backbone-orm`: a request dropped inside a write transaction could lend its scope to the next one.**
+  The scope was cleared inside the open transaction, and the rollback that followed brought it back.
+  The transaction now always ends first. A request dropped while its scope was being cleared kept part
+  of it; the clearing now starts over. When clearing fails, the connection is closed in every case.
+- **`backbone-orm::write_tx`: a write could answer `Ok` with nothing, or only part of it, saved.** It
+  happened when a write nested in it was dropped alone (a timeout around it) or refused by the database
+  and the error was ignored. A dropped nested write is now undone alone and the outer write is saved.
+  Where that is not possible, the outer write is rolled back and answers an error.
+
+### Added
+
+- **`backbone-orm::release_check::close_unclean`**: a check a host puts on its pool options. It closes a
+  returned connection that still has a transaction open or a request's settings on it. It covers what
+  this crate cannot: a plain `pool.begin()` dropped while it begins leaves its transaction open in
+  `sqlx` before 0.9.1, and the next write on that connection is lost. Off by default: it costs a round
+  trip each time a connection returns, and takes the pool's `after_release` hook.
+
 ### Changed
 
 - **`backbone-outbox::supervise`: a failed relay restarts after at most five seconds, not a minute.**
