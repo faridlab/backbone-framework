@@ -16,6 +16,8 @@ back to the `## [Unreleased]` section.
 
 ## [Unreleased]
 
+## [3.24.0] - 2026-12-31
+
 ### Fixed
 
 - **`backbone-orm`: a request dropped inside a write transaction could lend its scope to the next one.**
