@@ -26,8 +26,14 @@ back to the `## [Unreleased]` section.
   happened when a write nested in it was dropped alone (a timeout around it) or refused by the database
   and the error was ignored. A dropped nested write is now undone alone and the outer write is saved,
   without being handed an error the dropped statement answers later. Where that is not possible, the
-  outer write is rolled back and answers an error. A request that went on after its write was dropped
-  while it began lost what it wrote next; that is saved now.
+  outer write is rolled back and answers an error. So it is when a statement of the outer write ran
+  while a nested one was open and was undone with it. One case stays open: a request's statement run
+  outside any write, beside an open write of the same request, is lost silently when that write is
+  undone.
+- **`backbone-orm::write_tx`: a request that went on after its write was dropped while it began lost
+  what it wrote next.** It is saved now.
+- **`backbone-orm::write_tx`: a write that had failed before its end answered only that the transaction
+  "is aborted".** It now says that a statement in it failed and that its error was ignored or came late.
 
 ### Added
 
@@ -42,8 +48,11 @@ back to the `## [Unreleased]` section.
 
 - **`backbone-orm::write_tx`: write transactions opened side by side on one connection take turns.**
   Two in a `join!`, nested in one write or opened by one request, used to mix their savepoints, so one
-  that failed could undo the other's work. Each now waits until the one before it has ended. They must
-  not wait for each other by other means, such as a channel.
+  that failed could undo the other's work. Each now waits until the one before it has ended. A write that
+  has started must therefore be polled to its end, or dropped, before another opens beside it: not left
+  in a `select!` by reference, in a stream or `FuturesUnordered` no longer read, or in a struct, and not
+  waiting for the other through a channel. A write logs a warning after 5 seconds of waiting and is
+  refused with an error after 30.
 - **`backbone-outbox::supervise`: a failed relay restarts after at most five seconds, not a minute.**
   Everything staged during a database outage waited up to a minute after the database was back. A
   long outage now logs about twelve error lines a minute per schema instead of one.

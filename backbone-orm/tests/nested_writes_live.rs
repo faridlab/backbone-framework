@@ -343,3 +343,163 @@ async fn a_write_begun_after_a_statement_was_cut_does_not_get_its_late_error() {
     holder.rollback().await.unwrap();
     assert_eq!(case.saved().await, [0, 1, 2]);
 }
+
+/// Polls `work` until it has begun and waits for something that never comes, then leaves it alone.
+async fn park(work: &mut Pin<Box<dyn Future<Output = Done> + '_>>) {
+    let parked = tokio::time::timeout(Duration::from_millis(200), work).await;
+    assert!(parked.is_err());
+}
+
+/// A nested write that was started and is no longer polled keeps its turn. The next one is refused
+/// after a while instead of waiting without end, and the outer write goes on without it.
+#[tokio::test]
+async fn a_write_beside_one_that_is_no_longer_polled_is_refused_after_a_while() {
+    let Some(case) = Case::new("public.nested_parked").await else {
+        return;
+    };
+    let answer = case.write(async {
+        case.insert(1).await?;
+        let mut parked = case.write(async {
+            case.insert(2).await?;
+            std::future::pending::<Done>().await
+        });
+        park(&mut parked).await;
+        // The clock jumps to the next timer whenever nothing else is left to do.
+        tokio::time::pause();
+        let began = tokio::time::Instant::now();
+        let refused = case.write(case.insert(3)).await.unwrap_err();
+        assert!(
+            refused.to_string().contains("still being polled"),
+            "{refused}"
+        );
+        assert_eq!(began.elapsed().as_secs(), 30);
+        tokio::time::resume();
+        drop(parked);
+        case.insert(4).await
+    });
+    answer.await.unwrap();
+    assert_eq!(case.saved().await, [1, 4]);
+}
+
+/// A statement run while a nested write is open is part of it on the server. When that write is
+/// undone, the statement is gone although it answered Ok, so the outer write must not answer Ok.
+#[tokio::test]
+async fn a_statement_undone_with_a_nested_write_beside_it_refuses_the_outer_write() {
+    let Some(case) = Case::new("public.nested_took_along").await else {
+        return;
+    };
+    let answer = case.write(async {
+        let mut parked = case.write(async {
+            case.insert(1).await?;
+            std::future::pending::<Done>().await
+        });
+        park(&mut parked).await;
+        case.insert(2).await?;
+        drop(parked);
+        case.insert(3).await
+    });
+    let refused = answer.await.unwrap_err();
+    assert!(refused.to_string().contains("was undone with"), "{refused}");
+    assert_eq!(case.saved().await, [0; 0]);
+}
+
+/// The same through two levels: the statement ran in the inner one, which is kept by the outer one,
+/// which is undone.
+#[tokio::test]
+async fn a_statement_undone_two_levels_down_refuses_the_outer_write() {
+    let Some(case) = Case::new("public.nested_took_along_two").await else {
+        return;
+    };
+    let answer = case.write(async {
+        let (open, opened) = tokio::sync::oneshot::channel();
+        let (done, finish) = tokio::sync::oneshot::channel();
+        let nested = case.write(async {
+            case.write(async {
+                case.insert(1).await?;
+                open.send(()).unwrap();
+                finish.await.unwrap();
+                Ok(())
+            })
+            .await?;
+            Err(sqlx::Error::RowNotFound)
+        });
+        let beside = async {
+            opened.await.unwrap();
+            case.insert(2).await?;
+            done.send(()).unwrap();
+            Ok(())
+        };
+        let (nested, beside): (Done, Done) = tokio::join!(nested, beside);
+        assert!(nested.is_err());
+        beside
+    });
+    assert!(answer.await.is_err());
+    assert_eq!(case.saved().await, [0; 0]);
+}
+
+/// A nested write that is kept keeps what ran beside it, and one that uses the handle of the write
+/// around it runs its own statements all the same.
+#[tokio::test]
+async fn what_ran_in_a_nested_write_is_kept_or_undone_with_it() {
+    let Some(case) = Case::new("public.nested_handle").await else {
+        return;
+    };
+    let sql = "INSERT INTO public.nested_handle VALUES ($1)";
+    let answer = case.write(async {
+        let around = backbone_orm::current_write_tx().unwrap();
+        let undone = case.write(async {
+            let mut conn = around.conn().await;
+            sqlx::query(sql).bind(1).execute(&mut *conn).await?;
+            Err(sqlx::Error::RowNotFound)
+        });
+        assert!(undone.await.is_err());
+        let kept = case.write(async {
+            case.insert(2).await?;
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            Ok(())
+        });
+        let beside = async {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            case.insert(3).await
+        };
+        let (kept, beside) = tokio::join!(kept, beside);
+        kept.and(beside)
+    });
+    answer.await.unwrap();
+    assert_eq!(case.saved().await, [2, 3]);
+}
+
+/// The outer write drops a statement of its own, which fails afterwards. The write is lost, and says why.
+#[tokio::test]
+async fn a_write_whose_own_dropped_statement_failed_late_says_so() {
+    let Some(case) = Case::new("public.nested_own_late").await else {
+        return;
+    };
+    case.insert(0).await.unwrap();
+    let mut holder = case.pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM public.nested_own_late WHERE id = 0 FOR UPDATE")
+        .execute(&mut *holder)
+        .await
+        .unwrap();
+    let answer = case.write(async {
+        let limit = sqlx::query("SET LOCAL lock_timeout = '200ms'");
+        execute_scoped(&case.pool, limit).await?;
+        case.insert(1).await?;
+        let step = case.write(async {
+            case.insert(2).await?;
+            let gone = sqlx::query("DELETE FROM public.nested_own_late WHERE id = 0");
+            let statement = execute_scoped(&case.pool, gone);
+            let cut = tokio::time::timeout(Duration::from_millis(50), statement).await;
+            assert!(cut.is_err(), "the lock is held, so the statement waits");
+            let _ = case.write(case.insert(3)).await;
+            Ok(())
+        });
+        let refused = step.await.unwrap_err().to_string();
+        assert!(refused.contains("a statement in it failed"), "{refused}");
+        // Only the step is lost.
+        case.insert(4).await
+    });
+    answer.await.unwrap();
+    holder.rollback().await.unwrap();
+    assert_eq!(case.saved().await, [0, 1, 4]);
+}

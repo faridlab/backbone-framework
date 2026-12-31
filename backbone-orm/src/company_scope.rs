@@ -259,7 +259,7 @@ pub async fn count_on_request_conn(sql: &str, binds: &[&str]) -> Option<i64> {
     // A count that fails means "cannot tell". Inside a write transaction the failure would abort
     // it, so the count runs as a savepoint of it and a failure is undone on its own.
     let counted = crate::write_tx::within_savepoint(async {
-        let mut g = conn.lock().await;
+        let mut g = crate::write_tx::lock_for_statement(&conn).await;
         let mut query = sqlx::query_scalar::<_, i64>(sql);
         for b in binds {
             query = query.bind(*b);
@@ -382,7 +382,7 @@ where
     T: for<'r> FromRow<'r, PgRow> + Send + Unpin,
 {
     if let Some(conn) = request_conn() {
-        let mut g = conn.lock().await;
+        let mut g = crate::write_tx::lock_for_statement(&conn).await;
         return query.fetch_all(&mut **g).await;
     }
     match current_company() {
@@ -406,7 +406,7 @@ where
     T: for<'r> FromRow<'r, PgRow> + Send + Unpin,
 {
     if let Some(conn) = request_conn() {
-        let mut g = conn.lock().await;
+        let mut g = crate::write_tx::lock_for_statement(&conn).await;
         return query.fetch_one(&mut **g).await;
     }
     match current_company() {
@@ -430,7 +430,7 @@ where
     T: for<'r> FromRow<'r, PgRow> + Send + Unpin,
 {
     if let Some(conn) = request_conn() {
-        let mut g = conn.lock().await;
+        let mut g = crate::write_tx::lock_for_statement(&conn).await;
         return query.fetch_optional(&mut **g).await;
     }
     match current_company() {
@@ -455,7 +455,7 @@ where
     (S,): for<'r> FromRow<'r, PgRow>,
 {
     if let Some(conn) = request_conn() {
-        let mut g = conn.lock().await;
+        let mut g = crate::write_tx::lock_for_statement(&conn).await;
         return query.fetch_one(&mut **g).await;
     }
     match current_company() {
@@ -480,7 +480,7 @@ where
     (S,): for<'r> FromRow<'r, PgRow>,
 {
     if let Some(conn) = request_conn() {
-        let mut g = conn.lock().await;
+        let mut g = crate::write_tx::lock_for_statement(&conn).await;
         return query.fetch_optional(&mut **g).await;
     }
     match current_company() {
@@ -504,7 +504,7 @@ pub async fn fetch_optional_row_scoped<'q>(
     query: Query<'q, Postgres, PgArguments>,
 ) -> Result<Option<PgRow>, sqlx::Error> {
     if let Some(conn) = request_conn() {
-        let mut g = conn.lock().await;
+        let mut g = crate::write_tx::lock_for_statement(&conn).await;
         return query.fetch_optional(&mut **g).await;
     }
     match current_company() {
@@ -525,7 +525,7 @@ pub async fn fetch_one_row_scoped<'q>(
     query: Query<'q, Postgres, PgArguments>,
 ) -> Result<PgRow, sqlx::Error> {
     if let Some(conn) = request_conn() {
-        let mut g = conn.lock().await;
+        let mut g = crate::write_tx::lock_for_statement(&conn).await;
         return query.fetch_one(&mut **g).await;
     }
     match current_company() {
@@ -546,7 +546,7 @@ pub async fn fetch_all_rows_scoped<'q>(
     query: Query<'q, Postgres, PgArguments>,
 ) -> Result<Vec<PgRow>, sqlx::Error> {
     if let Some(conn) = request_conn() {
-        let mut g = conn.lock().await;
+        let mut g = crate::write_tx::lock_for_statement(&conn).await;
         return query.fetch_all(&mut **g).await;
     }
     match current_company() {
@@ -571,7 +571,7 @@ pub async fn execute_scoped<'q>(
     query: Query<'q, Postgres, PgArguments>,
 ) -> Result<sqlx::postgres::PgQueryResult, sqlx::Error> {
     if let Some(conn) = request_conn() {
-        let mut g = conn.lock().await;
+        let mut g = crate::write_tx::lock_for_statement(&conn).await;
         return query.execute(&mut **g).await;
     }
     match current_company() {
