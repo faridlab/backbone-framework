@@ -278,6 +278,20 @@ pub enum EmailError {
 }
 ```
 
+The text of an `EmailError` can hold the recipient's address, because servers repeat it in their
+answers: do not log it. `SmtpEmailService::send_detailed` returns an error that is safe to log and
+has the server's codes as fields:
+
+```rust
+if let Err(error) = service.send_detailed(message).await {
+    // "the SMTP server refused the mail (550 5.1.1)"
+    tracing::warn!(%error, "mail not sent");
+    if error.failure == SmtpFailure::OutcomeUnknown {
+        // The mail may still arrive: sending it again can deliver it twice.
+    }
+}
+```
+
 ## 📚 Examples
 
 ### 1. Welcome Email Service

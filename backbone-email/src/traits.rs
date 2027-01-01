@@ -78,8 +78,8 @@ pub trait TemplateManager: Send + Sync {
     ) -> EmailResult<TemplateRenderResult>;
 }
 
-/// Template rendering result
-#[derive(Debug, Clone)]
+/// Template rendering result. Its `Debug` text leaves out what was rendered.
+#[derive(Clone)]
 pub struct TemplateRenderResult {
     /// Rendered subject
     pub subject: String,
@@ -92,6 +92,13 @@ pub struct TemplateRenderResult {
 
     /// Render metadata
     pub metadata: HashMap<String, String>,
+}
+
+impl std::fmt::Debug for TemplateRenderResult {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TemplateRenderResult")
+            .finish_non_exhaustive()
+    }
 }
 
 /// Email service statistics

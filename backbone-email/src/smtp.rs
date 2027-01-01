@@ -1,5 +1,7 @@
 //! SMTP email provider implementation
 
+use crate::smtp_error::{SmtpFailure, SmtpSendError};
+use crate::smtp_tracking::{SmtpEmailTracking, SmtpTrackingLog, TRACKED_MAILS};
 use crate::{
     EmailDeliveryReport, EmailError, EmailMessage, EmailProviderConfig, EmailResult, EmailService,
     EmailServiceStats, EmailStatus,
@@ -9,10 +11,24 @@ use lettre::{
     message::{header::ContentType, MultiPart, SinglePart},
     transport::smtp::authentication::Credentials,
     transport::smtp::client::{Tls, TlsParameters},
+    transport::smtp::extension::ClientId,
+    transport::smtp::Error as TransportError,
     Message, SmtpTransport, Transport,
 };
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use tokio::sync::Semaphore;
+
+/// The shortest default limit of a whole send; see [`SmtpEmailService::with_send_limit`].
+const DEFAULT_SEND_LIMIT: Duration = Duration::from_secs(60);
+
+/// What one network step may take when the configuration gives no timeout (`0`).
+const DEFAULT_STEP_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// How many sends of one service may hold a thread at once. A send past its limit keeps its thread
+/// until the server lets go, so a server that never does can hold this many and no more.
+const MAX_THREADS: usize = 32;
 
 /// Headers the message builder writes itself; a custom header of the same name would be a
 /// duplicate, so it is not added.
@@ -65,10 +81,11 @@ fn apply_custom_headers(
     }
     message
 }
-use chrono::{DateTime, Utc};
+use chrono::Utc;
 
-/// SMTP configuration
-#[derive(Debug, Clone, serde::Serialize)]
+/// SMTP configuration. The password is in no `Debug` text and is never serialized; a host that must
+/// store it takes it from [`Self::password`] itself.
+#[derive(Clone, serde::Serialize)]
 pub struct SmtpConfig {
     /// SMTP server hostname
     pub host: String,
@@ -80,6 +97,7 @@ pub struct SmtpConfig {
     pub username: Option<String>,
 
     /// Password for authentication
+    #[serde(skip_serializing)]
     pub password: Option<String>,
 
     /// Use TLS/SSL
@@ -88,11 +106,29 @@ pub struct SmtpConfig {
     /// Use SSL (implicit TLS)
     pub use_ssl: bool,
 
-    /// Connection timeout in seconds
+    /// How long one network step may take, in seconds: connecting, and each command with its
+    /// answer. `0` means 60. A whole send has its own limit, see
+    /// [`SmtpEmailService::with_send_limit`].
     pub timeout: u64,
 
-    /// Hello name/hostname
+    /// The name this client greets the server with (`EHLO`), such as `mail.example.com`. Without
+    /// one, or with an empty one, the mail library uses this machine's host name.
     pub hello_name: Option<String>,
+}
+
+impl std::fmt::Debug for SmtpConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SmtpConfig")
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .field("has_username", &self.username.is_some())
+            .field("has_password", &self.password.is_some())
+            .field("use_tls", &self.use_tls)
+            .field("use_ssl", &self.use_ssl)
+            .field("timeout", &self.timeout)
+            .field("hello_name", &self.hello_name)
+            .finish()
+    }
 }
 
 impl Default for SmtpConfig {
@@ -128,6 +164,13 @@ impl EmailProviderConfig for SmtpConfig {
             return Err("Cannot use both TLS and SSL".to_string());
         }
 
+        // The name goes into a command line as it is, so a line break would start another command.
+        if let Some(name) = &self.hello_name {
+            if !name.bytes().all(|byte| byte.is_ascii_graphic()) {
+                return Err("SMTP hello name must be a host name".to_string());
+            }
+        }
+
         Ok(())
     }
 
@@ -136,22 +179,14 @@ impl EmailProviderConfig for SmtpConfig {
     }
 }
 
-/// Internal tracking data for SMTP emails
-#[derive(Debug, Clone)]
-struct SmtpEmailTracking {
-    status: EmailStatus,
-    delivered_at: Option<DateTime<Utc>>,
-    error: Option<String>,
-    opened_at: Option<DateTime<Utc>>,
-    clicked_at: Vec<DateTime<Utc>>,
-}
-
 /// SMTP email service
 pub struct SmtpEmailService {
     config: SmtpConfig,
     transport: SmtpTransport,
-    // In-memory tracking for demonstration (in production, use database)
-    tracking: Arc<Mutex<HashMap<String, SmtpEmailTracking>>>,
+    send_limit: Duration,
+    threads: Arc<Semaphore>,
+    // The last mails only, and only in this process (in production, use a database)
+    tracking: Arc<Mutex<SmtpTrackingLog>>,
     // Simple statistics tracking
     stats: Arc<Mutex<EmailServiceStats>>,
 }
@@ -169,7 +204,7 @@ impl SmtpEmailService {
             })?;
 
         // Create transport - handle SSL (port 465) vs STARTTLS (port 587)
-        let transport = if config.use_ssl || config.port == 465 {
+        let mut builder = if config.use_ssl || config.port == 465 {
             // For SSL (port 465), use implicit TLS with builder_dangerous
             tracing::debug!(
                 "Building SMTP transport with SSL/TLS wrapper for {}:{}",
@@ -177,18 +212,9 @@ impl SmtpEmailService {
                 config.port
             );
 
-            let mut builder = SmtpTransport::builder_dangerous(&config.host)
+            SmtpTransport::builder_dangerous(&config.host)
                 .port(config.port)
-                .tls(Tls::Wrapper(tls_params));
-
-            if let (Some(username), Some(password)) = (&config.username, &config.password) {
-                // Security: Don't log password metadata (length, chars) - only username
-                tracing::debug!("SMTP configured with username: {}", username);
-                let creds = Credentials::new(username.clone(), password.clone());
-                builder = builder.credentials(creds);
-            }
-
-            builder.build()
+                .tls(Tls::Wrapper(tls_params))
         } else if config.use_tls {
             // For STARTTLS (port 587)
             tracing::debug!(
@@ -197,19 +223,10 @@ impl SmtpEmailService {
                 config.port
             );
 
-            let mut builder = SmtpTransport::relay(&config.host)
+            SmtpTransport::relay(&config.host)
                 .map_err(|e| EmailError::SmtpConnection(format!("Relay build failed: {}", e)))?
                 .port(config.port)
-                .tls(Tls::Opportunistic(tls_params));
-
-            if let (Some(username), Some(password)) = (&config.username, &config.password) {
-                // Security: Don't log password metadata (length, chars) - only username
-                tracing::debug!("SMTP configured with username: {}", username);
-                let creds = Credentials::new(username.clone(), password.clone());
-                builder = builder.credentials(creds);
-            }
-
-            builder.build()
+                .tls(Tls::Opportunistic(tls_params))
         } else {
             // Plain connection (no TLS). relay() would REQUIRE STARTTLS
             // (lettre's relay builder enforces TLS), so a "none" server row
@@ -221,17 +238,21 @@ impl SmtpEmailService {
                 config.port
             );
 
-            let mut builder = SmtpTransport::builder_dangerous(&config.host).port(config.port);
-
-            if let (Some(username), Some(password)) = (&config.username, &config.password) {
-                // Security: Don't log password metadata (length, chars) - only username
-                tracing::debug!("SMTP configured with username: {}", username);
-                let creds = Credentials::new(username.clone(), password.clone());
-                builder = builder.credentials(creds);
-            }
-
-            builder.build()
+            SmtpTransport::builder_dangerous(&config.host).port(config.port)
         };
+
+        let step_timeout = match config.timeout {
+            0 => DEFAULT_STEP_TIMEOUT,
+            seconds => Duration::from_secs(seconds),
+        };
+        builder = builder.timeout(Some(step_timeout));
+        if let (Some(username), Some(password)) = (&config.username, &config.password) {
+            builder = builder.credentials(Credentials::new(username.clone(), password.clone()));
+        }
+        if let Some(name) = config.hello_name.as_ref().filter(|name| !name.is_empty()) {
+            builder = builder.hello_name(ClientId::Domain(name.clone()));
+        }
+        let transport = builder.build();
 
         tracing::info!(
             host = %config.host,
@@ -245,9 +266,22 @@ impl SmtpEmailService {
         Ok(Self {
             config,
             transport,
-            tracking: Arc::new(Mutex::new(HashMap::new())),
+            send_limit: DEFAULT_SEND_LIMIT.max(step_timeout.saturating_mul(2)),
+            threads: Arc::new(Semaphore::new(MAX_THREADS)),
+            tracking: Arc::new(Mutex::new(SmtpTrackingLog::new(TRACKED_MAILS))),
             stats: Arc::new(Mutex::new(EmailServiceStats::default())),
         })
+    }
+
+    /// Limit a whole send, from the call to the server's last answer, connecting included. The
+    /// default is 60 seconds, or twice [`SmtpConfig::timeout`] when that is longer.
+    ///
+    /// A send that reaches the limit fails with [`SmtpFailure::OutcomeUnknown`]: the server may
+    /// still take the mail afterwards.
+    #[must_use]
+    pub fn with_send_limit(mut self, limit: Duration) -> Self {
+        self.send_limit = limit;
+        self
     }
 
     /// Builder for SMTP email service
@@ -481,11 +515,65 @@ impl SmtpEmailService {
 }
 
 impl SmtpEmailService {
+    /// Send one message, like [`EmailService::send`], and describe a failure in fields: the
+    /// server's reply code, its enhanced status code, and whether the mail may still arrive.
+    ///
+    /// Needs a Tokio runtime with its timer on, as every send does.
+    ///
+    /// # Errors
+    ///
+    /// An [`SmtpSendError`] when the server did not confirm that it took the mail.
+    pub async fn send_detailed(
+        &self,
+        message: EmailMessage,
+    ) -> Result<EmailDeliveryReport, SmtpSendError> {
+        let (report, failure) = self
+            .deliver(message)
+            .await
+            .map_err(SmtpSendError::unsendable)?;
+        failure.map_or(Ok(report), Err)
+    }
+
+    /// Run `work` on a thread of its own, for no longer than the send limit. lettre blocks its
+    /// thread until the server answers, which would stop every other task of that thread.
+    async fn within_limit<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&SmtpTransport) -> Result<T, TransportError> + Send + 'static,
+    ) -> Result<T, SmtpSendError> {
+        let began = Instant::now();
+        let waiting = Arc::clone(&self.threads).acquire_owned();
+        let Ok(Ok(thread)) = tokio::time::timeout(self.send_limit, waiting).await else {
+            return Err(SmtpSendError::without_reply(
+                SmtpFailure::NotConnected,
+                EmailError::SmtpSend("too many sends are waiting for the SMTP server".to_string()),
+            ));
+        };
+        let transport = self.transport.clone();
+        let working = tokio::task::spawn_blocking(move || {
+            let _held = thread;
+            work(&transport)
+        });
+        let left = self.send_limit.saturating_sub(began.elapsed());
+        let unknown = |why: String| {
+            SmtpSendError::without_reply(SmtpFailure::OutcomeUnknown, EmailError::SmtpSend(why))
+        };
+        match tokio::time::timeout(left, working).await {
+            Ok(Ok(result)) => result.map_err(|error| SmtpSendError::from_transport(&error)),
+            Ok(Err(stopped)) => Err(unknown(format!("the send stopped: {stopped}"))),
+            Err(_) => Err(unknown(format!(
+                "the SMTP server did not finish within {:?}",
+                self.send_limit
+            ))),
+        }
+    }
+
     /// Hand one message to the SMTP server and describe what happened. A refused or unreachable
-    /// server is not an `Err` here: it is a report with status `Failed`, so a caller sending to
-    /// many recipients keeps one report per recipient. `EmailService::send` turns that report
-    /// into an error for the single-message caller.
-    async fn deliver(&self, message: EmailMessage) -> EmailResult<EmailDeliveryReport> {
+    /// server is not an `Err` here: it is a report with status `Failed` beside its cause, so a
+    /// caller sending to many recipients keeps one report per recipient.
+    async fn deliver(
+        &self,
+        message: EmailMessage,
+    ) -> EmailResult<(EmailDeliveryReport, Option<SmtpSendError>)> {
         // Validate message
         message.validate().map_err(EmailError::Other)?;
 
@@ -495,26 +583,26 @@ impl SmtpEmailService {
         // Note: BCC recipients need to be handled differently in lettre
         // For simplicity, we'll skip BCC in this implementation
 
-        // Send message
-        tracing::debug!(
-            from = ?message.from,
-            from_email = %message.from.email,
-            from_name = ?message.from.name,
-            to = ?message.recipients.to.iter().map(|r| &r.email).collect::<Vec<_>>(),
-            subject = %message.subject,
-            "Sending SMTP email"
-        );
+        let failure = self
+            .within_limit(move |transport| transport.send(&smtp_message))
+            .await
+            .err();
 
-        let send_result = self.transport.send(&smtp_message);
+        // Neither the message nor the server's words: both name people.
+        match &failure {
+            None => tracing::debug!("SMTP send accepted"),
+            Some(failure) => tracing::debug!(%failure, "SMTP send failed"),
+        }
 
-        tracing::debug!(
-            send_result = ?send_result,
-            "SMTP send result"
-        );
-
-        let (status, error) = match send_result {
-            Ok(_) => (EmailStatus::Sent, None),
-            Err(e) => (EmailStatus::Failed, Some(e.to_string())),
+        let (status, error) = match &failure {
+            None => (EmailStatus::Sent, None),
+            Some(failure) => (
+                EmailStatus::Failed,
+                Some(match failure.email_error() {
+                    EmailError::SmtpSend(text) => text.clone(),
+                    other => other.to_string(),
+                }),
+            ),
         };
 
         // Store tracking information
@@ -560,7 +648,7 @@ impl SmtpEmailService {
             },
         };
 
-        Ok(report)
+        Ok((report, failure))
     }
 }
 
@@ -571,14 +659,7 @@ impl EmailService for SmtpEmailService {
     /// sent. A caller that ignores the report's status therefore cannot mistake a failure for
     /// success.
     async fn send(&self, message: EmailMessage) -> EmailResult<EmailDeliveryReport> {
-        let report = self.deliver(message).await?;
-        if report.status == EmailStatus::Sent {
-            Ok(report)
-        } else {
-            Err(EmailError::SmtpSend(report.error.unwrap_or_else(|| {
-                "the SMTP server did not accept the message".to_string()
-            })))
-        }
+        self.send_detailed(message).await.map_err(EmailError::from)
     }
 
     async fn send_template(
@@ -625,7 +706,7 @@ impl EmailService for SmtpEmailService {
                 .build();
 
             // Send the rendered email
-            let report = self.deliver(email_message).await?;
+            let (report, _) = self.deliver(email_message).await?;
             reports.push(report);
         }
 
@@ -696,9 +777,12 @@ impl EmailService for SmtpEmailService {
 
     async fn test_connection(&self) -> EmailResult<bool> {
         // Test connection by sending a test message (without actually sending)
-        match self.transport.test_connection() {
+        match self.within_limit(SmtpTransport::test_connection).await {
             Ok(_) => Ok(true),
-            Err(e) => Err(EmailError::SmtpConnection(e.to_string())),
+            Err(failure) => Err(match EmailError::from(failure) {
+                EmailError::SmtpSend(text) => EmailError::SmtpConnection(text),
+                other => other,
+            }),
         }
     }
 }
@@ -747,7 +831,7 @@ impl SmtpServiceBuilder {
         self
     }
 
-    /// Set timeout
+    /// Set how many seconds one network step may take
     pub fn timeout(mut self, seconds: u64) -> Self {
         self.config.timeout = seconds;
         self
