@@ -16,6 +16,8 @@ back to the `## [Unreleased]` section.
 
 ## [Unreleased]
 
+## [3.25.0] - 2027-01-01
+
 ### Security
 
 - **`backbone-email`: at debug level the log held the mail account's password and every mail in full.**
