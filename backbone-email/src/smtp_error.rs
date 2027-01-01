@@ -117,14 +117,13 @@ impl From<SmtpSendError> for EmailError {
     }
 }
 
-/// The mail library's text of a refusal without what the server said: `permanent error (550)` of
-/// `permanent error (550): 5.1.1 <someone@example.com> unknown`. Any other text stays whole.
+/// The mail library's text without what the server said: `permanent error (550)` of
+/// `permanent error (550): 5.1.1 <someone@example.com> unknown`, and `response error` of an answer
+/// that is no SMTP, which the library repeats too. Any other text stays whole.
 pub(crate) fn without_server_words(text: &str) -> &str {
-    let refusal = ["permanent error (", "transient error ("]
-        .iter()
-        .any(|kind| text.starts_with(kind));
-    match text.split_once("):") {
-        Some((kind, _)) if refusal => &text[..=kind.len()],
+    const ABOUT_AN_ANSWER: [&str; 3] = ["permanent error (", "transient error (", "response error"];
+    match text.split_once(':') {
+        Some((kind, _)) if ABOUT_AN_ANSWER.iter().any(|start| kind.starts_with(start)) => kind,
         _ => text,
     }
 }

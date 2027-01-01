@@ -103,6 +103,22 @@ async fn a_refusal_keeps_the_servers_words_in_its_text_and_not_in_its_debug_text
     assert!(text.contains("permanent error (550)"), "{text}");
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn an_answer_that_is_no_smtp_stays_out_of_the_debug_text() {
+    for answer in [
+        "garbage <siti.rahma@reader.test> here",
+        "550x<siti.rahma@reader.test> unknown",
+        "9999 siti.rahma@reader.test",
+    ] {
+        let port = start(Server::RefusesRecipient(answer));
+        let service = SmtpEmailService::new(config(port, 1)).expect("service");
+        let error = service.send(message()).await.expect_err("no mail is taken");
+        let text = format!("{error:?}");
+        assert_private(&text);
+        assert!(text.contains("response error"), "{text}");
+    }
+}
+
 #[test]
 fn an_error_without_a_servers_reply_keeps_its_whole_text() {
     let error = EmailError::SmtpSend("Connection error: refused".to_string());
